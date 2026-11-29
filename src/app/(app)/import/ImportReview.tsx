@@ -4,9 +4,17 @@ import { useState, useTransition } from "react";
 import type { ParsedTransaction } from "@/schemas/ai-import";
 import { confirmAiImport } from "@/actions/ai-import";
 import { useRouter } from "next/navigation";
-import { maskAccountNumber } from "@/lib/utils";
+import { formatCurrency, formatMetric, maskAccountNumber } from "@/lib/utils";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
 import { extractMerchantKey } from "@/lib/category-rules";
+import {
+  getWalletKind,
+  matchesDetectedAccount,
+  suggestCardPaymentTransfer,
+  WALLET_KIND_EMOJI,
+  type WalletKind,
+} from "@/lib/credit-card";
+import { TRANSFER_CATEGORY_NAME } from "@/lib/finance";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -15,7 +23,29 @@ import { extractMerchantKey } from "@/lib/category-rules";
 interface ReviewRow extends ParsedTransaction {
   _id: string; // unique key cho list
   _selected: boolean;
+  /** Chuyển khoản nội bộ (VD thanh toán thẻ tín dụng) — không tính là thu/chi */
+  _isTransfer: boolean;
+  /** Người dùng đã tự bật/tắt — không tự gợi ý lại khi đổi tài khoản */
+  _transferManual: boolean;
+  /** Tài khoản phía bên kia của chuyển khoản ("" = chỉ ghi một phía) */
+  _counterpartWalletId: string;
+  /** Người dùng đã tự chọn tài khoản đối ứng — không tự gợi ý lại */
+  _counterpartManual: boolean;
 }
+
+/** Dòng chưa có gợi ý chuyển khoản / tài khoản đối ứng. */
+type RowDraft = Omit<ReviewRow, "_isTransfer" | "_counterpartWalletId"> & {
+  _isTransfer?: boolean;
+  _counterpartWalletId?: string;
+};
+
+type ReviewWallet = {
+  id: string;
+  name: string;
+  type?: string | null;
+  bankName?: string | null;
+  accountNumber?: string | null;
+};
 
 interface ImportReviewProps {
   transactions: ParsedTransaction[];
@@ -27,7 +57,7 @@ interface ImportReviewProps {
   fallbackReason?: string;
   detectedBank?: string;
   detectedAccountNumber?: string;
-  wallets?: { id: string; name: string; bankName?: string | null; accountNumber?: string | null }[];
+  wallets?: ReviewWallet[];
   categories?: { id: string; name: string; type: string; color?: string; icon?: string | null }[];
   onReset: () => void;
 }
@@ -51,12 +81,43 @@ function formatDate(iso: string) {
   }
 }
 
+/**
+ * Gợi ý tài khoản phía bên kia của một dòng chuyển khoản:
+ *  1. Tài khoản có 4 số cuối khớp một dãy số trong nội dung giao dịch.
+ *  2. Sao kê ngân hàng / ví có dòng chi trả nợ thẻ và người dùng chỉ có đúng một thẻ tín dụng → thẻ đó.
+ * Sao kê thẻ tín dụng: phía bên kia luôn là tài khoản ngân hàng / ví (không phải thẻ khác).
+ */
+function suggestCounterpartWallet(
+  wallets: ReviewWallet[],
+  sourceWalletId: string,
+  sourceKind: WalletKind | null,
+  type: string,
+  note: string | undefined
+): string {
+  const pool = wallets.filter(
+    (w) => w.id !== sourceWalletId && (sourceKind !== "CREDIT" || getWalletKind(w) !== "CREDIT")
+  );
+  const groups = (note ?? "").match(/\d{4,}/g) ?? [];
+  if (groups.length > 0) {
+    const byAcc = pool.find((w) => {
+      const acc = (w.accountNumber ?? "").replace(/\D/g, "");
+      return acc.length >= 4 && groups.some((g) => g === acc || g.endsWith(acc.slice(-4)));
+    });
+    if (byAcc) return byAcc.id;
+  }
+  if (sourceKind !== "CREDIT" && type === "EXPENSE") {
+    const cards = pool.filter((w) => getWalletKind(w) === "CREDIT");
+    if (cards.length === 1) return cards[0].id;
+  }
+  return "";
+}
+
 function confidenceBadge(c: number) {
   if (c >= 0.85)
-    return { label: `${Math.round(c * 100)}%`, cls: "badge-success" };
+    return { label: `${formatMetric(c * 100)}%`, cls: "badge-success" };
   if (c >= 0.65)
-    return { label: `${Math.round(c * 100)}%`, cls: "badge-warning" };
-  return { label: `${Math.round(c * 100)}%`, cls: "badge-danger" };
+    return { label: `${formatMetric(c * 100)}%`, cls: "badge-warning" };
+  return { label: `${formatMetric(c * 100)}%`, cls: "badge-danger" };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -82,11 +143,9 @@ export default function ImportReview({
 
   const [selectedWalletId, setSelectedWalletId] = useState<string>(() => {
     if (wallets.length === 0) return "";
-    // 1. Ưu tiên khớp theo Số tài khoản trong sao kê
+    // 1. Ưu tiên khớp theo Số tài khoản / 4 số cuối thẻ tín dụng trong sao kê
     if (detectedAccountNumber) {
-      const byAcc = wallets.find(
-        (w) => w.accountNumber && w.accountNumber.replace(/\s+/g, "") === detectedAccountNumber.replace(/\s+/g, "")
-      );
+      const byAcc = wallets.find((w) => matchesDetectedAccount(w, detectedAccountNumber));
       if (byAcc) return byAcc.id;
     }
     // 2. Ưu tiên khớp theo Tên ngân hàng phát hiện từ sao kê (Techcombank / TPBank)
@@ -102,14 +161,65 @@ export default function ImportReview({
     return wallets[0].id;
   });
 
+  const kindOf = (walletId: string): WalletKind | null => {
+    const w = wallets.find((x) => x.id === walletId);
+    return w ? getWalletKind(w) : null;
+  };
+  const selectedKind = kindOf(selectedWalletId);
+
+  const autoTransfer = (kind: WalletKind | null, type: string, note: string | undefined, categoryName: string) =>
+    suggestCardPaymentTransfer(kind, type, note) ||
+    categoryName.trim().toLowerCase() === TRANSFER_CATEGORY_NAME.toLowerCase();
+
+  /** Gợi ý lại cờ chuyển khoản và tài khoản đối ứng, giữ nguyên những gì người dùng đã tự chỉnh. */
+  const applySuggestions = (r: RowDraft, walletId: string, kind: WalletKind | null): ReviewRow => {
+    const isTransfer =
+      r._transferManual && r._isTransfer !== undefined ? r._isTransfer : autoTransfer(kind, r.type, r.note, r.categoryName);
+    const counterpart =
+      r._counterpartManual && r._counterpartWalletId !== undefined && r._counterpartWalletId !== walletId
+        ? r._counterpartWalletId
+        : suggestCounterpartWallet(wallets, walletId, kind, r.type, r.note);
+    return { ...r, _isTransfer: isTransfer, _counterpartWalletId: counterpart };
+  };
+
   // Tự động bỏ chọn các giao dịch bị phát hiện trùng lặp với Database
   const [rows, setRows] = useState<ReviewRow[]>(() =>
-    transactions.map((t, i) => ({
-      ...t,
-      _id: `row-${i}`,
-      _selected: !t.duplicateInfo?.isDuplicate,
-    }))
+    transactions.map((t, i) =>
+      applySuggestions(
+        {
+          ...t,
+          _id: `row-${i}`,
+          _selected: !t.duplicateInfo?.isDuplicate,
+          _transferManual: false,
+          _counterpartManual: false,
+        },
+        selectedWalletId,
+        selectedKind
+      )
+    )
   );
+
+  // Đổi tài khoản nhận → gợi ý lại các dòng thanh toán thẻ (trừ dòng người dùng đã tự chỉnh)
+  const changeWallet = (walletId: string) => {
+    setSelectedWalletId(walletId);
+    const kind = kindOf(walletId);
+    setRows((prev) => prev.map((r) => applySuggestions(r, walletId, kind)));
+  };
+
+  const setRowTransfer = (id: string, value: boolean) =>
+    setRows((prev) => prev.map((r) => (r._id === id ? { ...r, _isTransfer: value, _transferManual: true } : r)));
+
+  const setRowCounterpart = (id: string, walletId: string) =>
+    setRows((prev) =>
+      prev.map((r) => (r._id === id ? { ...r, _counterpartWalletId: walletId, _counterpartManual: true } : r))
+    );
+
+  // Tài khoản có thể làm phía bên kia của chuyển khoản (khác tài khoản đang import)
+  const counterpartOptions = wallets.filter(
+    (w) => w.id !== selectedWalletId && (selectedKind !== "CREDIT" || getWalletKind(w) !== "CREDIT")
+  );
+
+  const transferCount = rows.filter((r) => r._selected && r._isTransfer).length;
 
   const [filterMode, setFilterMode] = useState<"all" | "valid" | "duplicate">("all");
 
@@ -117,6 +227,8 @@ export default function ImportReview({
     success: boolean;
     imported?: number;
     learnedRules?: number;
+    counterpartCreated?: number;
+    counterpartMatched?: number;
     error?: string;
   } | null>(null);
 
@@ -179,7 +291,17 @@ export default function ImportReview({
   const updateRowType = (id: string, newType: string) =>
     setRows((prev) =>
       prev.map((r) =>
-        r._id === id ? { ...r, type: newType as "INCOME" | "EXPENSE", categoryName: "" } : r
+        r._id === id
+          ? {
+              ...r,
+              type: newType as "INCOME" | "EXPENSE",
+              categoryName: "",
+              _isTransfer: r._transferManual ? r._isTransfer : suggestCardPaymentTransfer(selectedKind, newType, r.note),
+              _counterpartWalletId: r._counterpartManual
+                ? r._counterpartWalletId
+                : suggestCounterpartWallet(wallets, selectedWalletId, selectedKind, newType, r.note),
+            }
+          : r
       )
     );
 
@@ -192,14 +314,19 @@ export default function ImportReview({
       const result = await confirmAiImport({
         walletId: selectedWalletId || null,
         transactions: selected.map(
-          ({ amount, type, categoryName, note, recordedAt, suggestedCategoryName, ruleKeyword }) => ({
+          ({ amount, type, categoryName, note, recordedAt, suggestedCategoryName, ruleKeyword, _isTransfer, _counterpartWalletId }) => ({
             amount,
             type,
-            categoryName,
+            categoryName: _isTransfer ? TRANSFER_CATEGORY_NAME : categoryName,
             note,
             recordedAt,
             suggestedCategoryName,
             ruleKeyword,
+            isTransfer: _isTransfer,
+            counterpartWalletId:
+              _isTransfer && _counterpartWalletId && _counterpartWalletId !== selectedWalletId
+                ? _counterpartWalletId
+                : null,
           })
         ),
       });
@@ -228,6 +355,19 @@ export default function ImportReview({
         <p className="text-muted">
           Đã thêm <strong className="text-income">{importResult.imported} giao dịch</strong> vào OwnWallet.
         </p>
+        {(Boolean(importResult.counterpartCreated) || Boolean(importResult.counterpartMatched)) && (
+          <p className="text-sm mt-2">
+            ↔ Chuyển khoản nội bộ:{" "}
+            {Boolean(importResult.counterpartCreated) && (
+              <>đã ghi thêm <strong>{importResult.counterpartCreated}</strong> giao dịch ở tài khoản bên kia</>
+            )}
+            {Boolean(importResult.counterpartCreated) && Boolean(importResult.counterpartMatched) && "; "}
+            {Boolean(importResult.counterpartMatched) && (
+              <><strong>{importResult.counterpartMatched}</strong> giao dịch đã có sẵn nên không ghi lại</>
+            )}
+            .
+          </p>
+        )}
         {Boolean(importResult.learnedRules) && (
           <p className="text-sm mt-2">
             📌 Đã ghi nhớ <strong>{importResult.learnedRules} quy tắc phân loại</strong> từ các danh mục bạn sửa — lần import sau sẽ tự áp dụng.
@@ -388,16 +528,38 @@ export default function ImportReview({
           </div>
           <select
             value={selectedWalletId}
-            onChange={(e) => setSelectedWalletId(e.target.value)}
+            onChange={(e) => changeWallet(e.target.value)}
             className="text-xs font-bold px-3 py-2 rounded-lg border border-border bg-card text-foreground outline-none cursor-pointer focus:border-primary shrink-0 shadow-2xs"
           >
             {wallets.map((w) => (
               <option key={w.id} value={w.id}>
-                {w.bankName === "CASH" ? "💵" : "💳"} {w.name} {w.accountNumber && w.bankName !== "CASH" ? `(STK: ${maskAccountNumber(w.accountNumber)})` : ""}
+                {WALLET_KIND_EMOJI[getWalletKind(w)]} {w.name}{" "}
+                {getWalletKind(w) === "CREDIT"
+                  ? `(Thẻ tín dụng${w.accountNumber ? ` •••• ${w.accountNumber.slice(-4)}` : ""})`
+                  : w.accountNumber && w.bankName !== "CASH"
+                  ? `(STK: ${maskAccountNumber(w.accountNumber)})`
+                  : ""}
               </option>
             ))}
             <option value="">-- Chưa gán tài khoản --</option>
           </select>
+        </div>
+      )}
+
+      {(selectedKind === "CREDIT" || transferCount > 0) && (
+        <div className="p-3 rounded-xl border border-indigo-200 bg-indigo-50/70 text-xs text-indigo-900 space-y-1">
+          {selectedKind === "CREDIT" && (
+            <p>
+              <span className="font-bold">💳 Sao kê thẻ tín dụng:</span> chi tiêu bằng thẻ làm tăng dư nợ; các khoản
+              thanh toán thẻ được ghi là <span className="font-semibold">chuyển khoản nội bộ</span> (giảm dư nợ, không tính là thu nhập).
+            </p>
+          )}
+          {transferCount > 0 && (
+            <p>
+              ↔ Có <span className="font-bold">{transferCount}</span> giao dịch được đánh dấu chuyển khoản nội bộ — sẽ không
+              tính vào tổng thu/chi. Bấm &quot;Bỏ&quot; ở từng dòng nếu đó là thu/chi thật.
+            </p>
+          )}
         </div>
       )}
 
@@ -483,48 +645,97 @@ export default function ImportReview({
 
                   {/* Category */}
                   <td>
-                    <select
-                      id={`row-cat-${row._id}`}
-                      value={row.categoryName}
-                      onChange={(e) =>
-                        updateRow(row._id, "categoryName", e.target.value)
-                      }
-                      className="cat-input"
-                    >
-                      <option value="">-- Chọn danh mục --</option>
-                      <optgroup label={row.type === "INCOME" ? "Thu nhập" : "Chi tiêu"}>
-                        {categories
-                          .filter((c) => c.type === row.type)
-                          .map((c) => (
-                            <option key={c.id} value={c.name}>
-                              {c.icon ? `${c.icon} ` : ""}{c.name}
-                            </option>
-                          ))}
-                      </optgroup>
-                      {categories.some((c) => c.type === "DEBT") && (
-                        <optgroup label="Nợ & Vay">
-                          {categories
-                            .filter((c) => c.type === "DEBT")
-                            .map((c) => (
-                              <option key={c.id} value={c.name}>
-                                {c.icon ? `${c.icon} ` : ""}{c.name}
-                              </option>
-                            ))}
-                        </optgroup>
-                      )}
-                    </select>
-                    {row.categorySource === "rule" && row.categoryName === row.suggestedCategoryName && (
-                      <div
-                        className="mt-1 text-[10px] font-semibold text-violet-700"
-                        title={row.ruleKeyword ? `Theo quy tắc: "${row.ruleKeyword}"` : undefined}
-                      >
-                        📌 Quy tắc{row.ruleKeyword ? `: ${row.ruleKeyword}` : ""}
+                    {row._isTransfer ? (
+                      <div className="text-[11px] leading-tight rounded-md border border-indigo-200 bg-indigo-50 text-indigo-800 px-2 py-1.5">
+                        <span className="font-bold">↔ Chuyển khoản nội bộ</span>
+                        <span className="block text-[10px] text-indigo-700/80 mt-0.5">
+                          {row.type === "INCOME" ? "Thanh toán vào thẻ / nhận chuyển nội bộ" : "Trả nợ thẻ / chuyển nội bộ"} · không tính thu/chi
+                        </span>
+                        {counterpartOptions.length > 0 && (
+                          <label className="block mt-1.5 text-[10px] font-semibold text-indigo-800">
+                            {row.type === "EXPENSE" ? "Chuyển tới" : "Nhận từ"}
+                            <select
+                              id={`row-counterpart-${row._id}`}
+                              value={row._counterpartWalletId}
+                              onChange={(e) => setRowCounterpart(row._id, e.target.value)}
+                              className="mt-0.5 block w-full rounded border border-indigo-200 bg-white px-1.5 py-1 text-[11px] font-normal text-foreground"
+                            >
+                              <option value="">— Chỉ ghi phía này —</option>
+                              {counterpartOptions.map((w) => (
+                                <option key={w.id} value={w.id}>
+                                  {WALLET_KIND_EMOJI[getWalletKind(w)]} {w.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                        {!row._counterpartWalletId && (
+                          <span className="block text-[10px] text-amber-700 mt-1">
+                            Chưa chọn tài khoản bên kia: số dư / dư nợ của tài khoản đó sẽ không thay đổi.
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setRowTransfer(row._id, false)}
+                          className="mt-1 text-[10px] font-semibold underline cursor-pointer"
+                        >
+                          Bỏ — đây là thu/chi thật
+                        </button>
                       </div>
-                    )}
-                    {isCorrected(row) && (
-                      <div className="mt-1 text-[10px] font-semibold text-emerald-700">
-                        ✏️ Sẽ ghi nhớ: {extractMerchantKey(row.note)}
-                      </div>
+                    ) : (
+                      <>
+                        <select
+                          id={`row-cat-${row._id}`}
+                          value={row.categoryName}
+                          onChange={(e) =>
+                            updateRow(row._id, "categoryName", e.target.value)
+                          }
+                          className="cat-input"
+                        >
+                          <option value="">-- Chọn danh mục --</option>
+                          <optgroup label={row.type === "INCOME" ? "Thu nhập" : "Chi tiêu"}>
+                            {categories
+                              .filter((c) => c.type === row.type)
+                              .map((c) => (
+                                <option key={c.id} value={c.name}>
+                                  {c.icon ? `${c.icon} ` : ""}{c.name}
+                                </option>
+                              ))}
+                          </optgroup>
+                          {categories.some((c) => c.type === "DEBT") && (
+                            <optgroup label="Nợ & Vay">
+                              {categories
+                                .filter((c) => c.type === "DEBT")
+                                .map((c) => (
+                                  <option key={c.id} value={c.name}>
+                                    {c.icon ? `${c.icon} ` : ""}{c.name}
+                                  </option>
+                                ))}
+                            </optgroup>
+                          )}
+                        </select>
+                        {row.categorySource === "rule" && row.categoryName === row.suggestedCategoryName && (
+                          <div
+                            className="mt-1 text-[10px] font-semibold text-violet-700"
+                            title={row.ruleKeyword ? `Theo quy tắc: "${row.ruleKeyword}"` : undefined}
+                          >
+                            📌 Quy tắc{row.ruleKeyword ? `: ${row.ruleKeyword}` : ""}
+                          </div>
+                        )}
+                        {isCorrected(row) && (
+                          <div className="mt-1 text-[10px] font-semibold text-emerald-700">
+                            ✏️ Sẽ ghi nhớ: {extractMerchantKey(row.note)}
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setRowTransfer(row._id, true)}
+                          className="mt-1 block text-[10px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                          title="Đánh dấu là chuyển khoản nội bộ (VD: thanh toán thẻ tín dụng)"
+                        >
+                          ↔ Đánh dấu chuyển khoản nội bộ
+                        </button>
+                      </>
                     )}
                   </td>
 
@@ -553,7 +764,7 @@ export default function ImportReview({
                           {row.duplicateInfo?.matchedTx && (
                             <span className="block text-[10px] text-amber-700 mt-0.5">
                               (Khớp với GD: {formatDate(row.duplicateInfo.matchedTx.recordedAt)} ·{" "}
-                              {new Intl.NumberFormat("vi-VN").format(row.duplicateInfo.matchedTx.amount)}đ
+                              {formatCurrency(row.duplicateInfo.matchedTx.amount)}
                               {row.duplicateInfo.matchedTx.note ? ` · "${row.duplicateInfo.matchedTx.note}"` : ""})
                             </span>
                           )}

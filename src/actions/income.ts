@@ -2,10 +2,12 @@
 
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { toInstant, toDate, serializeData } from "@/lib/utils";
+import { toInstant, toDate, serializeData, formatCurrency, formatMetric } from "@/lib/utils";
 import { sumIncomeExpense } from "@/lib/finance";
 import { getWallets } from "@/actions/wallets";
 import { getAutoRolloverBudgets } from "@/actions/budgets";
+import { getCreditDebt, getWalletKind } from "@/lib/credit-card";
+import { addMoney, subMoney, sumMoney } from "@/lib/money";
 
 async function getUserId(): Promise<string> {
   const session = await auth();
@@ -116,7 +118,9 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   let instantCash = 0;
   let savingsCash = 0;
 
-  const rawWallets = (wallets as any[]).map((w) => {
+  // Thẻ tín dụng không phải tiền mặt: dư nợ thẻ được tính vào khoản phải trả bên dưới.
+  const creditCards = (wallets as any[]).filter((w) => getWalletKind(w) === "CREDIT");
+  const rawWallets = (wallets as any[]).filter((w) => getWalletKind(w) !== "CREDIT").map((w) => {
     const bal = Number(w.currentBalance ?? w.balance ?? 0);
     const nameLower = (w.name || "").toLowerCase();
     const isSavings =
@@ -127,9 +131,9 @@ export async function getCashFlowData(): Promise<CashFlowData> {
 
     if (bal > 0) {
       if (isSavings) {
-        savingsCash += bal;
+        savingsCash = addMoney(savingsCash, bal);
       } else {
-        instantCash += bal;
+        instantCash = addMoney(instantCash, bal);
       }
     }
 
@@ -148,11 +152,11 @@ export async function getCashFlowData(): Promise<CashFlowData> {
 
   const totalLiquidCash = Math.max(0, instantCash);
   const totalSavingsAndEmergency = Math.max(0, savingsCash);
-  const totalAllCash = totalLiquidCash + totalSavingsAndEmergency;
+  const totalAllCash = addMoney(totalLiquidCash, totalSavingsAndEmergency);
 
   const processedWallets: WalletCashItem[] = rawWallets.map((w) => ({
     ...w,
-    percentOfTotal: totalAllCash > 0 ? Math.round((Math.max(0, w.balance) / totalAllCash) * 100) : 0,
+    percentOfTotal: totalAllCash > 0 ? (Math.max(0, w.balance) / totalAllCash) * 100 : 0,
   })).sort((a, b) => b.balance - a.balance);
 
   // 2. Tính toán Nợ & Cho vay (Receivables vs Payables)
@@ -164,11 +168,11 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   for (const d of debts as any[]) {
     const amount = Number(d.amount);
     const paid = Number(d.paidAmount ?? 0);
-    const remain = Math.max(0, amount - paid);
+    const remain = Math.max(0, subMoney(amount, paid));
 
     if (d.status !== "PAID" && remain > 0) {
       if (d.direction === "OWED") {
-        totalReceivables += remain;
+        totalReceivables = addMoney(totalReceivables, remain);
         topReceivables.push({
           id: d.id,
           person: d.person,
@@ -177,7 +181,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
           dueDate: d.dueDate ? toDate(d.dueDate).toISOString() : null,
         });
       } else {
-        totalPayables += remain;
+        totalPayables = addMoney(totalPayables, remain);
         topPayables.push({
           id: d.id,
           person: d.person,
@@ -189,18 +193,31 @@ export async function getCashFlowData(): Promise<CashFlowData> {
     }
   }
 
+  for (const c of creditCards) {
+    const remain = getCreditDebt(Number(c.currentBalance ?? c.balance ?? 0));
+    if (remain <= 0) continue;
+    totalPayables = addMoney(totalPayables, remain);
+    topPayables.push({
+      id: c.id,
+      person: `Thẻ tín dụng ${c.name}`,
+      amount: remain,
+      remain,
+      dueDate: c.credit?.statement?.remainingDue > 0 ? c.credit.statement.dueDate : null,
+    });
+  }
+
   topReceivables.sort((a, b) => b.remain - a.remain);
   topPayables.sort((a, b) => b.remain - a.remain);
 
   // 3. Tính Giá trị Đầu tư
   const totalInvestments = (investments as any[]).reduce((sum, inv) => {
     const price = inv.currentPrice ?? inv.buyPrice ?? 0;
-    return sum + Number(price) * Number(inv.quantity);
+    return addMoney(sum, Number(price) * Number(inv.quantity));
   }, 0);
 
   // 4. Mục tiêu tích lũy
   const totalGoalsSaved = (goals as any[]).reduce(
-    (sum, g) => sum + Number(g.savedAmount ?? 0),
+    (sum, g) => addMoney(sum, g.savedAmount ?? 0),
     0
   );
 
@@ -211,8 +228,8 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   );
 
   // Chia 3 tháng (nếu chưa đủ 90 ngày thì tối thiểu tính 1 tháng)
-  const averageMonthlyIncome = Math.round(total90dIncome / 3);
-  let monthlyBurnRate = Math.round(total90dExpense / 3);
+  const averageMonthlyIncome = total90dIncome / 3;
+  let monthlyBurnRate = total90dExpense / 3;
 
   const totalMonthlyBudget = budgets.totalEffectiveLimit;
 
@@ -226,7 +243,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   const availableCashForRunway = totalLiquidCash + totalSavingsAndEmergency;
   let runwayMonths = 0;
   if (monthlyBurnRate > 0) {
-    runwayMonths = Number((availableCashForRunway / monthlyBurnRate).toFixed(1));
+    runwayMonths = availableCashForRunway / monthlyBurnRate;
   } else if (availableCashForRunway > 0) {
     runwayMonths = 99; // Không có chi tiêu
   }
@@ -274,15 +291,15 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   const monthlyFreeCashFlow = Math.max(0, averageMonthlyIncome - fixedMonthlyCommitments);
   const fcfMargin =
     averageMonthlyIncome > 0
-      ? Math.round((monthlyFreeCashFlow / averageMonthlyIncome) * 100)
+      ? (monthlyFreeCashFlow / averageMonthlyIncome) * 100
       : 0;
 
   // 8. Vị thế tiền mặt ròng
-  const netAvailableCash = totalAllCash + totalReceivables - totalPayables;
+  const netAvailableCash = subMoney(addMoney(totalAllCash, totalReceivables), totalPayables);
 
   // 9. Cấu trúc thanh khoản
   const totalWealth =
-    totalLiquidCash + totalSavingsAndEmergency + totalReceivables + totalInvestments;
+    sumMoney([totalLiquidCash, totalSavingsAndEmergency, totalReceivables, totalInvestments]);
 
   // 10. Gợi ý hành động thực tế
   const insights: CashFlowData["insights"] = [];
@@ -290,7 +307,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   if (runwayMonths < 3) {
     insights.push({
       title: "Ưu tiên xây dựng đệm tiền mặt khẩn cấp",
-      desc: `Runway hiện tại là ${runwayMonths} tháng. Hãy tích lũy ít nhất 3 tháng chi phí (${(monthlyBurnRate * 3).toLocaleString("vi-VN")} ₫) vào ví tiết kiệm trước khi đầu tư rủi ro.`,
+      desc: `Runway hiện tại là ${formatMetric(runwayMonths)} tháng. Hãy tích lũy ít nhất 3 tháng chi phí (${formatCurrency(monthlyBurnRate * 3)}) vào ví tiết kiệm trước khi đầu tư rủi ro.`,
       type: "warning",
     });
   }
@@ -298,7 +315,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   if (totalReceivables > totalLiquidCash * 0.3 && totalReceivables > 0) {
     insights.push({
       title: "Đẩy nhanh tiến độ thu hồi các khoản cho vay",
-      desc: `Người khác đang mượn bạn ${totalReceivables.toLocaleString("vi-VN")} ₫ (chiếm ${(totalAllCash > 0 ? (totalReceivables / totalAllCash) * 100 : 0).toFixed(0)}% lượng tiền mặt). Thu hồi sớm sẽ giúp tăng mạnh tính thanh khoản.`,
+      desc: `Người khác đang mượn bạn ${formatCurrency(totalReceivables)} (chiếm ${formatMetric(totalAllCash > 0 ? (totalReceivables / totalAllCash) * 100 : 0)}% lượng tiền mặt). Thu hồi sớm sẽ giúp tăng mạnh tính thanh khoản.`,
       type: "tip",
     });
   }
@@ -306,7 +323,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   if (totalPayables > 0 && totalPayables > totalLiquidCash * 0.5) {
     insights.push({
       title: "Áp lực nghĩa vụ trả nợ đáng chú ý",
-      desc: `Bạn đang có ${totalPayables.toLocaleString("vi-VN")} ₫ nợ cần thanh toán. Hãy lập kế hoạch trả nợ định kỳ để tránh áp lực lãi suất phát sinh.`,
+      desc: `Bạn đang có ${formatCurrency(totalPayables)} nợ cần thanh toán. Hãy lập kế hoạch trả nợ định kỳ để tránh áp lực lãi suất phát sinh.`,
       type: "warning",
     });
   }
@@ -314,7 +331,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   if (monthlyFreeCashFlow > 0) {
     insights.push({
       title: "Dòng tiền tự do dương (Free Cash Flow)",
-      desc: `Mỗi tháng bạn dôi dư khoảng ${monthlyFreeCashFlow.toLocaleString("vi-VN")} ₫ (${fcfMargin}% thu nhập). Đây là nguồn vốn vàng để đầu tư sinh lời hoặc gia tăng tài sản.`,
+      desc: `Mỗi tháng bạn dôi dư khoảng ${formatCurrency(monthlyFreeCashFlow)} (${formatMetric(fcfMargin)}% thu nhập). Đây là nguồn vốn vàng để đầu tư sinh lời hoặc gia tăng tài sản.`,
       type: "success",
     });
   }
@@ -322,7 +339,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   if (instantCash > monthlyBurnRate * 6 && monthlyBurnRate > 0) {
     insights.push({
       title: "Tối ưu hóa số dư tiền nhàn rỗi",
-      desc: `Ví tiền mặt & tài khoản thanh toán đang giữ ${instantCash.toLocaleString("vi-VN")} ₫ (vượt quá 6 tháng chi tiêu). Bạn có thể chuyển bớt vào tiền gửi có kỳ hạn hoặc kênh đầu tư để tránh lạm phát.`,
+      desc: `Ví tiền mặt & tài khoản thanh toán đang giữ ${formatCurrency(instantCash)} (vượt quá 6 tháng chi tiêu). Bạn có thể chuyển bớt vào tiền gửi có kỳ hạn hoặc kênh đầu tư để tránh lạm phát.`,
       type: "tip",
     });
   }

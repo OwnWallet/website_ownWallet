@@ -5,6 +5,7 @@
  */
 
 import * as XLSX from "xlsx";
+import { parseAmountString, type ParsedAmount } from "@/lib/money";
 import {
   extractPositionedItemsFromPdfBuffer,
   extractTextFromPdfBuffer,
@@ -742,20 +743,55 @@ function extractEmbeddedDateTimeIso(noteText: string, baseIsoDate: string): stri
  * Kiểm tra nghiêm ngặt để KHÔNG BAO GIỜ nhận nhầm mã bút toán kiểu "FT26246040431935\BNK".
  */
 function parseCurrencyNumber(raw: string): number {
-  const trimmed = raw.trim();
-  if (!trimmed) return NaN;
+  // Giữ nguyên phần thập phân: "1.234.567,89" → 1234567.89 (trước đây bị đọc thành 123456789)
+  const parsed = parseAmountString(raw);
+  return parsed ? parsed.value : NaN;
+}
 
-  // Loại bỏ hậu tố tiền tệ hợp lệ nếu có
-  const withoutCurrency = trimmed.replace(/\s*(?:VND|VNĐ|đ)\s*$/i, "").trim();
-
-  // Chỉ chấp nhận chuỗi thuần số có dấu phẩy/chấm phân cách hàng nghìn
-  if (!/^[\+\-]?\d{1,3}(?:[,\.]\d{3})*(?:[,\.]\d{1,2})?$|^\d+$/.test(withoutCurrency)) {
-    return NaN;
+/**
+ * Đọc một ô số tiền (chuỗi hoặc số thực từ Excel) kèm dấu hiệu âm / ghi có (CR).
+ * Ô số của Excel được dùng trực tiếp, không qua chuỗi, nên không mất chữ số lẻ.
+ */
+function parseAmountCell(cell: unknown): ParsedAmount | null {
+  if (typeof cell === "number") {
+    if (!Number.isFinite(cell)) return null;
+    return { value: Math.abs(cell), negative: cell < 0, credit: false };
   }
+  return parseAmountString(String(cell ?? ""));
+}
 
-  const numericOnly = withoutCurrency.replace(/[,\.\+\-]/g, "");
-  const val = Number(numericOnly);
-  return isNaN(val) ? NaN : Math.abs(val);
+/**
+ * Nhận diện sao kê THẺ TÍN DỤNG từ văn bản: trên sao kê thẻ, số âm / CR là khoản ghi có
+ * (thanh toán thẻ, hoàn tiền) — ngược với sao kê tài khoản, nơi số âm là tiền ra.
+ */
+function isCreditCardStatementText(text: string): boolean {
+  const n = normalizeVietnamese(text);
+  if (/\b(han muc tin dung|credit limit|du no cuoi ky|thanh toan toi thieu|minimum payment|sao ke the tin dung|credit card statement)\b/.test(n)) {
+    return true;
+  }
+  // Số thẻ bị che: "4123 **** **** 5678", "4123xxxxxxxx5678"
+  return /\b\d{4}[\s-]*(?:[*xX•]{4}[\s-]*){2}\d{4}\b|\b\d{4,6}[*xX•]{6,}\d{4}\b/.test(text);
+}
+
+/**
+ * Chiều giao dịch của một ô số tiền có dấu (cột số tiền duy nhất).
+ *  - Hậu tố CR → luôn là tiền vào.
+ *  - Sao kê thẻ tín dụng: số âm = ghi có (INCOME), số dương = chi tiêu.
+ *  - Sao kê tài khoản có cột mang cả số âm lẫn số dương: âm = EXPENSE, dương = INCOME.
+ *  - "+" đứng đầu → tiền vào.
+ * Trả về null khi không xác định được từ dấu (để dùng cột "Loại" hoặc mặc định).
+ */
+function typeFromSignedAmount(
+  parsed: ParsedAmount,
+  raw: string,
+  ctx: { isCardStatement: boolean; signedColumn: boolean }
+): "INCOME" | "EXPENSE" | null {
+  if (parsed.credit) return "INCOME";
+  // Sao kê thẻ: chỉ số âm mới mang nghĩa ghi có; số dương để cột "Loại" / mặc định (chi tiêu) quyết định.
+  if (ctx.isCardStatement) return parsed.negative ? "INCOME" : null;
+  if (raw.trim().startsWith("+")) return "INCOME";
+  if (ctx.signedColumn) return parsed.negative ? "EXPENSE" : "INCOME";
+  return null;
 }
 
 /**
@@ -772,6 +808,19 @@ function isFooterOrHeaderRowText(rowText: string): boolean {
     /Ending balance/i,
     /Số dư đầu kỳ/i,
     /Opening balance/i,
+    // Dòng tổng kết của sao kê thẻ tín dụng
+    /Dư nợ (?:cuối kỳ|đầu kỳ|kỳ trước|hiện tại|sao kê)/i,
+    /Tổng dư nợ/i,
+    /Số tiền thanh toán tối thiểu/i,
+    /Thanh toán tối thiểu/i,
+    /Minimum (?:payment|amount due)/i,
+    /Hạn mức tín dụng/i,
+    /Credit limit/i,
+    /Available credit/i,
+    /Statement balance/i,
+    /(?:Previous|New) balance/i,
+    /Ngày đến hạn thanh toán/i,
+    /Payment due date/i,
     /Beginning balance/i,
     /Ngày thực hiện/i,
     /Ngày giao dịch/i,
@@ -1316,6 +1365,7 @@ function parseGenericTextPdfLocally(
   const lines = rawText.split("\n");
   const transactions: ParsedTransaction[] = [];
   let skipped = 0;
+  const signCtx = { isCardStatement: isCreditCardStatementText(rawText), signedColumn: false };
 
   for (const line of lines) {
     if (isFooterOrHeaderRowText(line)) continue;
@@ -1325,11 +1375,11 @@ function parseGenericTextPdfLocally(
     const isoDate = parseVietnameseDateToIso(parts[0]);
     if (!isoDate) continue;
 
-    const numericCells: { idx: number; val: number; raw: string }[] = [];
+    const numericCells: { idx: number; val: number; raw: string; parsed: ParsedAmount }[] = [];
     for (let i = parts.length - 1; i >= 1; i--) {
-      const val = parseCurrencyNumber(parts[i]);
-      if (!isNaN(val) && val > 0) {
-        numericCells.unshift({ idx: i, val, raw: parts[i] });
+      const parsedAmt = parseAmountString(parts[i]);
+      if (parsedAmt && parsedAmt.value > 0) {
+        numericCells.unshift({ idx: i, val: parsedAmt.value, raw: parts[i], parsed: parsedAmt });
       }
     }
 
@@ -1337,9 +1387,8 @@ function parseGenericTextPdfLocally(
 
     const amountCell =
       numericCells.length >= 2 ? numericCells[numericCells.length - 2] : numericCells[0];
-    const type: "INCOME" | "EXPENSE" = amountCell.raw.trim().startsWith("+")
-      ? "INCOME"
-      : "EXPENSE";
+    const type: "INCOME" | "EXPENSE" =
+      typeFromSignedAmount(amountCell.parsed, amountCell.raw, signCtx) ?? "EXPENSE";
 
     const descParts = parts.slice(1, amountCell.idx).filter((p) => !/^\d{6,}$/.test(p));
     const note = descParts.join(" ").trim() || parts[1] || "Giao dịch sao kê";
@@ -1382,7 +1431,17 @@ export function parseExcelOrCsvLocally(
   availableCategories: string[]
 ): LocalParseResult | null {
   try {
-    const workbook = XLSX.read(buffer, { type: "buffer", cellDates: true });
+    // raw: true — với CSV/văn bản, KHÔNG để thư viện tự đoán số / ngày theo định dạng Mỹ
+    // (trước đây "05/11/2026" bị đọc thành 11/05 và "45.000,5" thành 45). Ô số / ngày thật của
+    // file .xlsx vẫn giữ nguyên kiểu; chuỗi được đọc bằng parseAmountString / parseVietnameseDateToIso.
+    // File .xlsx (zip, "PK") / .xls (OLE) đọc dạng nhị phân. CSV / văn bản luôn giải mã UTF-8
+    // trước — nếu để thư viện tự đoán, CSV không có BOM bị đọc theo latin1 ("NgÃ y giao dá»ch").
+    const isZip = buffer.length > 1 && buffer[0] === 0x50 && buffer[1] === 0x4b;
+    const isOle = buffer.length > 3 && buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0;
+    const workbook =
+      isZip || isOle
+        ? XLSX.read(buffer, { type: "buffer", cellDates: true, raw: true })
+        : XLSX.read(buffer.toString("utf8").replace(/^\u{feff}/u, ""), { type: "string", cellDates: true, raw: true });
     const transactions: ParsedTransaction[] = [];
     let totalFound = 0;
     let skipped = 0;
@@ -1427,6 +1486,24 @@ export function parseExcelOrCsvLocally(
 
       if (headerIdx === -1) continue;
 
+      // Quy ước dấu của cột số tiền: sao kê thẻ tín dụng, hoặc cột có cả số âm lẫn số dương.
+      const sheetText = rows.map((r) => (r ?? []).map((c) => String(c ?? "")).join(" ")).join("\n");
+      let hasNegative = false;
+      let hasPositive = false;
+      if (amountCol !== -1) {
+        for (let r = headerIdx + 1; r < rows.length; r++) {
+          const p = parseAmountCell(rows[r]?.[amountCol]);
+          if (!p || p.value <= 0 || p.credit) continue;
+          if (p.negative) hasNegative = true;
+          else hasPositive = true;
+        }
+      }
+      const signCtx = {
+        isCardStatement: isCreditCardStatementText(sheetText),
+        // Có cột "Loại" thì cột đó quyết định chiều; dấu âm/dương chỉ dùng khi không có cột Loại.
+        signedColumn: hasNegative && hasPositive && typeCol === -1,
+      };
+
       for (let r = headerIdx + 1; r < rows.length; r++) {
         const row = rows[r];
         if (!row || row.length === 0) continue;
@@ -1445,8 +1522,8 @@ export function parseExcelOrCsvLocally(
         let type: "INCOME" | "EXPENSE" = "EXPENSE";
 
         if (debitCol !== -1 && creditCol !== -1) {
-          const dVal = parseCurrencyNumber(String(row[debitCol] ?? ""));
-          const cVal = parseCurrencyNumber(String(row[creditCol] ?? ""));
+          const dVal = parseAmountCell(row[debitCol])?.value ?? NaN;
+          const cVal = parseAmountCell(row[creditCol])?.value ?? NaN;
           if (!isNaN(cVal) && cVal > 0) {
             amount = cVal;
             type = "INCOME";
@@ -1456,11 +1533,14 @@ export function parseExcelOrCsvLocally(
           }
         } else if (amountCol !== -1) {
           const rawAmtStr = String(row[amountCol] ?? "").trim();
-          const val = parseCurrencyNumber(rawAmtStr);
-          if (!isNaN(val) && val > 0) {
+          const parsedAmt = parseAmountCell(row[amountCol]);
+          const val = parsedAmt?.value ?? NaN;
+          if (parsedAmt && !isNaN(val) && val > 0) {
             amount = val;
-            if (rawAmtStr.startsWith("+")) {
-              type = "INCOME";
+            // Dấu của số tiền (CR, âm/dương, "+") quyết định trước; không có dấu thì dùng cột "Loại".
+            const signedType = typeFromSignedAmount(parsedAmt, rawAmtStr, signCtx);
+            if (signedType) {
+              type = signedType;
             } else if (typeCol !== -1) {
               const tNorm = normalizeVietnamese(String(row[typeCol] ?? ""));
               if (/\b(thu|income|co|credit|nap)\b/.test(tNorm)) {
