@@ -53,6 +53,7 @@ interface ImportReviewProps {
   skipped: number;
   duplicateCount?: number;
   ruleAppliedCount?: number;
+  historyAppliedCount?: number;
   modeUsed?: "local" | "ai-fallback-local" | "ai";
   fallbackReason?: string;
   detectedBank?: string;
@@ -130,6 +131,7 @@ export default function ImportReview({
   skipped,
   duplicateCount: _duplicateCount,
   ruleAppliedCount = 0,
+  historyAppliedCount = 0,
   modeUsed,
   fallbackReason,
   detectedBank,
@@ -398,7 +400,16 @@ export default function ImportReview({
         <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium">
           <span>⚡</span>
           <span>
-            Đã bóc tách siêu tốc bằng <strong>Bộ đọc Sao kê Nội bộ (Không dùng AI)</strong> — Độ chính xác số liệu 100%, tự động gợi ý danh mục theo từ khóa.
+            Đã đọc tự động bằng <strong>Bộ đọc Sao kê Nội bộ (Không dùng AI)</strong> — số liệu lấy trực tiếp từ file, danh mục được gợi ý theo lịch sử của bạn và từ khóa.
+          </span>
+        </div>
+      )}
+
+      {historyAppliedCount > 0 && (
+        <div className="flex items-start gap-2 p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs leading-relaxed">
+          <span className="text-base leading-none shrink-0">🕘</span>
+          <span>
+            Đã gợi ý danh mục cho <strong>{historyAppliedCount} giao dịch</strong> dựa trên các giao dịch cũ của bạn (cùng người nhận / nội dung tương tự).
           </span>
         </div>
       )}
@@ -720,6 +731,11 @@ export default function ImportReview({
                             title={row.ruleKeyword ? `Theo quy tắc: "${row.ruleKeyword}"` : undefined}
                           >
                             📌 Quy tắc{row.ruleKeyword ? `: ${row.ruleKeyword}` : ""}
+                          </div>
+                        )}
+                        {row.categorySource === "history" && row.categoryName === row.suggestedCategoryName && (
+                          <div className="mt-1 text-[10px] font-semibold text-sky-700" title="Gợi ý dựa trên giao dịch cũ của bạn">
+                            🕘 Theo lịch sử
                           </div>
                         )}
                         {isCorrected(row) && (

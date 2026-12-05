@@ -178,7 +178,7 @@ export function ReportClient({
             ) : (
               <Sparkles size={14} className="text-indigo-600" />
             )}
-            <span>{analyzingAi ? "AI đang phân tích..." : "Cố vấn AI phân tích"}</span>
+            <span>{analyzingAi ? "Đang phân tích..." : "Phân tích tài chính"}</span>
           </button>
 
           <button
@@ -207,9 +207,9 @@ export function ReportClient({
               </div>
               <div>
                 <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <span>Nhận định từ Cố vấn Tài chính AI ({currentMonthName})</span>
+                  <span>Nhận định tài chính ({currentMonthName})</span>
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700">
-                    {aiAdvice.source === "gemini" ? "Gemini AI" : "Smart CFP Engine"}
+                    {aiAdvice.source === "gemini" ? "Gemini AI" : "Phân tích tự động"}
                   </span>
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">{aiAdvice.summary}</p>
