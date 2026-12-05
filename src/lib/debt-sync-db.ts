@@ -1,5 +1,7 @@
 import { formatCurrency, formatDate, toInstant } from "@/lib/utils";
 import { extractSyncedTxIds } from "@/lib/debt-sync";
+import { addMoney, subMoney } from "@/lib/money";
+import { updateWithRetry } from "@/lib/optimistic-update";
 
 /**
  * Các thao tác Sổ nợ dùng chung cho Server Actions (chạy bên trong db.transaction).
@@ -96,14 +98,14 @@ export async function applyDebtSync(t: any, input: ApplyDebtSyncInput): Promise<
     }
 
     if (target) {
-      const total = Number(target.amount);
-      const oldPaid = Number(target.paidAmount || 0);
-      const applied = Math.min(amount, Math.max(0, total - oldPaid));
-      const newPaid = oldPaid + applied;
-
-      await t.orm.public.Debt.where({ id: target.id, userId }).update({
-        paidAmount: String(newPaid),
-        status: computeDebtStatus(total, newPaid),
+      // Tính trên dữ liệu mới nhất, an toàn khi có request đồng thời
+      let applied = 0;
+      await updateWithRetry(t.orm.public.Debt, { id: target.id, userId }, "paidAmount", (current: any) => {
+        const total = Number(current.amount);
+        const oldPaid = Number(current.paidAmount || 0);
+        applied = Math.min(amount, Math.max(0, subMoney(total, oldPaid)));
+        const newPaid = addMoney(oldPaid, applied);
+        return { paidAmount: String(newPaid), status: computeDebtStatus(total, newPaid) };
       });
       await t.orm.public.DebtLog.create({
         type: "PAYMENT",
@@ -146,11 +148,9 @@ export async function applyDebtSync(t: any, input: ApplyDebtSyncInput): Promise<
     if (!target) {
       throw new Error("Khoản nợ cần gộp không tồn tại hoặc khác chiều nợ");
     }
-    const newAmount = Number(target.amount) + amount;
-    const paid = Number(target.paidAmount || 0);
-    await t.orm.public.Debt.where({ id: target.id, userId }).update({
-      amount: String(newAmount),
-      status: computeDebtStatus(newAmount, paid),
+    await updateWithRetry(t.orm.public.Debt, { id: target.id, userId }, "amount", (current: any) => {
+      const newAmount = addMoney(current.amount, amount);
+      return { amount: String(newAmount), status: computeDebtStatus(newAmount, Number(current.paidAmount || 0)) };
     });
     await t.orm.public.DebtLog.create({
       type: "TOPUP",

@@ -55,6 +55,7 @@ export function BudgetListClient({
 }: BudgetListClientProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [deleteSingleTarget, setDeleteSingleTarget] = useState<BudgetItemData | null>(null);
+  const [isDeletingSingle, setIsDeletingSingle] = useState(false);
   const [selectedCatId, setSelectedCatId] = useState<string>("");
   const [limitVal, setLimitVal] = useState<number | string>("");
   const [selectedMonth, setSelectedMonth] = useState<number>(
@@ -414,15 +415,28 @@ export function BudgetListClient({
             <AlertDialogCancel onClick={() => setDeleteSingleTarget(null)}>Hủy bỏ</AlertDialogCancel>
             <AlertDialogAction
               className="bg-rose-600 hover:bg-rose-700 text-white"
-              onClick={async () => {
-                if (deleteSingleTarget) {
-                  await deleteBudget(deleteSingleTarget.id);
+              disabled={isDeletingSingle}
+              onClick={async (e) => {
+                // Giữ dialog mở tới khi xóa xong; chỉ báo thành công khi server xác nhận
+                e.preventDefault();
+                if (!deleteSingleTarget || isDeletingSingle) return;
+                setIsDeletingSingle(true);
+                try {
+                  const res = await deleteBudget(deleteSingleTarget.id);
+                  if (res && "error" in res && res.error) {
+                    toast.error(String(res.error));
+                    return;
+                  }
                   toast.success("Đã xóa ngân sách thành công");
                   setDeleteSingleTarget(null);
+                } catch {
+                  toast.error("Không thể xóa ngân sách. Vui lòng thử lại.");
+                } finally {
+                  setIsDeletingSingle(false);
                 }
               }}
             >
-              Xóa ngân sách
+              {isDeletingSingle ? "Đang xóa..." : "Xóa ngân sách"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

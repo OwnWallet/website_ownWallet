@@ -18,6 +18,48 @@ export function isTransfer(tx: { note?: string | null }): boolean {
   return String(tx.note ?? "").startsWith(TRANSFER_PREFIX);
 }
 
+type TransferSide = {
+  id: string;
+  note?: string | null;
+  type?: string | null;
+  amount?: unknown;
+  walletId?: string | null;
+  recordedAt?: unknown;
+};
+
+function instantMs(value: unknown): number | null {
+  if (value == null) return null;
+  if (value instanceof Date) return value.getTime();
+  const v = value as { epochMilliseconds?: number; toString?: () => string };
+  if (typeof v.epochMilliseconds === "number") return v.epochMilliseconds;
+  const ms = Date.parse(String(value));
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/**
+ * Tìm vế đối ứng của một giao dịch chuyển khoản nội bộ.
+ * Hai vế được tạo cùng lúc: cùng số tiền, cùng thời điểm, ngược chiều, khác ví, đều có tiền tố [TRANSFER].
+ * Trả null nếu là chuyển khoản một vế (VD import sao kê chỉ ghi một phía) hoặc không xác định chắc chắn.
+ */
+export function findTransferCounterpart<T extends TransferSide>(tx: TransferSide, candidates: T[]): T | null {
+  if (!isTransfer(tx)) return null;
+  const ms = instantMs(tx.recordedAt);
+  const cents = toCents(tx.amount as number | string | null | undefined);
+  const matches = candidates.filter(
+    (c) =>
+      c.id !== tx.id &&
+      isTransfer(c) &&
+      c.type !== tx.type &&
+      (c.type === "INCOME" || c.type === "EXPENSE") &&
+      (c.walletId ?? null) !== (tx.walletId ?? null) &&
+      toCents(c.amount as number | string | null | undefined) === cents &&
+      ms !== null &&
+      instantMs(c.recordedAt) === ms
+  );
+  // Nhiều ứng viên giống hệt nhau → không đoán, coi như không xác định
+  return matches.length === 1 ? matches[0] : null;
+}
+
 /**
  * Sum real income and expense. Transfers are excluded by default; pass
  * `excludeTransfers: false` when looking at a single wallet, where a transfer

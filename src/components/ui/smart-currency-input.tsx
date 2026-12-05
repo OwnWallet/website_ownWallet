@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from "react";
 import { cn, readVietnameseCurrency } from "@/lib/utils";
-import { addMoney, formatAmountInput, parseAmountString } from "@/lib/money";
+import { addMoney, formatAmountInput, parseAmountString, separatorKeyAction } from "@/lib/money";
 
 export interface SmartCurrencyInputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "defaultValue"> {
@@ -183,8 +183,13 @@ export const SmartCurrencyInput = forwardRef<HTMLInputElement, SmartCurrencyInpu
       ];
       if (allowedControlKeys.includes(e.key)) return;
 
-      // Phím "." hoặc "," → chèn dấu thập phân "," (dấu "." trong ô là phân cách hàng nghìn)
-      if (allowDecimals && (e.key === "." || e.key === "," || e.key === "Decimal")) {
+      // "," → chèn dấu thập phân; "." là phân cách hàng nghìn (ô tự chèn) nên bỏ qua
+      const sepAction = separatorKeyAction(e.key, allowDecimals);
+      if (sepAction === "ignore") {
+        e.preventDefault();
+        return;
+      }
+      if (sepAction === "decimal") {
         e.preventDefault();
         if (displayValue.includes(",")) return;
         const el = e.currentTarget;

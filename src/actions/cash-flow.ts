@@ -3,11 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { toInstant, toDate, serializeData } from "@/lib/utils";
+import { toInstant, toDate, serializeData, getVNDateParts } from "@/lib/utils";
+import { computeNextDate } from "@/lib/cash-flow-dates";
 import {
   CashFlowSourceSchema,
   CollectCashFlowSchema,
 } from "@/schemas/cash-flow";
+import { ActionError, actionErrorMessage } from "@/lib/optimistic-update";
 
 async function getUserId(): Promise<string> {
   const session = await auth();
@@ -15,64 +17,6 @@ async function getUserId(): Promise<string> {
   return session.user.id;
 }
 
-function computeNextDate(
-  currentDate: Date,
-  frequency: "MONTHLY" | "BIWEEKLY" | "WEEKLY" | "QUARTERLY" | "YEARLY" | "ONE_TIME",
-  dayOfMonth?: number | null
-): { nextDate: Date; isCompleted: boolean } {
-  const next = new Date(currentDate);
-
-  if (frequency === "ONE_TIME") {
-    return { nextDate: next, isCompleted: true };
-  }
-
-  if (frequency === "WEEKLY") {
-    next.setDate(next.getDate() + 7);
-    return { nextDate: next, isCompleted: false };
-  }
-
-  if (frequency === "BIWEEKLY") {
-    next.setDate(next.getDate() + 14);
-    return { nextDate: next, isCompleted: false };
-  }
-
-  if (frequency === "MONTHLY") {
-    const targetDay = dayOfMonth && dayOfMonth >= 1 && dayOfMonth <= 31 ? dayOfMonth : currentDate.getDate();
-    const currentYear = currentDate.getFullYear();
-    const currentMonth = currentDate.getMonth();
-    const nextYear = currentMonth === 11 ? currentYear + 1 : currentYear;
-    const nextMonth = (currentMonth + 1) % 12;
-    const maxDays = new Date(nextYear, nextMonth + 1, 0).getDate();
-    const finalDay = Math.min(targetDay, maxDays);
-    next.setFullYear(nextYear, nextMonth, finalDay);
-    return { nextDate: next, isCompleted: false };
-  }
-
-  if (frequency === "QUARTERLY") {
-    const targetDay = dayOfMonth && dayOfMonth >= 1 && dayOfMonth <= 31 ? dayOfMonth : currentDate.getDate();
-    const currentYear = currentDate.getFullYear();
-    const currentMonth = currentDate.getMonth();
-    const totalMonths = currentMonth + 3;
-    const nextYear = currentYear + Math.floor(totalMonths / 12);
-    const nextMonth = totalMonths % 12;
-    const maxDays = new Date(nextYear, nextMonth + 1, 0).getDate();
-    const finalDay = Math.min(targetDay, maxDays);
-    next.setFullYear(nextYear, nextMonth, finalDay);
-    return { nextDate: next, isCompleted: false };
-  }
-
-  if (frequency === "YEARLY") {
-    const targetDay = currentDate.getDate();
-    const currentMonth = currentDate.getMonth();
-    const nextYear = currentDate.getFullYear() + 1;
-    const maxDays = new Date(nextYear, currentMonth + 1, 0).getDate();
-    const finalDay = Math.min(targetDay, maxDays);
-    next.setFullYear(nextYear, currentMonth, finalDay);
-    return { nextDate: next, isCompleted: false };
-  }
-
-  return { nextDate: next, isCompleted: false };
-}
 
 export async function getCashFlowSources() {
   const userId = await getUserId();
@@ -97,8 +41,8 @@ export async function getCashFlowSources() {
   const investMap = new Map(investments.map((i: any) => [i.id, i]));
 
   const now = new Date();
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
+  // Tháng hiện tại theo giờ VN (không theo múi giờ server)
+  const { month: currentMonthVN, year: currentYear } = getVNDateParts(now);
 
   let totalMonthlySalary = 0;
   let totalMonthlyInvestmentYield = 0;
@@ -135,7 +79,8 @@ export async function getCashFlowSources() {
         else totalMonthlyOther += monthlyEquiv;
 
         // Khoản dự kiến về trong tháng này
-        if (d.getMonth() === currentMonth && d.getFullYear() === currentYear) {
+        const dParts = getVNDateParts(d);
+        if (dParts.month === currentMonthVN && dParts.year === currentYear) {
           totalExpectedThisMonth += amt;
         }
       }
@@ -338,46 +283,48 @@ export async function collectCashFlow(formData: FormData) {
     source.dayOfMonth
   );
 
-  await db.transaction(async (tx: any) => {
-    // 1. Luôn tạo Transaction INCOME/EXPENSE (currentBalance của ví tự tính qua bảng Transaction).
-    // KHÔNG sửa trực tiếp Wallet.balance — đó là số dư đầu kỳ; sửa sẽ làm lệch số dư lũy kế lịch sử.
-    let resolvedCategoryId = categoryId;
-    if (!resolvedCategoryId) {
-      const created = await tx.orm.public.Category.create({
-        name: isBill ? "Hóa đơn định kỳ" : "Thu nhập định kỳ",
+  try {
+    await db.transaction(async (tx: any) => {
+      // 0. "Chiếm" kỳ này trước: chỉ cập nhật nếu ngày dự kiến vẫn là ngày vừa đọc.
+      // Bấm "Đã nhận" 2 lần → lần 2 không khớp → hủy, không tạo giao dịch trùng.
+      const claimed = await tx.orm.public.CashFlowSource
+        .where({ id: source.id, userId, nextExpectedDate: source.nextExpectedDate })
+        .update(isCompleted ? { isActive: false } : { nextExpectedDate: toInstant(nextDate) });
+      if (!claimed) {
+        throw new ActionError("Khoản này vừa được ghi nhận. Vui lòng tải lại trang.");
+      }
+
+      // 1. Luôn tạo Transaction INCOME/EXPENSE (currentBalance của ví tự tính qua bảng Transaction).
+      // KHÔNG sửa trực tiếp Wallet.balance — đó là số dư đầu kỳ; sửa sẽ làm lệch số dư lũy kế lịch sử.
+      let resolvedCategoryId = categoryId;
+      if (!resolvedCategoryId) {
+        const created = await tx.orm.public.Category.create({
+          name: isBill ? "Hóa đơn định kỳ" : "Thu nhập định kỳ",
+          type: targetTxType,
+          color: isBill ? "#be123c" : "#047857",
+          icon: isBill ? "🧾" : "💰",
+          userId,
+        });
+        resolvedCategoryId = created.id;
+      }
+
+      await tx.orm.public.Transaction.create({
+        amount: String(actualAmount),
         type: targetTxType,
-        color: isBill ? "#be123c" : "#047857",
-        icon: isBill ? "🧾" : "💰",
+        note:
+          parsed.data.note?.trim() ||
+          (isBill ? `Thanh toán hóa đơn định kỳ: ${source.name}` : `Thu từ dòng tiền: ${source.name}`),
+        recordedAt: toInstant(receivedDate),
+        walletId: wallet.id,
+        categoryId: resolvedCategoryId,
         userId,
       });
-      resolvedCategoryId = created.id;
-    }
 
-    await tx.orm.public.Transaction.create({
-      amount: String(actualAmount),
-      type: targetTxType,
-      note:
-        parsed.data.note?.trim() ||
-        (isBill ? `Thanh toán hóa đơn định kỳ: ${source.name}` : `Thu từ dòng tiền: ${source.name}`),
-      recordedAt: toInstant(receivedDate),
-      walletId: wallet.id,
-      categoryId: resolvedCategoryId,
-      userId,
+      // (Ngày dự kiến kế tiếp / tạm dừng ONE_TIME đã được cập nhật ở bước 0)
     });
-
-    // 3. Cập nhật ngày dự kiến kế tiếp cho CashFlowSource
-    if (isCompleted) {
-      // ONE_TIME: chỉ deactivate, không cần đổi nextExpectedDate
-      await tx.orm.public.CashFlowSource.where({ id: source.id, userId }).update({
-        isActive: false,
-      });
-    } else {
-      await tx.orm.public.CashFlowSource.where({ id: source.id, userId }).update({
-        nextExpectedDate: toInstant(nextDate),
-        isActive: source.isActive,
-      });
-    }
-  });
+  } catch (err) {
+    return { error: actionErrorMessage(err) };
+  }
 
   revalidatePath("/income");
   revalidatePath("/wallets");

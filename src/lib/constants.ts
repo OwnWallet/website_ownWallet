@@ -466,7 +466,11 @@ export function extractTagFromNote(note?: string | null, categoryName?: string |
       !candidate.startsWith("skip_debt") &&
       !candidate.startsWith("Người:") &&
       !candidate.startsWith("Đối tác:") &&
-      candidate !== "Đã vào sổ nợ"
+      !candidate.startsWith("Tag:") &&
+      candidate !== "Đã vào sổ nợ" &&
+      // Tiền tố hệ thống: [TRANSFER] (chuyển khoản nội bộ), [BILL] (hóa đơn định kỳ)
+      candidate !== "TRANSFER" &&
+      candidate !== "BILL"
     ) {
       return candidate;
     }
@@ -512,9 +516,16 @@ export function formatTransactionNote(opts: {
   const parts: string[] = [];
   const tag = (opts.tag || "").trim();
   const person = (opts.debtPerson || "").trim();
-  const desc = (opts.description || "").trim();
+  let desc = (opts.description || "").trim();
 
-  if (tag) {
+  // [TRANSFER] phải luôn đứng ĐẦU ghi chú — isTransfer() dựa vào tiền tố này để loại
+  // chuyển khoản nội bộ khỏi tổng thu/chi. Nếu để tag đứng trước, chuyển khoản bị tính thành thu/chi thật.
+  if (desc.startsWith("[TRANSFER]")) {
+    parts.push("[TRANSFER]");
+    desc = desc.slice("[TRANSFER]".length).trim();
+  }
+
+  if (tag && tag !== "TRANSFER") {
     parts.push(`[Tag: ${tag}]`);
   }
   if (person) {

@@ -6,7 +6,7 @@ import { Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { updateDebt } from "@/actions/debts";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
-import { formatCurrency, toDate } from "@/lib/utils";
+import { formatCurrency, toDate, toVNDateInputValue } from "@/lib/utils";
 import {
   parseDebtMetadata,
   encodeDebtMetadata,
@@ -53,7 +53,7 @@ export function DebtEditModal({
 
   const [hasDueDate, setHasDueDate] = useState<boolean>(!!debt.dueDate);
   const [dueDateVal, setDueDateVal] = useState<string>(
-    debt.dueDate ? toDate(debt.dueDate).toISOString().slice(0, 10) : ""
+    debt.dueDate ? toVNDateInputValue(debt.dueDate) : ""
   );
 
   const [hasInterest, setHasInterest] = useState<boolean>(!!initialSchedule?.hasInterest);
@@ -82,7 +82,7 @@ export function DebtEditModal({
     setAmountVal(Number(debt.amount) || 0);
 
     setHasDueDate(!!debt.dueDate);
-    setDueDateVal(debt.dueDate ? toDate(debt.dueDate).toISOString().slice(0, 10) : "");
+    setDueDateVal(debt.dueDate ? toVNDateInputValue(debt.dueDate) : "");
 
     setHasInterest(!!sched?.hasInterest);
     setInterestRate(sched?.rate ?? 12);

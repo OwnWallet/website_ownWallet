@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { createInvestment } from "@/actions/investments";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, toVNDateInputValue } from "@/lib/utils";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
 
 const ASSET_TYPES = [
@@ -233,7 +233,7 @@ export function AddInvestmentForm({ wallets = [] }: { wallets?: any[] }) {
             name="boughtAt"
             required
             disabled={isBusy}
-            defaultValue={new Date().toISOString().split("T")[0]}
+            defaultValue={toVNDateInputValue()}
             className="w-full bg-background rounded-xl px-3.5 py-2.5 text-foreground font-medium text-sm focus:outline-none border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
           />
         </div>

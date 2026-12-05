@@ -18,7 +18,7 @@ import {
   Wallet as WalletIcon,
   Loader2,
 } from "lucide-react";
-import { formatCurrency, cn } from "@/lib/utils";
+import { formatCurrency, cn, toVNDateInputValue } from "@/lib/utils";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
 import {
   createWallet,
@@ -91,6 +91,9 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
   const [editType, setEditType] = useState<WalletKind>("BANK");
 
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // Chặn gửi form 2 lần (double-click / mạng chậm) → tránh tạo 2 ví, cộng số dư đầu kỳ 2 lần
+  const [isSavingWallet, setIsSavingWallet] = useState(false);
+  const [isDeletingWallet, setIsDeletingWallet] = useState(false);
   const [isReassignOpen, setIsReassignOpen] = useState(false);
   const [reassignTargetId, setReassignTargetId] = useState<string>(
     wallets[0]?.id || ""
@@ -181,38 +184,64 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
   // Form submit handlers
   async function handleCreate(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (isSavingWallet) return;
     const fd = new FormData(e.currentTarget);
-    const res = await createWallet(fd);
-    if (res.error) {
-      toast.error(res.message || "Vui lòng kiểm tra lại thông tin");
-    } else {
-      toast.success("Đã thêm tài khoản / ví mới!");
-      setIsCreateOpen(false);
-      router.refresh();
+    setIsSavingWallet(true);
+    try {
+      const res = await createWallet(fd);
+      if (res.error) {
+        toast.error(res.message || "Vui lòng kiểm tra lại thông tin");
+      } else {
+        toast.success("Đã thêm tài khoản / ví mới!");
+        setIsCreateOpen(false);
+        router.refresh();
+      }
+    } catch {
+      toast.error("Không thể tạo tài khoản / ví. Vui lòng thử lại.");
+    } finally {
+      setIsSavingWallet(false);
     }
   }
 
   async function handleUpdate(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!editingWallet) return;
+    if (!editingWallet || isSavingWallet) return;
     const fd = new FormData(e.currentTarget);
-    const res = await updateWallet(editingWallet.id, fd);
-    if (res.error) {
-      toast.error(res.message || "Vui lòng kiểm tra lại thông tin");
-    } else {
-      toast.success("Đã cập nhật thông tin tài khoản / ví!");
-      setEditingWallet(null);
-      router.refresh();
+    setIsSavingWallet(true);
+    try {
+      const res = await updateWallet(editingWallet.id, fd);
+      if (res.error) {
+        toast.error(res.message || "Vui lòng kiểm tra lại thông tin");
+      } else {
+        toast.success("Đã cập nhật thông tin tài khoản / ví!");
+        setEditingWallet(null);
+        router.refresh();
+      }
+    } catch {
+      toast.error("Không thể cập nhật tài khoản / ví. Vui lòng thử lại.");
+    } finally {
+      setIsSavingWallet(false);
     }
   }
 
-  async function handleDelete() {
-    if (!deletingId) return;
-    const res = await deleteWallet(deletingId);
-    if (res.success) {
-      toast.success("Đã xóa tài khoản / ví!");
-      setDeletingId(null);
-      router.refresh();
+  async function handleDelete(e?: React.MouseEvent) {
+    // Giữ dialog mở tới khi xóa xong và báo lỗi nếu thất bại
+    e?.preventDefault();
+    if (!deletingId || isDeletingWallet) return;
+    setIsDeletingWallet(true);
+    try {
+      const res = await deleteWallet(deletingId);
+      if (res.success) {
+        toast.success("Đã xóa tài khoản / ví!");
+        setDeletingId(null);
+        router.refresh();
+      } else {
+        toast.error(String((res as any)?.error || "Không thể xóa tài khoản / ví. Vui lòng thử lại."));
+      }
+    } catch {
+      toast.error("Không thể xóa tài khoản / ví. Vui lòng thử lại.");
+    } finally {
+      setIsDeletingWallet(false);
     }
   }
 
@@ -723,8 +752,10 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
               >
                 Hủy
               </button>
-              <button type="submit" className="btn-primary text-xs">
-                Tạo {createType === "CASH" ? "ví tiền mặt" : createType === "CREDIT" ? "thẻ tín dụng" : "tài khoản"}
+              <button type="submit" className="btn-primary text-xs disabled:opacity-60" disabled={isSavingWallet}>
+                {isSavingWallet
+                  ? "Đang lưu..."
+                  : `Tạo ${createType === "CASH" ? "ví tiền mặt" : createType === "CREDIT" ? "thẻ tín dụng" : "tài khoản"}`}
               </button>
             </DialogFooter>
           </form>
@@ -860,8 +891,8 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                 >
                   Hủy
                 </button>
-                <button type="submit" className="btn-primary text-xs">
-                  Lưu thay đổi
+                <button type="submit" className="btn-primary text-xs disabled:opacity-60" disabled={isSavingWallet}>
+                  {isSavingWallet ? "Đang lưu..." : "Lưu thay đổi"}
                 </button>
               </DialogFooter>
             </form>
@@ -1009,7 +1040,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                 <input
                   type="date"
                   name="recordedAt"
-                  defaultValue={new Date().toISOString().slice(0, 10)}
+                  defaultValue={toVNDateInputValue()}
                   className="form-input"
                 />
               </div>
@@ -1059,8 +1090,12 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Hủy</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-rose-600 hover:bg-rose-700 text-white">
-              Xóa tài khoản / ví
+            <AlertDialogAction
+              onClick={handleDelete}
+              disabled={isDeletingWallet}
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              {isDeletingWallet ? "Đang xóa..." : "Xóa tài khoản / ví"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

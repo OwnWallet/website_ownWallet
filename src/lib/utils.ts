@@ -305,6 +305,15 @@ export function getVNDateParts(date: any): { year: number; month: number; day: n
   };
 }
 
+/**
+ * Giá trị "YYYY-MM-DD" cho <input type="date"> theo ngày Việt Nam (UTC+7).
+ * Không dùng toISOString().slice(0, 10): đó là ngày UTC nên từ 0h–7h sáng giờ VN sẽ ra ngày hôm trước.
+ */
+export function toVNDateInputValue(date: any = new Date()): string {
+  const { year, month, day } = getVNDateParts(date);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 /** Lấy ngày đầu và cuối tháng hiện tại theo timezone người dùng (mặc định UTC+7) */
 export function getCurrentMonthRange(
   _timezone = "Asia/Ho_Chi_Minh"

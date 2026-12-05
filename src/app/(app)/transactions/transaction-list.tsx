@@ -111,6 +111,7 @@ export function TransactionList({
   const [selectedType, setSelectedType] = useState<"ALL" | "EXPENSE" | "INCOME">("ALL");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [isDeletingSingle, setIsDeletingSingle] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectedEvidence, setSelectedEvidence] = useState<{
     url: string;
@@ -442,14 +443,16 @@ export function TransactionList({
  viewMode === "grouped"
  ? Math.ceil(groupedDays.length / pageSize) || 1
  : Math.ceil(filtered.length / pageSize) || 1;
+ // Kẹp trang hiện tại khi bộ lọc làm giảm số trang (tránh "Trang 3 / 1" với danh sách trống)
+ const currentPage = Math.min(page, totalPages);
 
  const paginatedDays = useMemo(() => {
- return groupedDays.slice((page - 1) * pageSize, page * pageSize);
- }, [groupedDays, page, pageSize]);
+ return groupedDays.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+ }, [groupedDays, currentPage, pageSize]);
 
  const paginatedFlat = useMemo(() => {
- return filtered.slice((page - 1) * pageSize, page * pageSize);
- }, [filtered, page, pageSize]);
+ return filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+ }, [filtered, currentPage, pageSize]);
 
  return (
  <div className="space-y-6">
@@ -1158,30 +1161,30 @@ export function TransactionList({
  <span>
  {viewMode === "grouped" ? (
  <>
- Hiển thị ngày {(page - 1) * pageSize + 1} -{" "}
- {Math.min(page * pageSize, groupedDays.length)} trên tổng số {groupedDays.length} ngày
+ Hiển thị ngày {(currentPage - 1) * pageSize + 1} -{" "}
+ {Math.min(currentPage * pageSize, groupedDays.length)} trên tổng số {groupedDays.length} ngày
  </>
  ) : (
  <>
- Hiển thị giao dịch {(page - 1) * pageSize + 1} -{" "}
- {Math.min(page * pageSize, filtered.length)} trên tổng số {filtered.length} giao dịch
+ Hiển thị giao dịch {(currentPage - 1) * pageSize + 1} -{" "}
+ {Math.min(currentPage * pageSize, filtered.length)} trên tổng số {filtered.length} giao dịch
  </>
  )}
  </span>
 
  <div className="flex items-center gap-1.5">
  <button
- disabled={page === 1}
+ disabled={currentPage === 1}
  onClick={() => setPage((p) => Math.max(1, p - 1))}
  className="p-1.5 rounded-md bg-elevated border border-border text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
  >
  <ChevronLeft size={16} />
  </button>
  <span className="px-3 py-1 font-bold text-foreground bg-primary/10 rounded-md border border-primary/20">
- Trang {page} / {totalPages}
+ Trang {currentPage} / {totalPages}
  </span>
  <button
- disabled={page === totalPages}
+ disabled={currentPage === totalPages}
  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
  className="p-1.5 rounded-md bg-elevated border border-border text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
  >
@@ -1204,15 +1207,32 @@ export function TransactionList({
  Hủy bỏ
  </AlertDialogCancel>
  <AlertDialogAction
- onClick={async () => {
- if (deleteTarget) {
- await deleteTransaction(deleteTarget.id);
- toast.success("Đã xóa giao dịch thành công");
+ disabled={isDeletingSingle}
+ onClick={async (e) => {
+ // Giữ dialog mở tới khi server trả kết quả; chỉ báo thành công khi xóa thật sự thành công
+ e.preventDefault();
+ if (!deleteTarget || isDeletingSingle) return;
+ setIsDeletingSingle(true);
+ try {
+ const res = await deleteTransaction(deleteTarget.id);
+ if (res && "error" in res && res.error) {
+ toast.error(String(res.error));
+ return;
+ }
+ toast.success(
+ res && "pairDeleted" in res && res.pairDeleted
+ ? "Đã xóa giao dịch chuyển khoản (cả 2 vế)"
+ : "Đã xóa giao dịch thành công"
+ );
  setDeleteTarget(null);
+ } catch {
+ toast.error("Không thể xóa giao dịch. Vui lòng thử lại.");
+ } finally {
+ setIsDeletingSingle(false);
  }
  }}
  >
- Xóa giao dịch
+ {isDeletingSingle ? "Đang xóa..." : "Xóa giao dịch"}
  </AlertDialogAction>
  </AlertDialogFooter>
  </AlertDialogContent>
