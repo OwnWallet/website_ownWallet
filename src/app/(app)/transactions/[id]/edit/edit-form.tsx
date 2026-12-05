@@ -165,14 +165,17 @@ export function EditTransactionForm({
     <div style={{ maxWidth: "560px" }} className="animate-fade-in mx-auto">
       <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "24px" }}>
         <button
+          type="button"
           onClick={() => router.back()}
+          aria-label="Quay lại"
+          title="Quay lại"
           style={{
             background: "none",
             border: "none",
             cursor: "pointer",
             color: "var(--foreground-muted)",
-            padding: "6px",
-            borderRadius: "6px",
+            padding: "10px",
+            borderRadius: "8px",
           }}
         >
           <ArrowLeft size={20} />
@@ -251,10 +254,11 @@ export function EditTransactionForm({
 
           {/* Amount */}
           <div>
-            <label style={labelStyle}>
+            <label htmlFor="tx-edit-amount" style={labelStyle}>
               Số tiền (₫) *
             </label>
             <SmartCurrencyInput
+              id="tx-edit-amount"
               value={currentAmount ?? ""}
               onChangeValue={(val) => setValue("amount", val, { shouldValidate: true })}
               placeholder="0"
@@ -277,10 +281,11 @@ export function EditTransactionForm({
           {/* Wallet (optional) */}
           {wallets.length > 0 && (
             <div>
-              <label style={labelStyle}>
+              <label htmlFor="tx-edit-walletId" style={labelStyle}>
                 Ví tiền
               </label>
               <select
+                id="tx-edit-walletId"
                 {...register("walletId")}
                 style={{
                   ...inputStyle,
@@ -299,10 +304,11 @@ export function EditTransactionForm({
 
           {/* Category */}
           <div>
-            <label style={labelStyle}>
+            <label htmlFor="tx-edit-categoryId" style={labelStyle}>
               Danh mục *
             </label>
             <select
+              id="tx-edit-categoryId"
               {...register("categoryId")}
               style={{
                 ...inputStyle,
@@ -349,10 +355,11 @@ export function EditTransactionForm({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">
+                <label htmlFor="tx-edit-debtPerson" className="block text-xs font-semibold text-foreground mb-1">
                   Người sở hữu / Đối tác (Người vay hoặc cho vay) *
                 </label>
                 <input
+                  id="tx-edit-debtPerson"
                   type="text"
                   {...register("debtPerson")}
                   required={isDebt}
@@ -373,7 +380,7 @@ export function EditTransactionForm({
 
           {/* Date/Time */}
           <div>
-            <label
+            <label htmlFor="tx-edit-recordedAt"
               style={{
                 display: "block",
                 fontSize: "13px",
@@ -386,17 +393,32 @@ export function EditTransactionForm({
               Thời điểm giao dịch *
             </label>
             <input
+              id="tx-edit-recordedAt"
               type="datetime-local"
+              required
+              aria-invalid={errors.recordedAt ? true : undefined}
+              aria-describedby={errors.recordedAt ? "tx-edit-recordedAt-error" : undefined}
               defaultValue={localInitial}
-              onChange={(e) => setValue("recordedAt", new Date(e.target.value))}
+              onChange={(e) =>
+                // Xóa trống → báo lỗi ngay thay vì bấm "Lưu" mà không có phản hồi
+                setValue("recordedAt", (e.target.value ? new Date(e.target.value) : undefined) as any, {
+                  shouldValidate: true,
+                })
+              }
               style={{ ...inputStyle }}
             />
+            {errors.recordedAt && (
+              <p id="tx-edit-recordedAt-error" role="alert" style={{ fontSize: "12px", color: "var(--color-danger)", marginTop: "3px" }}>
+                {String(errors.recordedAt.message || "Vui lòng chọn thời điểm giao dịch")}
+              </p>
+            )}
           </div>
 
           {/* Tag chi tiết (Tách riêng khỏi Mô tả) */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label
+                htmlFor="tx-edit-tag"
                 style={{
                   fontSize: "13px",
                   fontWeight: 500,
@@ -441,6 +463,7 @@ export function EditTransactionForm({
             )}
 
             <input
+              id="tx-edit-tag"
               {...register("tag")}
               placeholder="Chọn tag gợi ý ở trên hoặc tự nhập tag..."
               style={inputStyle}
@@ -449,7 +472,7 @@ export function EditTransactionForm({
 
           {/* Ghi chú / Mô tả (Độc lập 100%) */}
           <div>
-            <label
+            <label htmlFor="tx-edit-description"
               style={{
                 display: "block",
                 fontSize: "13px",
@@ -461,6 +484,7 @@ export function EditTransactionForm({
               Ghi chú / Diễn giải thêm (Tùy chọn)
             </label>
             <input
+              id="tx-edit-description"
               {...register("description")}
               placeholder="VD: Ăn trưa với đồng nghiệp, Bàn công việc..."
               style={inputStyle}
@@ -470,7 +494,7 @@ export function EditTransactionForm({
           {/* Goal selection (optional) */}
           {goals.length > 0 && txType === "EXPENSE" && (
             <div>
-              <label
+              <label htmlFor="tx-edit-goalId"
                 style={{
                   display: "block",
                   fontSize: "13px",
@@ -481,7 +505,8 @@ export function EditTransactionForm({
               >
                 🎯 Đóng góp cho Mục tiêu (Tùy chọn)
               </label>
-              <select {...register("goalId")} style={inputStyle}>
+              <select
+                id="tx-edit-goalId" {...register("goalId")} style={inputStyle}>
                 <option value="">-- Không gắn mục tiêu --</option>
                 {goals.map((g) => (
                   <option key={g.id} value={g.id}>

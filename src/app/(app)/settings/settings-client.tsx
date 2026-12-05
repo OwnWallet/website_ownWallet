@@ -296,8 +296,9 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
           <form onSubmit={handleProfile(onUpdateProfile)} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-muted mb-1.5">Email đăng nhập</label>
+                <label htmlFor="settings-field" className="block text-xs font-medium text-muted mb-1.5">Email đăng nhập</label>
                 <input
+                  id="settings-field"
                   type="email"
                   disabled
                   value={user.email}
@@ -306,8 +307,9 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-muted mb-1.5">Tên hiển thị</label>
+                <label htmlFor="settings-field-2" className="block text-xs font-medium text-muted mb-1.5">Tên hiển thị</label>
                 <input
+                  id="settings-field-2"
                   {...regProfile("name")}
                   type="text"
                   placeholder="Tên của bạn..."
@@ -316,11 +318,12 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-muted mb-1.5">
+                <label htmlFor="settings-field-3" className="block text-xs font-medium text-muted mb-1.5">
                   <Clock size={12} className="inline mr-1" />
                   Múi giờ
                 </label>
                 <select
+                  id="settings-field-3"
                   {...regProfile("timezone")}
                   className="w-full bg-elevated border border-border-strong rounded-lg px-3 py-2 text-sm outline-none focus:border-primary text-foreground"
                 >
@@ -387,8 +390,9 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-muted mb-1">Mật khẩu hiện tại *</label>
+                  <label htmlFor="settings-field-4" className="block text-xs text-muted mb-1">Mật khẩu hiện tại *</label>
                   <input
+                    id="settings-field-4"
                     {...regPass("oldPassword")}
                     type="password"
                     placeholder="••••••••"
@@ -400,8 +404,9 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                 </div>
 
                 <div>
-                  <label className="block text-xs text-muted mb-1">Mật khẩu mới *</label>
+                  <label htmlFor="settings-field-5" className="block text-xs text-muted mb-1">Mật khẩu mới *</label>
                   <input
+                    id="settings-field-5"
                     {...regPass("newPassword")}
                     type="password"
                     placeholder="Tối thiểu 8 ký tự"
@@ -413,8 +418,9 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                 </div>
 
                 <div>
-                  <label className="block text-xs text-muted mb-1">Xác nhận mật khẩu mới *</label>
+                  <label htmlFor="settings-field-6" className="block text-xs text-muted mb-1">Xác nhận mật khẩu mới *</label>
                   <input
+                    id="settings-field-6"
                     {...regPass("confirmPassword")}
                     type="password"
                     placeholder="Nhập lại mật khẩu"
@@ -486,11 +492,12 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {/* API Key Input */}
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-muted mb-1.5">
+                <label htmlFor="settings-field-7" className="block text-xs font-medium text-muted mb-1.5">
                   Gemini API Key <span className="text-danger">*</span>
                 </label>
                 <div className="relative">
                   <input
+                    id="settings-field-7"
                     type={showApiKey ? "text" : "password"}
                     value={apiKeyInput}
                     onChange={(e) => setApiKeyInput(e.target.value)}
@@ -514,10 +521,11 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
 
               {/* Model selection */}
               <div>
-                <label className="block text-xs font-medium text-muted mb-1.5 flex items-center gap-1">
+                <label htmlFor="settings-field-8" className="block text-xs font-medium text-muted mb-1.5 flex items-center gap-1">
                   <Cpu size={12} /> Model AI
                 </label>
                 <select
+                  id="settings-field-8"
                   value={modelInput}
                   onChange={(e) => setModelInput(e.target.value)}
                   className="w-full bg-elevated border border-border-strong rounded-lg px-2.5 py-2 text-xs outline-none focus:border-primary text-foreground cursor-pointer"
@@ -625,8 +633,9 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
             <form onSubmit={handleCat(onCreateCategory)} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tên danh mục *</label>
+                  <label htmlFor="settings-field-9" className="block text-xs font-semibold text-slate-700 mb-1">Tên danh mục *</label>
                   <input
+                    id="settings-field-9"
                     {...regCat("name")}
                     type="text"
                     placeholder="VD: Nuôi thú cưng, Cafe..."
@@ -638,8 +647,9 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Loại danh mục *</label>
+                  <label htmlFor="settings-field-10" className="block text-xs font-semibold text-slate-700 mb-1">Loại danh mục *</label>
                   <select
+                    id="settings-field-10"
                     {...regCat("type")}
                     className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none focus:border-primary text-slate-900 font-semibold"
                   >
@@ -652,8 +662,9 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Icon / Emoji</label>
+                  <label htmlFor="settings-field-11" className="block text-xs font-semibold text-slate-700 mb-1">Icon / Emoji</label>
                   <input
+                    id="settings-field-11"
                     {...regCat("icon")}
                     type="text"
                     placeholder="🐱"

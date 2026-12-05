@@ -1,5 +1,7 @@
 "use client";
 
+
+import { DialogA11y } from "@/components/ui/dialog-a11y";
 import { useState, useTransition } from "react";
 import {
   Trash2,
@@ -314,10 +316,16 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
 
       {/* Edit Goal Modal */}
       {editingGoal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-fade-in">
-          <div className="bg-card border border-border rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4">
+        <DialogA11y onClose={() => setEditingGoal(null)}>
+<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-fade-in">
+          <div
+            className="bg-card border border-border rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-goal-title"
+          >
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-base font-bold text-foreground">
+              <h3 id="edit-goal-title" className="text-base font-bold text-foreground">
                 Chỉnh sửa mục tiêu: {editingGoal.name}
               </h3>
               <button
@@ -401,6 +409,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
             </form>
           </div>
         </div>
+</DialogA11y>
       )}
 
       {/* Add Goal Form */}

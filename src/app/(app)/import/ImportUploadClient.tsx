@@ -396,7 +396,17 @@ export default function ImportUploadClient({
 
           <div
             id="import-dropzone"
-            className={`relative group cursor-pointer rounded-2xl border-2 border-dashed p-8 sm:p-12 text-center transition-all duration-200 ${
+            role="button"
+            tabIndex={0}
+            aria-label={`Chọn file sao kê để nhập (PDF, XLSX, XLS, CSV, tối đa ${MAX_MB}MB)`}
+            onKeyDown={(e) => {
+              // Bàn phím: Enter / Space mở hộp chọn file (trước đây chỉ dùng được bằng chuột)
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
+            className={`relative group cursor-pointer rounded-2xl border-2 border-dashed p-8 sm:p-12 text-center transition-all duration-200 outline-none focus-visible:ring-4 focus-visible:ring-orange-300 focus-visible:border-orange-500 ${
               isDragging
                 ? "border-orange-500 bg-orange-50/80 scale-[1.01] shadow-lg"
                 : "border-slate-300 bg-white hover:border-orange-400 hover:bg-orange-50/30"
@@ -427,6 +437,8 @@ export default function ImportUploadClient({
               accept={ACCEPTED}
               onChange={onFileChange}
               className="hidden"
+              tabIndex={-1}
+              aria-hidden="true"
             />
           </div>
 

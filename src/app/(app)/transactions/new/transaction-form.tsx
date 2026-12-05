@@ -204,14 +204,17 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
     <div style={{ maxWidth: "560px" }} className="animate-fade-in mx-auto">
       <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "24px" }}>
         <button
+          type="button"
           onClick={() => router.back()}
+          aria-label="Quay lại"
+          title="Quay lại"
           style={{
             background: "none",
             border: "none",
             cursor: "pointer",
             color: "var(--foreground-muted)",
-            padding: "6px",
-            borderRadius: "6px",
+            padding: "10px",
+            borderRadius: "8px",
           }}
         >
           <ArrowLeft size={20} />
@@ -290,7 +293,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
 
           {/* Amount */}
           <div>
-            <label
+            <label htmlFor="tx-new-amount"
               style={{
                 display: "block",
                 fontSize: "13px",
@@ -302,6 +305,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
               Số tiền (₫) *
             </label>
             <SmartCurrencyInput
+              id="tx-new-amount"
               value={currentAmount ?? ""}
               onChangeValue={(val) => setValue("amount", val, { shouldValidate: true })}
               placeholder="0"
@@ -324,10 +328,11 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
           {/* Wallet if available */}
           {wallets.length > 0 && (
             <div>
-              <label style={labelStyle}>
+              <label htmlFor="tx-new-walletId" style={labelStyle}>
                 Ví tiền
               </label>
               <select
+                id="tx-new-walletId"
                 {...register("walletId")}
                 style={{
                   ...inputStyle,
@@ -346,10 +351,11 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
 
           {/* Category */}
           <div>
-            <label style={labelStyle}>
+            <label htmlFor="tx-new-categoryId" style={labelStyle}>
               Danh mục *
             </label>
             <select
+              id="tx-new-categoryId"
               {...register("categoryId")}
               style={{
                 ...inputStyle,
@@ -401,10 +407,11 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">
+                <label htmlFor="tx-new-debtPerson" className="block text-xs font-semibold text-foreground mb-1">
                   Người sở hữu / Đối tác (Người vay hoặc cho vay) *
                 </label>
                 <input
+                  id="tx-new-debtPerson"
                   type="text"
                   {...register("debtPerson")}
                   required={isDebt}
@@ -441,10 +448,11 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
               {(syncToDebtVal ?? true) !== false && debtAnalysis && (
                 debtAnalysis.isRepayment ? (
                   <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-foreground">
+                    <label htmlFor="tx-new-debt-target" className="block text-xs font-semibold text-foreground">
                       Ghi nhận trả nợ vào khoản
                     </label>
                     <select
+                      id="tx-new-debt-target"
                       value={targetDebtId}
                       onChange={(e) => setTargetDebtId(e.target.value)}
                       style={inputStyle}
@@ -511,7 +519,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
 
           {/* Date/Time */}
           <div>
-            <label
+            <label htmlFor="tx-new-recordedAt"
               style={{
                 display: "block",
                 fontSize: "13px",
@@ -524,17 +532,32 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
               Thời điểm giao dịch *
             </label>
             <input
+              id="tx-new-recordedAt"
               type="datetime-local"
+              required
+              aria-invalid={errors.recordedAt ? true : undefined}
+              aria-describedby={errors.recordedAt ? "tx-new-recordedAt-error" : undefined}
               defaultValue={localNow}
-              onChange={(e) => setValue("recordedAt", new Date(e.target.value))}
+              onChange={(e) =>
+                // Xóa trống → báo lỗi ngay thay vì bấm "Lưu" mà không có phản hồi
+                setValue("recordedAt", (e.target.value ? new Date(e.target.value) : undefined) as any, {
+                  shouldValidate: true,
+                })
+              }
               style={{ ...inputStyle }}
             />
+            {errors.recordedAt && (
+              <p id="tx-new-recordedAt-error" role="alert" style={{ fontSize: "12px", color: "var(--color-danger)", marginTop: "3px" }}>
+                {String(errors.recordedAt.message || "Vui lòng chọn thời điểm giao dịch")}
+              </p>
+            )}
           </div>
 
           {/* Tag chi tiết (Tách riêng khỏi Mô tả) */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label
+                htmlFor="tx-new-tag"
                 style={{
                   fontSize: "13px",
                   fontWeight: 500,
@@ -579,6 +602,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
             )}
 
             <input
+              id="tx-new-tag"
               {...register("tag")}
               placeholder="Chọn tag gợi ý ở trên hoặc tự nhập tag..."
               style={inputStyle}
@@ -587,7 +611,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
 
           {/* Ghi chú / Mô tả (Độc lập 100%) */}
           <div>
-            <label
+            <label htmlFor="tx-new-description"
               style={{
                 display: "block",
                 fontSize: "13px",
@@ -599,6 +623,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
               Ghi chú / Diễn giải thêm (Tùy chọn)
             </label>
             <input
+              id="tx-new-description"
               {...register("description")}
               placeholder="VD: Ăn trưa với đồng nghiệp, Mua tại cửa hàng..."
               style={inputStyle}

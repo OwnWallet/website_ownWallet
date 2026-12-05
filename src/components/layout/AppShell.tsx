@@ -184,8 +184,10 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
-              className="p-2 sm:p-2.5 rounded-xl border border-border bg-card text-slate-700 hover:text-foreground hover:bg-muted lg:hidden transition-colors cursor-pointer flex items-center justify-center shrink-0"
+              className="p-2.5 min-h-10 min-w-10 rounded-xl border border-border bg-card text-slate-700 hover:text-foreground hover:bg-muted lg:hidden transition-colors cursor-pointer flex items-center justify-center shrink-0"
               aria-label="Mở menu điều hướng"
+              aria-controls="app-sidebar"
+              aria-expanded={mobileSidebarOpen}
             >
               <Menu size={18} />
             </button>
@@ -205,7 +207,8 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
                   ? "border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100/80"
                   : "border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/80"
               )}
-              aria-label="Toggle sidebar"
+              aria-label={isCollapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"}
+              aria-expanded={!isCollapsed}
             >
               {isCollapsed ? (
                 <PanelLeft size={16} className="text-orange-600" />

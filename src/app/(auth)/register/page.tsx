@@ -48,7 +48,8 @@ export default function RegisterPage() {
         {/* Form Card */}
         <div className="card shadow-2xl backdrop-blur-sm border-[var(--border-strong)] p-6 sm:p-8">
           {generalError && (
-            <div className="flex items-center gap-2.5 p-3.5 mb-6 text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg animate-fade-in">
+            <div role="alert"
+            className="flex items-center gap-2.5 p-3.5 mb-6 text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg animate-fade-in">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{generalError}</span>
             </div>
@@ -223,7 +224,7 @@ export default function RegisterPage() {
           Đã có tài khoản?{" "}
           <Link
             href="/login"
-            className="font-medium text-orange-500 hover:text-orange-400 transition-colors"
+            className="font-semibold text-orange-700 hover:text-orange-800 underline-offset-2 hover:underline transition-colors"
           >
             Đăng nhập
           </Link>
