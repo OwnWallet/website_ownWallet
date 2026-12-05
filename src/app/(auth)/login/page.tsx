@@ -67,7 +67,8 @@ function LoginForm() {
           )}
 
           {errorMessage && (
-            <div className="flex items-start gap-2.5 p-3.5 mb-6 text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg animate-fade-in">
+            <div role="alert"
+            className="flex items-start gap-2.5 p-3.5 mb-6 text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg animate-fade-in">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMessage}</span>
             </div>
@@ -199,7 +200,7 @@ function LoginForm() {
           Chưa có tài khoản?{" "}
           <Link
             href="/register"
-            className="font-medium text-orange-500 hover:text-orange-400 transition-colors"
+            className="font-semibold text-orange-700 hover:text-orange-800 underline-offset-2 hover:underline transition-colors"
           >
             Đăng ký ngay
           </Link>

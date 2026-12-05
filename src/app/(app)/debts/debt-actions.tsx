@@ -1,5 +1,7 @@
 "use client";
 
+
+import { DialogA11y } from "@/components/ui/dialog-a11y";
 import { useState, useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { createDebt, recordPayment, mergeDebt } from "@/actions/debts";
@@ -117,7 +119,8 @@ export function DebtActions({
         </button>
 
         {mounted && isOpen && typeof document !== "undefined" && createPortal(
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+          <DialogA11y onClose={() => setIsOpen(false)}>
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
         <div
           className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-scale-in max-h-[90vh] overflow-y-auto"
           role="dialog"
@@ -321,7 +324,8 @@ export function DebtActions({
             </div>
           </form>
         </div>
-      </div>,
+      </div>
+</DialogA11y>,
       document.body
     )}
     </>
@@ -711,7 +715,8 @@ export function DebtActions({
 
       {/* Modal Dialog hỏi gộp nợ khi phát hiện trùng tên - Render qua Portal ra document.body */}
       {mounted && duplicatePrompt && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+        <DialogA11y onClose={() => setDuplicatePrompt(null)}>
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
           <div className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-scale-in">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 text-xl font-bold">
@@ -880,7 +885,8 @@ export function DebtActions({
               </button>
             </div>
           </div>
-        </div>,
+        </div>
+</DialogA11y>,
         document.body
       )}
     </div>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { separatorKeyAction } from "../money";
+import { separatorKeyAction, parseSearchAmount } from "../money";
 import { formatTransactionNote, parseTransactionNote, extractTagFromNote } from "../constants";
 import { isTransfer, findTransferCounterpart } from "../finance";
 import { computeNextDate } from "../cash-flow-dates";
@@ -99,4 +99,17 @@ test("computeNextDate works in Vietnam time regardless of server timezone", asyn
 test("toVNDateInputValue uses the Vietnam date, not UTC", () => {
   // 01:30 sáng 5/12 giờ VN = 18:30 ngày 4/12 UTC
   assert.equal(toVNDateInputValue(new Date("2026-12-04T18:30:00Z")), "2026-12-05");
+});
+
+test("parseSearchAmount understands how people type amounts", () => {
+  assert.equal(parseSearchAmount("50.000"), 50000);
+  assert.equal(parseSearchAmount("50,000"), 50000);
+  assert.equal(parseSearchAmount("50000"), 50000);
+  assert.equal(parseSearchAmount("50k"), 50000);
+  assert.equal(parseSearchAmount("1,5tr"), 1500000);
+  assert.equal(parseSearchAmount("1.5 triệu"), 1500000);
+  assert.equal(parseSearchAmount("2tr"), 2000000);
+  assert.equal(parseSearchAmount("120.000đ"), 120000);
+  assert.equal(parseSearchAmount("cà phê"), null);
+  assert.equal(parseSearchAmount("grab 50k"), null);
 });

@@ -1,5 +1,7 @@
 "use client";
 
+
+import { DialogA11y } from "@/components/ui/dialog-a11y";
 import { useState, useTransition, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -715,7 +717,8 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
 
       {/* MODAL THÊM / SỬA NGUỒN DÒNG TIỀN HOẶC HÓA ĐƠN ĐỊNH KỲ */}
       {mounted && isFormOpen && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+        <DialogA11y onClose={() => setIsFormOpen(false)}>
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
           <div
             className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto animate-scale-in"
             role="dialog"
@@ -1063,13 +1066,15 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               </div>
             </form>
           </div>
-        </div>,
+        </div>
+</DialogA11y>,
         document.body
       )}
 
       {/* MODAL 1-CLICK: GHI NHẬN TIỀN VỀ HOẶC THANH TOÁN HÓA ĐƠN */}
       {mounted && collectTarget && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+        <DialogA11y onClose={() => setCollectTarget(null)}>
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
           <div
             className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-scale-in"
             role="dialog"
@@ -1252,7 +1257,8 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               </div>
             </form>
           </div>
-        </div>,
+        </div>
+</DialogA11y>,
         document.body
       )}
 

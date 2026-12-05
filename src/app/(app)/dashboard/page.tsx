@@ -464,7 +464,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
               Đang lọc:{" "}
               <span className="font-bold text-orange-700">{activeWallet.name}</span>
               {activeWallet.accountNumber && activeWallet.bankName !== "CASH" && (
-                <span className="text-slate-600 font-normal ml-1.5 hidden xs:inline">(STK: {maskAccountNumber(activeWallet.accountNumber)})</span>
+                <span className="text-slate-600 font-normal ml-1.5 hidden sm:inline">(STK: {maskAccountNumber(activeWallet.accountNumber)})</span>
               )}
             </p>
           </div>
