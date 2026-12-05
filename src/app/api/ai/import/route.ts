@@ -5,6 +5,8 @@ import { reconcileTransactionsWithDb } from "@/lib/ai/reconcile";
 import { db } from "@/lib/db";
 import { applyCategoryRules } from "@/lib/category-rules";
 import { getCategoryRules } from "@/lib/category-rules-db";
+import { applyHistorySuggestions } from "@/lib/history-classifier";
+import { loadHistoryModel } from "@/lib/history-model-db";
 import { rateLimit, formatRetryAfter } from "@/lib/rate-limit";
 
 const MAX_FILE_SIZE = parseInt(process.env.AI_MAX_FILE_SIZE_BYTES ?? String(10 * 1024 * 1024), 10);
@@ -82,9 +84,10 @@ export async function POST(request: NextRequest) {
   const buffer = Buffer.from(arrayBuffer);
 
   // ── Lấy danh sách category của user để inject vào prompt ──
-  const [categories, rules] = await Promise.all([
+  const [categories, rules, historyModel] = await Promise.all([
     db.orm.public.Category.select("id", "name").where({ userId }).all(),
     getCategoryRules(userId),
+    loadHistoryModel(userId),
   ]);
   const categoryNames = categories.map((c: any) => c.name);
   const categoryNameById = new Map<string, string>(categories.map((c: any) => [c.id, c.name]));
@@ -115,8 +118,15 @@ export async function POST(request: NextRequest) {
       categoryNameById
     );
 
+    // ── Gợi ý từ lịch sử giao dịch của chính người dùng (người bán quen thuộc, từ ngữ hay dùng) ──
+    const { transactions: historyTransactions, appliedCount: historyAppliedCount } = applyHistorySuggestions(
+      ruledTransactions,
+      historyModel,
+      categoryNameById
+    );
+
     // ── Đối chiếu với database để phát hiện trùng lặp ──
-    const reconciledTransactions = await reconcileTransactionsWithDb(ruledTransactions, userId);
+    const reconciledTransactions = await reconcileTransactionsWithDb(historyTransactions, userId);
 
     const duplicateCount = reconciledTransactions.filter(
       (t) => t.duplicateInfo?.isDuplicate
@@ -129,6 +139,7 @@ export async function POST(request: NextRequest) {
       skipped: result.skipped,
       duplicateCount,
       ruleAppliedCount,
+      historyAppliedCount,
       modeUsed: result.modeUsed ?? "ai",
       fallbackReason: result.fallbackReason,
       detectedBank: result.detectedBank,

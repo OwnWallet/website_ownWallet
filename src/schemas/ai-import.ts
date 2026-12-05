@@ -33,7 +33,7 @@ export const ParsedTransactionSchema = z.object({
   confidence: z.number().min(0).max(1).default(1),
   duplicateInfo: DuplicateInfoSchema.optional(),
   // Nguồn gợi ý danh mục: "rule" = quy tắc người dùng đã dạy, "ai" / "local" = bộ phân tích
-  categorySource: z.enum(["rule", "ai", "local"]).optional(),
+  categorySource: z.enum(["rule", "ai", "local", "history"]).optional(),
   ruleKeyword: z.string().optional(),
   // Danh mục được gợi ý ban đầu — dùng để biết người dùng có sửa hay không (học quy tắc)
   suggestedCategoryName: z.string().optional(),
