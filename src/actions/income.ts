@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { toInstant, toDate, serializeData, formatCurrency, formatMetric } from "@/lib/utils";
 import { sumIncomeExpense } from "@/lib/finance";
 import { getWallets } from "@/actions/wallets";
-import { getAutoRolloverBudgets } from "@/actions/budgets";
+import { getAutoRolloverBudgets } from "@/lib/budget-rollover";
 import { getCreditDebt, getWalletKind } from "@/lib/credit-card";
 import { addMoney, subMoney, sumMoney } from "@/lib/money";
 

@@ -75,13 +75,14 @@ interface Props {
     isConfigured: boolean;
     maskedKey: string;
     model: string;
+    canManage: boolean;
   };
 }
 
 export function SettingsClient({ user, categories, initialAiConfig }: Props) {
   // AI Config Form
   const [aiConfig, setAiConfig] = useState(
-    initialAiConfig || { isConfigured: false, maskedKey: "", model: DEFAULT_GEMINI_MODEL }
+    initialAiConfig || { isConfigured: false, maskedKey: "", model: DEFAULT_GEMINI_MODEL, canManage: false }
   );
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [modelInput, setModelInput] = useState(aiConfig.model || DEFAULT_GEMINI_MODEL);
@@ -122,6 +123,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
         isConfigured: true,
         maskedKey: masked,
         model: modelInput,
+        canManage: true,
       });
       setApiKeyInput("");
       setTimeout(() => setAiSaveSuccess(false), 3000);
@@ -402,7 +404,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                   <input
                     {...regPass("newPassword")}
                     type="password"
-                    placeholder="Tối thiểu 6 ký tự"
+                    placeholder="Tối thiểu 8 ký tự"
                     className="w-full bg-elevated border border-border-strong rounded-lg px-3 py-2 text-xs outline-none focus:border-primary text-foreground"
                   />
                   {passErrors.newPassword && (
@@ -460,7 +462,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
           </div>
           {aiConfig.isConfigured ? (
             <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1.5">
-              <Check size={12} /> Đang hoạt động ({aiConfig.maskedKey})
+              <Check size={12} /> Đang hoạt động{aiConfig.maskedKey ? ` (${aiConfig.maskedKey})` : ""}
             </span>
           ) : (
             <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1.5">
@@ -474,6 +476,12 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
             API Key được sử dụng cho tính năng <strong>Import</strong> tự động trích xuất sao kê ngân hàng (PDF, Excel, hóa đơn hình ảnh) và phân loại thu chi thông minh.
           </p>
 
+          {!aiConfig.canManage ? (
+            <p className="text-xs p-3 rounded-lg bg-slate-50 border border-border/80 text-muted-foreground flex items-center gap-2">
+              <AlertCircle size={14} />
+              API Key dùng chung cho toàn hệ thống và chỉ quản trị viên mới được thay đổi.
+            </p>
+          ) : (
           <form onSubmit={handleSaveAiKey} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {/* API Key Input */}
@@ -587,6 +595,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
               </button>
             </div>
           </form>
+          )}
         </div>
       </section>
 

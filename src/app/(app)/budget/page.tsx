@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { formatCurrency, formatMetric, getFilterDateRange, serializeData } from "@/lib/utils";
 import { percentOf } from "@/lib/finance";
-import { getAutoRolloverBudgets, EnrichedBudgetItem } from "@/actions/budgets";
+import { getAutoRolloverBudgets, type EnrichedBudgetItem } from "@/lib/budget-rollover";
 import { BudgetListClient } from "./budget-list-client";
 import { PiggyBank, TrendingDown, AlertCircle, Wallet, Sparkles } from "lucide-react";
 
