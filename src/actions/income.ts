@@ -2,7 +2,7 @@
 
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { toInstant, toDate, serializeData, formatCurrency, formatMetric } from "@/lib/utils";
+import { toInstant, toDate, serializeData, formatCurrency, formatMetric, getVNDateParts } from "@/lib/utils";
 import { sumIncomeExpense } from "@/lib/finance";
 import { getWallets } from "@/actions/wallets";
 import { getAutoRolloverBudgets } from "@/lib/budget-rollover";
@@ -111,7 +111,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
       .all(),
 
     // Ngân sách tháng hiện tại (kèm cộng dồn tự động từ tháng trước)
-    getAutoRolloverBudgets(userId, now.getMonth() + 1, now.getFullYear()),
+    getAutoRolloverBudgets(userId, getVNDateParts(now).month, getVNDateParts(now).year),
   ]);
 
   // 1. Phân loại ví tiền & Tính tổng tiền mặt

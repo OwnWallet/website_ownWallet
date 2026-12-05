@@ -159,3 +159,15 @@ export function formatAmountInput(value: number): string {
   const fracStr = String(frac).padStart(2, "0").replace(/0$/, "");
   return `${intStr},${fracStr}`;
 }
+
+/**
+ * Phím phân cách khi gõ số tiền (chuẩn vi-VN):
+ * - "," (hoặc phím Decimal) → dấu thập phân (khi cho phép)
+ * - "." → dấu phân cách hàng nghìn: BỎ QUA vì ô tự chèn dấu chấm.
+ *   Trước đây "." cũng chèn dấu thập phân nên gõ "50.000" thành "50,00" (= 50 ₫).
+ */
+export function separatorKeyAction(key: string, allowDecimals: boolean): "decimal" | "ignore" | null {
+  if (key === ".") return "ignore";
+  if (key === "," || key === "Decimal") return allowDecimals ? "decimal" : "ignore";
+  return null;
+}
