@@ -93,10 +93,13 @@ export async function getAutoRolloverBudgets(
   const rangeFrom = new Date(Date.UTC(minYear, minMonth - 1, 1, 0, 0, 0, 0) - VN_OFFSET_MINUTES * 60_000);
   const rangeTo = new Date(Date.UTC(maxYear, maxMonth, 0, 23, 59, 59, 999) - VN_OFFSET_MINUTES * 60_000);
 
+  // Chỉ cần chi tiêu của các danh mục có ngân sách
+  const budgetCategoryIds = [...new Set(allBudgets.map((b) => b.categoryId as string))];
   let expenseQuery = db.orm.public.Transaction
     .select("amount", "categoryId", "recordedAt", "note")
     .where((t) => t.userId.eq(userId))
     .where((t) => t.type.eq("EXPENSE"))
+    .where((t: any) => t.categoryId.in(budgetCategoryIds))
     .where((t) => t.recordedAt.gte(toInstant(rangeFrom)))
     .where((t) => t.recordedAt.lte(toInstant(rangeTo)));
 
