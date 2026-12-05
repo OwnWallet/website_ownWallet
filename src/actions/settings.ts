@@ -10,6 +10,10 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { resetGeminiClient, buildGenerationConfig, classifyAiError, describeAiError } from "@/lib/ai/gemini";
 import { DEFAULT_GEMINI_MODEL, SLOW_MODEL_WARNING_MS } from "@/lib/ai/models";
 import { getSystemSetting, setSystemSetting } from "@/lib/system-settings";
+import { getAdminUserId } from "@/lib/admin";
+import { rateLimit, formatRetryAfter } from "@/lib/rate-limit";
+
+const ADMIN_ONLY_ERROR = "Chỉ quản trị viên mới được thay đổi cấu hình AI dùng chung cho hệ thống.";
 import {
   ChangePasswordSchema,
   UpdateProfileSchema,
@@ -148,13 +152,14 @@ export async function deleteCategory(id: string) {
 
 
 export async function getAiConfig() {
-  await getUserId();
+  const adminId = await getAdminUserId();
+  const canManage = adminId !== null;
   const apiKey = (await getSystemSetting("GEMINI_API_KEY", process.env.GEMINI_API_KEY || "")).trim();
   const model = (await getSystemSetting("GEMINI_MODEL", process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL)).trim();
   const isConfigured = Boolean(apiKey && apiKey.length > 10);
 
   let maskedKey = "";
-  if (apiKey) {
+  if (apiKey && canManage) {
     if (apiKey.length > 12) {
       maskedKey = `${apiKey.slice(0, 6)}••••••••${apiKey.slice(-4)}`;
     } else {
@@ -166,11 +171,13 @@ export async function getAiConfig() {
     isConfigured,
     maskedKey,
     model,
+    canManage,
   };
 }
 
 export async function updateAiApiKey(formData: FormData) {
-  await getUserId();
+  const adminId = await getAdminUserId();
+  if (!adminId) return { error: ADMIN_ONLY_ERROR };
   const rawApiKey = (formData.get("apiKey") as string)?.trim() || "";
   const rawModel = ((formData.get("model") as string)?.trim()) || DEFAULT_GEMINI_MODEL;
 
@@ -244,7 +251,13 @@ export async function updateAiApiKey(formData: FormData) {
 }
 
 export async function testAiApiKey(apiKeyToTest?: string, modelToTest?: string) {
-  await getUserId();
+  const adminId = await getAdminUserId();
+  if (!adminId) return { success: false, error: ADMIN_ONLY_ERROR };
+
+  const limit = rateLimit(`ai-test:${adminId}`, 10, 10 * 60 * 1000);
+  if (!limit.ok) {
+    return { success: false, error: `Kiểm tra quá nhiều lần. Thử lại sau ${formatRetryAfter(limit.retryAfterMs)}.` };
+  }
   const key =
     apiKeyToTest?.trim() ||
     (await getSystemSetting("GEMINI_API_KEY", process.env.GEMINI_API_KEY || "")).trim();
@@ -255,6 +268,9 @@ export async function testAiApiKey(apiKeyToTest?: string, modelToTest?: string) 
   const modelName =
     modelToTest?.trim() ||
     (await getSystemSetting("GEMINI_MODEL", process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL)).trim();
+  if (!/^[a-zA-Z0-9.\-_]{3,60}$/.test(modelName)) {
+    return { success: false, error: "Tên model không hợp lệ." };
+  }
 
   // Kiểm tra sức khỏe thực tế: gọi model với timeout, đo độ trễ và cảnh báo nếu quá chậm cho Import
   const t0 = Date.now();

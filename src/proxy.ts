@@ -11,8 +11,8 @@ export default auth((req) => {
   const { nextUrl, auth: session } = req;
   const { pathname } = nextUrl;
 
-  // Bỏ qua static assets
-  if (STATIC_FILE_REGEX.test(pathname) || pathname.startsWith("/uploads/")) {
+  // Bỏ qua static assets (không áp dụng cho /api/* — API luôn phải qua kiểm tra đăng nhập)
+  if (!pathname.startsWith("/api/") && STATIC_FILE_REGEX.test(pathname)) {
     return NextResponse.next();
   }
 
@@ -37,8 +37,11 @@ export default auth((req) => {
 });
 
 export const config = {
-  // Áp dụng middleware cho tất cả routes ngoại trừ static files, api/auth
+  // Áp dụng middleware cho tất cả routes ngoại trừ static files, api/auth.
+  // Mục thứ 2 bảo đảm MỌI route /api/* (trừ api/auth) đều qua proxy, kể cả path kết thúc bằng .png/.json
+  // (mục thứ nhất loại trừ các đuôi tĩnh trên toàn bộ path).
   matcher: [
     "/((?!api/auth|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|json|txt|woff2?)).*)",
+    "/api/((?!auth/).*)",
   ],
 };

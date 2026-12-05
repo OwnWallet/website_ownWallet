@@ -1,6 +1,26 @@
 import type { NextConfig } from "next";
 
 const isVercel = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+const isDev = process.env.NODE_ENV === "development";
+
+// Content-Security-Policy tĩnh (không dùng nonce để trang tĩnh như /login vẫn được prerender).
+// - script/style 'unsafe-inline': Next chèn script inline khi hydrate; style inline do recharts/framer-motion.
+// - vercel.live + pusher: thanh công cụ/comment trên bản Preview của Vercel.
+// - form-action accounts.google.com: đăng nhập Google chuyển hướng sau khi submit form.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline' https://vercel.live${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  `connect-src 'self' https://vercel.live wss://ws-us3.pusher.com${isDev ? " ws: wss:" : ""}`,
+  "frame-src https://vercel.live",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://accounts.google.com",
+  "frame-ancestors 'none'",
+].join("; ");
 
 const nextConfig: NextConfig = {
   ...(isVercel ? {} : { output: "standalone" }),
@@ -10,6 +30,10 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: [
+          {
+            key: "Content-Security-Policy",
+            value: contentSecurityPolicy,
+          },
           {
             key: "X-Frame-Options",
             value: "DENY",
