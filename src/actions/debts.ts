@@ -365,14 +365,24 @@ export async function mergeDebt(
 export async function getDebtSyncCandidates() {
   const userId = await getUserId();
 
+  // Chỉ lấy giao dịch thuộc các danh mục nợ (lọc trong SQL) thay vì 2.000 giao dịch bất kỳ rồi lọc bằng JS —
+  // trước đây giao dịch nợ cũ hơn 2.000 giao dịch gần nhất bị bỏ sót.
+  const userCategories = (await db.orm.public.Category
+    .select("id", "name", "type")
+    .where((c) => c.userId.eq(userId))
+    .all()) as { id: string; name: string; type: string }[];
+  const debtCategoryIds = userCategories.filter((c) => isDebtCategory(c)).map((c) => c.id);
+
   const [rawTxs, rawDebts] = await Promise.all([
-    db.orm.public.Transaction
-      .where((t) => t.userId.eq(userId))
-      .include("category", (cat) => cat)
-      .orderBy((t) => t.recordedAt.desc())
-      // BUG-5: Tăng limit và thông báo nếu đạt giới hạn
-      .limit(2000)
-      .all(),
+    debtCategoryIds.length === 0
+      ? Promise.resolve([])
+      : db.orm.public.Transaction
+          .where((t) => t.userId.eq(userId))
+          .where((t: any) => t.categoryId.in(debtCategoryIds))
+          .include("category", (cat) => cat)
+          .orderBy((t) => t.recordedAt.desc())
+          .limit(5000)
+          .all(),
     db.orm.public.Debt
       .where((d) => d.userId.eq(userId))
       .orderBy((d) => d.createdAt.desc())

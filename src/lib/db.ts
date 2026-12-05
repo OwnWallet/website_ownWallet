@@ -40,16 +40,22 @@ function createDb() {
   });
 }
 
+// Production: contract không đổi trong vòng đời tiến trình → chỉ kiểm tra model 1 lần
+// (trước đây mỗi lần truy cập db.* đều duyệt toàn bộ danh sách model).
+let verifiedClient: ReturnType<typeof createDb> | null = null;
+const CONTRACT_MODELS = Object.keys((contractJson as any).domain?.namespaces?.public?.models ?? {});
+
 function getDb(): ReturnType<typeof createDb> {
+  if (verifiedClient && process.env.NODE_ENV === "production") return verifiedClient;
   const currentDb = globalForDb.ownwalletDbV2 as any;
-  const models = Object.keys((contractJson as any).domain?.namespaces?.public?.models ?? {});
   const isMissingAnyModel =
-    !currentDb?.orm?.public || models.some((m) => !currentDb.orm.public[m]);
+    !currentDb?.orm?.public || CONTRACT_MODELS.some((m) => !currentDb.orm.public[m]);
 
   // Tự động khởi tạo lại client nếu chưa có hoặc thiếu bất kỳ model nào từ contract.json (ví dụ CashFlowSource sau migration)
   if (!globalForDb.ownwalletDbV2 || isMissingAnyModel) {
     globalForDb.ownwalletDbV2 = createDb();
   }
+  verifiedClient = globalForDb.ownwalletDbV2;
   return globalForDb.ownwalletDbV2;
 }
 

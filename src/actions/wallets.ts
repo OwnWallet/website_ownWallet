@@ -1,8 +1,10 @@
 "use server";
 
+import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { walletStatsDb } from "@/lib/tx-aggregates";
 import { z } from "zod";
 import { serializeData, toDate, toInstant } from "@/lib/utils";
 import { isTransfer, TRANSFER_CATEGORY_NAME } from "@/lib/finance";
@@ -88,28 +90,41 @@ async function getUserId(): Promise<string> {
 
 export async function getWallets() {
   const userId = await getUserId();
-  const [rawWallets, txs, installments] = await Promise.all([
-    db.orm.public.Wallet
-      .where((w) => w.userId.eq(userId))
-      .orderBy((w) => w.createdAt.asc())
-      .all(),
-    db.orm.public.Transaction
-      .select("amount", "type", "walletId", "note", "recordedAt")
-      .where((t) => t.userId.eq(userId))
-      .all(),
-    db.orm.public.CardInstallment
-      .where((i) => i.userId.eq(userId))
-      .all(),
+  return getWalletsForUser(userId);
+}
+
+/**
+ * Dùng chung trong 1 request (layout + page cùng gọi getWallets) — chỉ tính 1 lần.
+ * Số dư tính bằng SQL GROUP BY thay vì tải toàn bộ lịch sử giao dịch về JS.
+ */
+const getWalletsForUser = cache(async (userId: string) => {
+  const rawWallets = (await db.orm.public.Wallet
+    .where((w) => w.userId.eq(userId))
+    .orderBy((w) => w.createdAt.asc())
+    .all()) as any[];
+
+  // Chỉ thẻ tín dụng mới cần danh sách giao dịch chi tiết (để tính kỳ sao kê)
+  const creditIds = rawWallets.filter((w) => getWalletKind(w) === "CREDIT").map((w) => w.id as string);
+
+  const [walletStats, cardTxRows, installments] = await Promise.all([
+    walletStatsDb(userId),
+    creditIds.length > 0
+      ? db.orm.public.Transaction
+          .select("amount", "type", "walletId", "recordedAt")
+          .where((t) => t.userId.eq(userId))
+          .where((t: any) => t.walletId.in(creditIds))
+          .all()
+      : Promise.resolve([]),
+    creditIds.length > 0
+      ? db.orm.public.CardInstallment.where((i) => i.userId.eq(userId)).all()
+      : Promise.resolve([]),
   ]);
 
   // Giao dịch & trả góp theo từng thẻ tín dụng (để tính kỳ sao kê).
-  const creditIds = new Set(
-    (rawWallets as any[]).filter((w) => getWalletKind(w) === "CREDIT").map((w) => w.id)
-  );
   const cardTxs = new Map<string, CardTx[]>();
   const now = new Date();
-  for (const t of txs as any[]) {
-    if (!t.walletId || !creditIds.has(t.walletId)) continue;
+  for (const t of cardTxRows as any[]) {
+    if (!t.walletId) continue;
     if (!cardTxs.has(t.walletId)) cardTxs.set(t.walletId, []);
     cardTxs.get(t.walletId)!.push({ amount: Number(t.amount), type: t.type, recordedAt: toDate(t.recordedAt) });
   }
@@ -129,26 +144,9 @@ export async function getWallets() {
   const wallets = rawWallets;
 
   // income/expense are REAL flows (transfers excluded). Transfers are tracked
-  // separately because they still move this wallet's balance.
+  // separately because they still move this wallet's balance. (Đơn vị: xu)
   type Stat = { income: number; expense: number; transferIn: number; transferOut: number; txCount: number };
   const emptyStat = (): Stat => ({ income: 0, expense: 0, transferIn: 0, transferOut: 0, txCount: 0 });
-  const walletStats = new Map<string, Stat>();
-  for (const t of txs) {
-    const wId = t.walletId || "UNASSIGNED";
-    if (!walletStats.has(wId)) walletStats.set(wId, emptyStat());
-    const stat = walletStats.get(wId)!;
-    stat.txCount++;
-    // Cộng bằng xu (số nguyên) để số dư chính xác tuyệt đối
-    const amt = toCents(t.amount);
-    const transfer = isTransfer(t);
-    if (t.type === "INCOME") {
-      if (transfer) stat.transferIn += amt;
-      else stat.income += amt;
-    } else if (t.type === "EXPENSE") {
-      if (transfer) stat.transferOut += amt;
-      else stat.expense += amt;
-    }
-  }
 
   const walletsWithStats = wallets.map((w: any) => {
     const stat = walletStats.get(w.id) || emptyStat();
@@ -207,7 +205,7 @@ export async function getWallets() {
   });
 
   return serializeData(walletsWithStats);
-}
+});
 
 export async function createWallet(formData: FormData) {
   const userId = await getUserId();
@@ -273,23 +271,11 @@ export async function deleteWallet(id: string) {
   const userId = await getUserId();
 
   await db.transaction(async (tx: any) => {
-    // Đặt walletId của các giao dịch liên quan về null trước khi xóa
-    const relatedTxs = await tx.orm.public.Transaction
-      .where({ userId, walletId: id })
-      .all();
-
-    for (const t of relatedTxs) {
-      await tx.orm.public.Transaction.where({ id: t.id }).update({ walletId: null });
-    }
+    // Đặt walletId của các giao dịch liên quan về null trước khi xóa — 1 câu UPDATE thay vì từng dòng
+    await tx.orm.public.Transaction.where({ userId, walletId: id }).updateAll({ walletId: null });
 
     // Đặt walletId của các nguồn dòng tiền định kỳ về null để tránh lỗi Foreign Key
-    const relatedSources = await tx.orm.public.CashFlowSource
-      .where({ userId, walletId: id })
-      .all();
-
-    for (const s of relatedSources) {
-      await tx.orm.public.CashFlowSource.where({ id: s.id }).update({ walletId: null });
-    }
+    await tx.orm.public.CashFlowSource.where({ userId, walletId: id }).updateAll({ walletId: null });
 
     await tx.orm.public.Wallet.where({ id, userId }).delete();
   });
@@ -308,15 +294,10 @@ export async function reassignTransactions(fromWalletId: string | "UNASSIGNED", 
     return { error: "Ví đích không tồn tại hoặc không thuộc quyền sở hữu" };
   }
 
-  const txs = fromWalletId === "UNASSIGNED"
-    ? await db.orm.public.Transaction.where({ userId, walletId: null }).all()
-    : await db.orm.public.Transaction.where({ userId, walletId: fromWalletId }).all();
-
-  await db.transaction(async (tx: any) => {
-    for (const t of txs) {
-      await tx.orm.public.Transaction.where({ id: t.id, userId }).update({ walletId: toWalletId });
-    }
-  });
+  // 1 câu UPDATE cho toàn bộ (trước đây đọc hết rồi cập nhật từng dòng, ngoài transaction)
+  await db.orm.public.Transaction
+    .where({ userId, walletId: fromWalletId === "UNASSIGNED" ? null : fromWalletId })
+    .updateAll({ walletId: toWalletId });
 
   // Wallet balances feed every finance page (dashboard, reports, budget, income...).
   revalidatePath("/", "layout");
