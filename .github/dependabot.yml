@@ -11,6 +11,18 @@ updates:
       - "OwnWallet"
     commit-message:
       prefix: "chore(deps)"
+    groups:
+      npm-minor-and-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      # eslint-plugin-react (bundled by eslint-config-next) crashes on ESLint 10
+      # (context.getFilename removed). Remove once eslint-config-next supports it.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      # @prisma/orm-postgres pins pg 8.22.0 / @types/pg 8.20.4; newer @types/pg
+      # breaks type check in src/lib/db.ts. Remove once Prisma bumps its pin.
+      - dependency-name: "pg"
+      - dependency-name: "@types/pg"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -20,3 +32,6 @@ updates:
     open-pull-requests-limit: 3
     commit-message:
       prefix: "ci(deps)"
+    groups:
+      github-actions:
+        patterns: ["*"]
