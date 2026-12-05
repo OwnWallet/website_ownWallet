@@ -8,7 +8,7 @@ import { BUDGET_WARNING_THRESHOLD } from "@/lib/constants";
 import { isTransfer, percentOf } from "@/lib/finance";
 import { getWalletKind } from "@/lib/credit-card";
 import { addMoney, subMoney } from "@/lib/money";
-import { TrendingUp, TrendingDown, Wallet, AlertTriangle, ArrowUpRight, ArrowDownLeft, CreditCard } from "lucide-react";
+import { TrendingUp, TrendingDown, Wallet, AlertTriangle, ArrowUpRight, ArrowDownLeft, CreditCard, Repeat } from "lucide-react";
 import Link from "next/link";
 import { DashboardChart } from "@/components/ui/DashboardChart";
 import { Card } from "@/components/ui/card";
@@ -16,6 +16,8 @@ import { SpendingPieChart } from "@/components/dashboard/SpendingPieChart";
 import { CashFlowTrendChart } from "@/components/dashboard/CashFlowTrendChart";
 import { FinancialHealthScore } from "@/components/dashboard/FinancialHealthScore";
 import { FitAmount } from "@/components/ui/fit-amount";
+import { loadRecurringPatterns } from "@/lib/recurring-db";
+import { upcomingRecurring, daysUntil } from "@/lib/recurring-detector";
 
 async function getDashboardData(
   userId: string,
@@ -332,6 +334,12 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   const savedCookieWallet = cookieStore.get("ownwallet_selected_wallet")?.value;
   const selectedWalletId = resolvedSearchParams.wallet || savedCookieWallet || "ALL";
 
+  // Khoản lặp lại (tự phát hiện từ lịch sử) — chạy song song, lỗi thì bỏ qua
+  const recurringPromise = loadRecurringPatterns(session.user.id).catch((err) => {
+    console.error("Failed to detect recurring transactions:", err);
+    return [];
+  });
+
   const {
     income,
     expense,
@@ -361,6 +369,8 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   const netBalance = subMoney(income, expense);
   // Tự động cộng dồn lũy kế toàn phần đến cuối kỳ đang xem (khớp 100% với tổng số dư Ví)
   const closingCumulativeBalance = addMoney(openingCumulativeBalance, netBalance);
+
+  const upcomingRecurringItems = upcomingRecurring(await recurringPromise).slice(0, 4);
 
   // Thẻ tín dụng sắp đến hạn / quá hạn thanh toán (theo thời điểm hiện tại)
   const dueCards = (wallets as any[])
@@ -515,6 +525,35 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
             );
           })}
         </div>
+      )}
+
+      {/* Khoản lặp lại sắp đến hạn (tự phát hiện, không cần AI) */}
+      {upcomingRecurringItems.length > 0 && (
+        <Link
+          href="/income"
+          className="flex items-start sm:items-center justify-between gap-3 p-3 rounded-xl border bg-sky-50/90 border-sky-200 hover:bg-sky-100/80 transition-colors"
+        >
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-sky-100 text-sky-700">
+              <Repeat size={16} />
+            </div>
+            <div className="text-sm text-sky-900 min-w-0">
+              <span className="font-bold">Sắp đến hạn:</span>{" "}
+              {upcomingRecurringItems.map((p, i) => {
+                const d = daysUntil(p.nextExpectedDate);
+                const when = d < 0 ? `quá ${-d} ngày` : d === 0 ? "hôm nay" : d === 1 ? "ngày mai" : `${d} ngày nữa`;
+                return (
+                  <span key={p.key}>
+                    {i > 0 && " · "}
+                    {p.label} {p.type === "INCOME" ? "+" : "−"}
+                    {formatCurrencyCompact(p.typicalAmount)} ({when})
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+          <span className="text-xs font-semibold shrink-0 text-sky-700">Xem →</span>
+        </Link>
       )}
 
       {/* KPI Grid */}
