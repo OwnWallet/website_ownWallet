@@ -6,6 +6,7 @@ import { formatCurrency, formatDateTime, formatMetric } from "@/lib/utils";
 import { subMoney } from "@/lib/money";
 import { generateWithFallback } from "@/lib/ai/gemini";
 import { rateLimit } from "@/lib/rate-limit";
+import { getSystemSetting } from "@/lib/system-settings";
 import { z } from "zod";
 
 // Dữ liệu từ client đi thẳng vào prompt AI — kiểm tra kiểu và giới hạn độ dài
@@ -163,6 +164,12 @@ export async function generateAiFinancialReport(
     throw new Error("Dữ liệu báo cáo không hợp lệ");
   }
   const input: AiFinancialReportInput = parsedInput.data;
+
+  // Chưa cấu hình Gemini → dùng ngay bộ phân tích nội bộ (không gọi mạng, không chờ lỗi)
+  const apiKey = (await getSystemSetting("GEMINI_API_KEY", process.env.GEMINI_API_KEY || "")).trim();
+  if (!apiKey) {
+    return { success: true, advice: buildFallbackAdvice(input) };
+  }
 
   // Giới hạn số lần gọi AI; vượt giới hạn thì dùng bộ phân tích nội bộ (không tốn quota)
   if (!rateLimit(`ai-report:${userId}`, 10, 10 * 60 * 1000).ok) {

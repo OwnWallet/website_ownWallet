@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { serializeData } from "@/lib/utils";
 import { getSystemSetting } from "@/lib/system-settings";
 import { Sparkles } from "lucide-react";
-import { DEFAULT_GEMINI_MODEL } from "@/lib/ai/models";
+import { DEFAULT_GEMINI_MODEL, LOCAL_PARSER_MODEL } from "@/lib/ai/models";
 
 export const metadata: Metadata = {
   title: "Import",
@@ -17,11 +17,13 @@ export default async function ImportPage() {
   const session = await auth();
   let wallets: any[] = [];
   let categories: any[] = [];
-  let defaultModel = DEFAULT_GEMINI_MODEL;
+  // Mặc định đọc tự động không cần AI; Gemini chỉ là tùy chọn khi đã cấu hình API key
+  let aiModel = DEFAULT_GEMINI_MODEL;
+  let aiAvailable = false;
 
   if (session?.user?.id) {
     try {
-      const [rawWallets, rawCategories, settingModel] = await Promise.all([
+      const [rawWallets, rawCategories, settingModel, apiKey] = await Promise.all([
         db.orm.public.Wallet
           .where((w) => w.userId.eq(session.user.id))
           .orderBy((w) => w.createdAt.asc())
@@ -31,10 +33,12 @@ export default async function ImportPage() {
           .orderBy((c) => c.name.asc())
           .all(),
         getSystemSetting("GEMINI_MODEL", process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL),
+        getSystemSetting("GEMINI_API_KEY", process.env.GEMINI_API_KEY || ""),
       ]);
       wallets = serializeData(rawWallets);
       categories = serializeData(rawCategories);
-      defaultModel = settingModel.trim() || DEFAULT_GEMINI_MODEL;
+      aiModel = settingModel.trim() || DEFAULT_GEMINI_MODEL;
+      aiAvailable = apiKey.trim().length > 10;
     } catch (err) {
       console.error("Failed to load wallets or categories for import:", err);
     }
@@ -62,7 +66,9 @@ export default async function ImportPage() {
       <ImportUploadClient
         wallets={wallets}
         categories={categories}
-        defaultModel={defaultModel}
+        defaultModel={LOCAL_PARSER_MODEL}
+        aiModel={aiModel}
+        aiAvailable={aiAvailable}
       />
     </div>
   );

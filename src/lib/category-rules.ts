@@ -88,7 +88,7 @@ export interface RuleApplicable {
   type: "INCOME" | "EXPENSE";
   categoryName: string;
   confidence: number;
-  categorySource?: "rule" | "ai" | "local";
+  categorySource?: "rule" | "ai" | "local" | "history";
   ruleKeyword?: string;
   suggestedCategoryName?: string;
 }

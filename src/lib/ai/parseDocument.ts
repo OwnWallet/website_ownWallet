@@ -189,7 +189,9 @@ export async function parseDocument(
       };
     }
     throw new Error(
-      "File này là bản scan ảnh hoặc không có lớp văn bản bảng chuẩn để đọc trực tiếp. Vui lòng chọn một Model AI (như " + DEFAULT_GEMINI_MODEL + ") để dùng nhận diện hình ảnh (Vision)."
+      "Không đọc tự động được file này (có thể là bản scan ảnh hoặc mẫu sao kê chưa hỗ trợ). " +
+        "Hãy tải bản PDF gốc từ Internet Banking, hoặc xuất sao kê dạng Excel/CSV rồi thử lại. " +
+        "Nếu quản trị viên đã cấu hình Gemini, bạn cũng có thể chọn chế độ AI (như " + DEFAULT_GEMINI_MODEL + ")."
     );
   }
 

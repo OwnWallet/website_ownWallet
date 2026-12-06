@@ -22,6 +22,7 @@ type UploadState =
       skipped: number;
       duplicateCount: number;
       ruleAppliedCount?: number;
+      historyAppliedCount?: number;
       modeUsed?: "local" | "ai-fallback-local" | "ai";
       fallbackReason?: string;
       detectedBank?: string;
@@ -76,6 +77,10 @@ interface ImportUploadClientProps {
   wallets?: { id: string; name: string; type?: string | null; bankName?: string | null; accountNumber?: string | null }[];
   categories?: { id: string; name: string; type: string; color?: string; icon?: string | null }[];
   defaultModel?: string;
+  /** Model Gemini theo Cài đặt (chỉ dùng khi aiAvailable) */
+  aiModel?: string;
+  /** Đã cấu hình Gemini API key — mới hiện tùy chọn AI */
+  aiAvailable?: boolean;
 }
 
 const FORMAT_CHIPS = [
@@ -88,7 +93,9 @@ const FORMAT_CHIPS = [
 export default function ImportUploadClient({
   wallets = [],
   categories = [],
-  defaultModel = DEFAULT_GEMINI_MODEL,
+  defaultModel = LOCAL_PARSER_MODEL,
+  aiModel = DEFAULT_GEMINI_MODEL,
+  aiAvailable = false,
 }: ImportUploadClientProps) {
   const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const [selectedModel, setSelectedModel] = useState<string>(defaultModel);
@@ -210,6 +217,7 @@ export default function ImportUploadClient({
         skipped: data.skipped,
         duplicateCount: data.duplicateCount ?? 0,
         ruleAppliedCount: data.ruleAppliedCount ?? 0,
+        historyAppliedCount: data.historyAppliedCount ?? 0,
         modeUsed: data.modeUsed,
         fallbackReason: data.fallbackReason,
         detectedBank: data.detectedBank,
@@ -288,6 +296,7 @@ export default function ImportUploadClient({
         skipped={state.skipped}
         duplicateCount={state.duplicateCount}
         ruleAppliedCount={state.ruleAppliedCount}
+        historyAppliedCount={state.historyAppliedCount}
         modeUsed={state.modeUsed}
         fallbackReason={state.fallbackReason}
         detectedBank={state.detectedBank}
@@ -309,13 +318,14 @@ export default function ImportUploadClient({
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(251,146,60,0.08),transparent_50%)]" />
         <div className="relative z-10">
           <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white text-2xl shadow-lg shadow-orange-500/20 mx-auto mb-4">
-            🤖
+            ⚡
           </div>
           <h2 className="text-xl font-bold text-foreground mb-2">Import Sao Kê Tài Chính</h2>
           <p className="text-sm text-muted-foreground max-w-md mx-auto leading-relaxed">
-            Upload sao kê ngân hàng TPBank (PDF) hoặc bảng Excel / CSV.
+            Upload sao kê ngân hàng (PDF Techcombank, TPBank…) hoặc bảng Excel / CSV.
             <br />
-            Hỗ trợ cả <strong>Đọc trực tiếp siêu tốc (&lt; 1s, không cần AI)</strong> và <strong>Phân tích bằng Gemini AI</strong>.
+            Đọc tự động ngay trên máy chủ, <strong>không cần AI hay API key</strong> — danh mục được gợi ý theo lịch sử giao dịch của bạn.
+            {aiAvailable && <> Có thể bật <strong>Gemini AI</strong> cho file khó đọc.</>}
           </p>
         </div>
       </div>
@@ -333,42 +343,46 @@ export default function ImportUploadClient({
                 <div className="text-xs font-semibold text-foreground flex items-center gap-2">
                   <span>Chế độ / Model trích xuất:</span>
                   <span className="text-[10px] font-medium bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-200">
-                    {selectedModel === "local-parser"
-                      ? "⚡ Offline Parser (Không phụ thuộc AI)"
-                      : "⚡ Hybrid + Tự động dự phòng khi AI lỗi"}
+                    {selectedModel === LOCAL_PARSER_MODEL
+                      ? "⚡ Tự động (Không cần AI)"
+                      : "🤖 AI + Tự động dự phòng khi AI lỗi"}
                   </span>
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  {selectedModel === "local-parser"
-                    ? "Bóc tách trực tiếp bảng sao kê PDF TPBank & Excel/CSV trong < 1 giây, không lo lỗi 503/429"
-                    : "Dùng AI phân tích thông minh; tự động chuyển sang bộ đọc PDF nội bộ nếu máy chủ AI quá tải"}
+                  {selectedModel === LOCAL_PARSER_MODEL
+                    ? "Đọc trực tiếp sao kê PDF & Excel/CSV trong < 1 giây; gợi ý danh mục theo lịch sử và quy tắc bạn đã dạy"
+                    : "Dùng AI phân tích; tự động chuyển sang bộ đọc nội bộ nếu máy chủ AI quá tải"}
                 </p>
               </div>
             </div>
 
+            {aiAvailable && (
             <div className="flex items-center gap-2">
               <select
                 id="ai-import-model-select"
+                aria-label="Chế độ đọc file"
                 value={selectedModel}
                 onChange={(e) => setSelectedModel(e.target.value)}
                 className="bg-slate-50 border border-slate-300 hover:border-orange-400 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 cursor-pointer transition-colors shadow-2xs"
               >
-                <option value={LOCAL_PARSER_MODEL}>⚡ Đọc trực tiếp Sao kê (Không cần AI - Siêu tốc &lt; 1s)</option>
+                <option value={LOCAL_PARSER_MODEL}>⚡ Tự động (Không cần AI - &lt; 1s)</option>
+                {!SUGGESTED_GEMINI_MODELS.some((m) => m.id === aiModel) && (
+                  <option value={aiModel}>🤖 {aiModel} (theo Cài đặt)</option>
+                )}
                 {SUGGESTED_GEMINI_MODELS.map((m) => (
                   <option key={m.id} value={m.id}>🤖 {m.label}</option>
                 ))}
-                {selectedModel !== LOCAL_PARSER_MODEL &&
-                  !SUGGESTED_GEMINI_MODELS.some((m) => m.id === selectedModel) && (
-                    <option value={selectedModel}>🤖 {selectedModel} (theo Cài đặt)</option>
-                  )}
               </select>
             </div>
+            )}
           </div>
 
-          {/* Trạng thái AI thực tế của model đang chọn */}
-          <div className="flex justify-end -mt-3">
-            <AiStatusBadge model={selectedModel} />
-          </div>
+          {/* Trạng thái AI thực tế của model đang chọn (chỉ khi dùng AI) */}
+          {aiAvailable && selectedModel !== LOCAL_PARSER_MODEL && (
+            <div className="flex justify-end -mt-3">
+              <AiStatusBadge model={selectedModel} />
+            </div>
+          )}
 
           {/* Thông báo đã dừng thủ công */}
           {state.phase === "idle" && state.cancelledMessage && (

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { Loader2, ArrowLeft, Calendar, HandCoins, Tag } from "lucide-react";
 import { toast } from "sonner";
 import { createTransaction } from "@/actions/transactions";
+import { suggestCategory, type CategorySuggestion } from "@/actions/suggestions";
 import { TransactionSchema, type TransactionInput } from "@/schemas/transaction";
 import { EvidenceUpload } from "@/components/ui/evidence-upload";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
@@ -47,6 +48,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
     control,
     formState: { errors, isSubmitting },
     setValue,
+    getValues,
   } = useForm<TransactionInput>({
     resolver: zodResolver(TransactionSchema) as any,
     defaultValues: {
@@ -66,6 +68,34 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
   const descriptionVal = useWatch({ control, name: "description" });
 
   const debtAnalysis = isDebt ? analyzeDebtTransaction(selectedCat, txType, descriptionVal || "") : null;
+
+  // ── Tự gợi ý danh mục từ ghi chú (quy tắc đã dạy → lịch sử → từ khóa), không dùng AI ──
+  const [catSuggestion, setCatSuggestion] = useState<CategorySuggestion | null>(null);
+  // Danh mục do hệ thống tự chọn — người dùng tự chọn khác thì không ghi đè nữa
+  const autoCatIdRef = useRef<string>("");
+  useEffect(() => {
+    const text = (descriptionVal || "").trim();
+    if (text.length < 3) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await suggestCategory(text, txType);
+        if (cancelled || !res) return;
+        if (!categories.some((c) => c.id === res.categoryId && c.type === txType)) return;
+        const current = getValues("categoryId");
+        if (current && current !== autoCatIdRef.current) return; // người dùng đã tự chọn
+        autoCatIdRef.current = res.categoryId;
+        setValue("categoryId", res.categoryId, { shouldValidate: true });
+        setCatSuggestion(res);
+      } catch {
+        // Gợi ý là tính năng phụ — lỗi thì bỏ qua
+      }
+    }, 500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [descriptionVal, txType, categories, setValue, getValues]);
   // Khoản nợ chưa tất toán cùng chiều; ưu tiên người trùng tên lên đầu
   const candidateDebts = debtAnalysis
     ? openDebts
@@ -338,6 +368,11 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
             {errors.categoryId && (
               <p style={{ fontSize: "12px", color: "var(--color-danger)", marginTop: "3px" }}>
                 {errors.categoryId.message}
+              </p>
+            )}
+            {catSuggestion && selectedCatId === catSuggestion.categoryId && (
+              <p className="text-[11px] font-medium text-sky-700 mt-1" role="status">
+                ✨ Tự gợi ý: {catSuggestion.reason}
               </p>
             )}
           </div>
