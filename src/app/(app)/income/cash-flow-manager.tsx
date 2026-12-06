@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
-import { formatCurrency, formatDate, toDate } from "@/lib/utils";
+import { formatCurrency, formatDate, toDate, toVNDateInputValue } from "@/lib/utils";
 import {
   createCashFlowSource,
   updateCashFlowSource,
@@ -182,7 +182,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
     if (targetDate < now) {
       targetDate.setMonth(targetDate.getMonth() + 1);
     }
-    setFormNextDate(targetDate.toISOString().slice(0, 10));
+    setFormNextDate(toVNDateInputValue(targetDate));
 
     setFormWalletId(wallets[0]?.id || "");
     setFormInvestmentId("");
@@ -204,7 +204,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
     setFormType(source.type);
     setFormFrequency(source.frequency);
     setFormDayOfMonth(source.dayOfMonth ?? 5);
-    setFormNextDate(toDate(source.nextExpectedDate).toISOString().slice(0, 10));
+    setFormNextDate(toVNDateInputValue(source.nextExpectedDate));
     setFormWalletId(source.walletId || "");
     setFormInvestmentId(source.investmentId || "");
     setFormCategoryId(source.categoryId || "");
@@ -216,7 +216,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
     setCollectTarget(source);
     setCollectAmount(Number(source.amount));
     setCollectWalletId(source.walletId || (wallets[0]?.id ?? ""));
-    setCollectDate(new Date().toISOString().slice(0, 10));
+    setCollectDate(toVNDateInputValue());
     setCollectNote(
       source.isBill
         ? `Thanh toán hóa đơn định kỳ: ${source.name}`
@@ -1125,7 +1125,9 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                   try {
                     const res = await collectCashFlow(fd);
                     if (res?.error || !res?.actualAmount) {
-                      toast.error("Không thể thực hiện giao dịch. Vui lòng thử lại.");
+                      toast.error(
+                        typeof res?.error === "string" ? res.error : "Không thể thực hiện giao dịch. Vui lòng thử lại."
+                      );
                     } else {
                       toast.success(
                         res.isBill

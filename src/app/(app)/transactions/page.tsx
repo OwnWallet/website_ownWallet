@@ -97,6 +97,9 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
 
       {/* Transaction List with filters, search, edit & delete */}
       <TransactionList
+        // Đổi tháng / năm / ví → tạo mới danh sách: xóa lựa chọn hàng loạt & về trang 1
+        // (tránh xóa nhầm các giao dịch đã chọn ở kỳ trước nhưng không còn hiển thị)
+        key={`${initialMonth}-${initialYear}-${initialWallet}`}
         initialTransactions={transactions}
         categories={categories}
         wallets={wallets}

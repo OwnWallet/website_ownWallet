@@ -15,7 +15,7 @@ import {
   Wallet as WalletIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { cn, formatCurrency, formatDate, formatMetric } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, formatMetric, toVNDateInputValue } from "@/lib/utils";
 import { getInstallmentMonthlyAmount, getUtilizationLevel, WALLET_KIND_EMOJI, getWalletKind } from "@/lib/credit-card";
 import { payCreditCard } from "@/actions/wallets";
 import {
@@ -488,7 +488,7 @@ function PayCardForm({
           <input
             type="date"
             name="recordedAt"
-            defaultValue={new Date().toISOString().slice(0, 10)}
+            defaultValue={toVNDateInputValue()}
             className="form-input"
           />
         </div>
@@ -561,7 +561,7 @@ function InstallmentPanel({ card }: { card: CardWallet }) {
   const [principal, setPrincipal] = useState<number | string>("");
   const [months, setMonths] = useState(6);
   const [fee, setFee] = useState<number | string>(0);
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(() => toVNDateInputValue());
 
   async function load(walletId: string) {
     try {
@@ -581,7 +581,7 @@ function InstallmentPanel({ card }: { card: CardWallet }) {
     setPrincipal("");
     setMonths(6);
     setFee(0);
-    setStartDate(new Date().toISOString().slice(0, 10));
+    setStartDate(toVNDateInputValue());
   }
 
   useEffect(() => {
