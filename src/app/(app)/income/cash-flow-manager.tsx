@@ -1,5 +1,7 @@
 "use client";
 
+
+import { DialogA11y } from "@/components/ui/dialog-a11y";
 import { useState, useTransition, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -18,7 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
-import { formatCurrency, formatDate, toDate } from "@/lib/utils";
+import { formatCurrency, formatDate, toDate, toVNDateInputValue } from "@/lib/utils";
 import {
   createCashFlowSource,
   updateCashFlowSource,
@@ -182,7 +184,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
     if (targetDate < now) {
       targetDate.setMonth(targetDate.getMonth() + 1);
     }
-    setFormNextDate(targetDate.toISOString().slice(0, 10));
+    setFormNextDate(toVNDateInputValue(targetDate));
 
     setFormWalletId(wallets[0]?.id || "");
     setFormInvestmentId("");
@@ -204,7 +206,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
     setFormType(source.type);
     setFormFrequency(source.frequency);
     setFormDayOfMonth(source.dayOfMonth ?? 5);
-    setFormNextDate(toDate(source.nextExpectedDate).toISOString().slice(0, 10));
+    setFormNextDate(toVNDateInputValue(source.nextExpectedDate));
     setFormWalletId(source.walletId || "");
     setFormInvestmentId(source.investmentId || "");
     setFormCategoryId(source.categoryId || "");
@@ -216,7 +218,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
     setCollectTarget(source);
     setCollectAmount(Number(source.amount));
     setCollectWalletId(source.walletId || (wallets[0]?.id ?? ""));
-    setCollectDate(new Date().toISOString().slice(0, 10));
+    setCollectDate(toVNDateInputValue());
     setCollectNote(
       source.isBill
         ? `Thanh toán hóa đơn định kỳ: ${source.name}`
@@ -715,7 +717,8 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
 
       {/* MODAL THÊM / SỬA NGUỒN DÒNG TIỀN HOẶC HÓA ĐƠN ĐỊNH KỲ */}
       {mounted && isFormOpen && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+        <DialogA11y onClose={() => setIsFormOpen(false)}>
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
           <div
             className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto animate-scale-in"
             role="dialog"
@@ -1063,13 +1066,15 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               </div>
             </form>
           </div>
-        </div>,
+        </div>
+</DialogA11y>,
         document.body
       )}
 
       {/* MODAL 1-CLICK: GHI NHẬN TIỀN VỀ HOẶC THANH TOÁN HÓA ĐƠN */}
       {mounted && collectTarget && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+        <DialogA11y onClose={() => setCollectTarget(null)}>
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
           <div
             className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-scale-in"
             role="dialog"
@@ -1125,7 +1130,9 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                   try {
                     const res = await collectCashFlow(fd);
                     if (res?.error || !res?.actualAmount) {
-                      toast.error("Không thể thực hiện giao dịch. Vui lòng thử lại.");
+                      toast.error(
+                        typeof res?.error === "string" ? res.error : "Không thể thực hiện giao dịch. Vui lòng thử lại."
+                      );
                     } else {
                       toast.success(
                         res.isBill
@@ -1250,7 +1257,8 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               </div>
             </form>
           </div>
-        </div>,
+        </div>
+</DialogA11y>,
         document.body
       )}
 

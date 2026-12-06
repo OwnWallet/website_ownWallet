@@ -1,5 +1,7 @@
 "use client";
 
+
+import { parseSearchAmount } from "@/lib/money";
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
@@ -93,6 +95,8 @@ interface Props {
   initialMonth?: number | "ALL";
   initialYear?: number | "ALL";
   initialWallet?: string;
+  /** Tổng thu/chi lũy kế trước kỳ đang xem (tính bằng SQL trên server) — null khi xem toàn thời gian */
+  priorTotals?: { income: number; expense: number } | null;
 }
 
 export function TransactionList({
@@ -102,6 +106,7 @@ export function TransactionList({
   initialMonth,
   initialYear,
   initialWallet = "ALL",
+  priorTotals = null,
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
@@ -111,6 +116,7 @@ export function TransactionList({
   const [selectedType, setSelectedType] = useState<"ALL" | "EXPENSE" | "INCOME">("ALL");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [isDeletingSingle, setIsDeletingSingle] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectedEvidence, setSelectedEvidence] = useState<{
     url: string;
@@ -190,7 +196,13 @@ export function TransactionList({
           const desc = (tx.note || tx.description || "").toLowerCase();
           const cat = (tx.category?.name || "").toLowerCase();
           const amtStr = String(Number(tx.amount));
-          if (!desc.includes(q) && !cat.includes(q) && !amtStr.includes(q)) return false;
+          // Số tiền: hiểu "50.000", "50k", "1,5tr"… (trước đây chỉ khớp chuỗi số thô như "50000")
+          const searchAmount = parseSearchAmount(search);
+          const digitsOnly = q.replace(/[.,\s]/g, "");
+          const amountMatch =
+            (searchAmount !== null && Number(tx.amount) === searchAmount) ||
+            (/^\d+$/.test(digitsOnly) && amtStr.includes(digitsOnly));
+          if (!desc.includes(q) && !cat.includes(q) && !amountMatch) return false;
         }
 
         // Time / Month filters (driven by Sidebar — chuẩn hóa theo múi giờ Việt Nam UTC+7)
@@ -312,7 +324,8 @@ export function TransactionList({
     const { year: txY, month: txM } = getVNDateParts(tx.recordedAt);
     const amt = Number(tx.amount);
 
-    if (periodStartMs !== null && d.getTime() < periodStartMs) {
+    // Lũy kế trước kỳ: dùng tổng từ server nếu có (danh sách chỉ chứa kỳ này + kỳ trước)
+    if (!priorTotals && periodStartMs !== null && d.getTime() < periodStartMs) {
       if (tx.type === "INCOME") allPriorIncome += amt;
       else allPriorExpense += amt;
     }
@@ -335,6 +348,11 @@ export function TransactionList({
       }
     }
   });
+
+  if (priorTotals) {
+    allPriorIncome = priorTotals.income;
+    allPriorExpense = priorTotals.expense;
+  }
 
   const initialWalletBal = (_wallets || []).reduce((sum, w) => {
     if (!selectedWallet || selectedWallet === "ALL") return sum + Number(w.balance ?? 0);
@@ -442,14 +460,16 @@ export function TransactionList({
  viewMode === "grouped"
  ? Math.ceil(groupedDays.length / pageSize) || 1
  : Math.ceil(filtered.length / pageSize) || 1;
+ // Kẹp trang hiện tại khi bộ lọc làm giảm số trang (tránh "Trang 3 / 1" với danh sách trống)
+ const currentPage = Math.min(page, totalPages);
 
  const paginatedDays = useMemo(() => {
- return groupedDays.slice((page - 1) * pageSize, page * pageSize);
- }, [groupedDays, page, pageSize]);
+ return groupedDays.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+ }, [groupedDays, currentPage, pageSize]);
 
  const paginatedFlat = useMemo(() => {
- return filtered.slice((page - 1) * pageSize, page * pageSize);
- }, [filtered, page, pageSize]);
+ return filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+ }, [filtered, currentPage, pageSize]);
 
  return (
  <div className="space-y-6">
@@ -549,8 +569,9 @@ export function TransactionList({
  <div className="relative flex-1 w-full">
  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
  <input
- type="text"
- placeholder="Tìm theo ghi chú, tên danh mục hoặc số tiền..."
+ type="search"
+ aria-label="Tìm giao dịch theo ghi chú, danh mục hoặc số tiền"
+ placeholder="Tìm theo ghi chú, tên danh mục hoặc số tiền (VD: 50.000, 50k)..."
  value={search}
  onChange={(e) => {
  setSearch(e.target.value);
@@ -560,8 +581,10 @@ export function TransactionList({
  />
  {search && (
  <button
+ type="button"
  onClick={() => setSearch("")}
- className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+ aria-label="Xóa tìm kiếm"
+ className="absolute right-1 top-1/2 -translate-y-1/2 p-2 text-muted-foreground hover:text-foreground cursor-pointer"
  >
  <X size={14} />
  </button>
@@ -943,7 +966,7 @@ export function TransactionList({
  <Link
  href={`/transactions/${tx.id}/edit`}
  title="Chỉnh sửa giao dịch"
- className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-elevated transition-colors"
+ className="p-2.5 sm:p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-elevated transition-colors"
  >
  <Edit2 size={14} />
  </Link>
@@ -955,7 +978,7 @@ export function TransactionList({
  })
  }
  title="Xóa giao dịch"
- className="p-1.5 rounded-md text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+ className="p-2.5 sm:p-1.5 rounded-md text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
  >
  <Trash2 size={14} />
  </button>
@@ -1128,7 +1151,7 @@ export function TransactionList({
               <Link
                 href={`/transactions/${tx.id}/edit`}
                 title="Chỉnh sửa"
-                className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-elevated transition-colors"
+                className="p-2.5 sm:p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-elevated transition-colors"
               >
                 <Edit2 size={13} />
               </Link>
@@ -1140,7 +1163,7 @@ export function TransactionList({
                   })
                 }
                 title="Xóa giao dịch"
-                className="p-1.5 rounded-md text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                className="p-2.5 sm:p-1.5 rounded-md text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
               >
                 <Trash2 size={13} />
               </button>
@@ -1158,32 +1181,34 @@ export function TransactionList({
  <span>
  {viewMode === "grouped" ? (
  <>
- Hiển thị ngày {(page - 1) * pageSize + 1} -{" "}
- {Math.min(page * pageSize, groupedDays.length)} trên tổng số {groupedDays.length} ngày
+ Hiển thị ngày {(currentPage - 1) * pageSize + 1} -{" "}
+ {Math.min(currentPage * pageSize, groupedDays.length)} trên tổng số {groupedDays.length} ngày
  </>
  ) : (
  <>
- Hiển thị giao dịch {(page - 1) * pageSize + 1} -{" "}
- {Math.min(page * pageSize, filtered.length)} trên tổng số {filtered.length} giao dịch
+ Hiển thị giao dịch {(currentPage - 1) * pageSize + 1} -{" "}
+ {Math.min(currentPage * pageSize, filtered.length)} trên tổng số {filtered.length} giao dịch
  </>
  )}
  </span>
 
  <div className="flex items-center gap-1.5">
  <button
- disabled={page === 1}
+ disabled={currentPage === 1}
+ aria-label="Trang trước"
  onClick={() => setPage((p) => Math.max(1, p - 1))}
- className="p-1.5 rounded-md bg-elevated border border-border text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+ className="p-2.5 sm:p-1.5 rounded-md bg-elevated border border-border text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
  >
  <ChevronLeft size={16} />
  </button>
  <span className="px-3 py-1 font-bold text-foreground bg-primary/10 rounded-md border border-primary/20">
- Trang {page} / {totalPages}
+ Trang {currentPage} / {totalPages}
  </span>
  <button
- disabled={page === totalPages}
+ disabled={currentPage === totalPages}
+ aria-label="Trang sau"
  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
- className="p-1.5 rounded-md bg-elevated border border-border text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+ className="p-2.5 sm:p-1.5 rounded-md bg-elevated border border-border text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
  >
  <ChevronRight size={16} />
  </button>
@@ -1204,15 +1229,32 @@ export function TransactionList({
  Hủy bỏ
  </AlertDialogCancel>
  <AlertDialogAction
- onClick={async () => {
- if (deleteTarget) {
- await deleteTransaction(deleteTarget.id);
- toast.success("Đã xóa giao dịch thành công");
+ disabled={isDeletingSingle}
+ onClick={async (e) => {
+ // Giữ dialog mở tới khi server trả kết quả; chỉ báo thành công khi xóa thật sự thành công
+ e.preventDefault();
+ if (!deleteTarget || isDeletingSingle) return;
+ setIsDeletingSingle(true);
+ try {
+ const res = await deleteTransaction(deleteTarget.id);
+ if (res && "error" in res && res.error) {
+ toast.error(String(res.error));
+ return;
+ }
+ toast.success(
+ res && "pairDeleted" in res && res.pairDeleted
+ ? "Đã xóa giao dịch chuyển khoản (cả 2 vế)"
+ : "Đã xóa giao dịch thành công"
+ );
  setDeleteTarget(null);
+ } catch {
+ toast.error("Không thể xóa giao dịch. Vui lòng thử lại.");
+ } finally {
+ setIsDeletingSingle(false);
  }
  }}
  >
- Xóa giao dịch
+ {isDeletingSingle ? "Đang xóa..." : "Xóa giao dịch"}
  </AlertDialogAction>
  </AlertDialogFooter>
  </AlertDialogContent>

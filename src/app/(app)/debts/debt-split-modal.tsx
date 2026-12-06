@@ -1,5 +1,7 @@
 "use client";
 
+
+import { DialogA11y } from "@/components/ui/dialog-a11y";
 import { useState, useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -189,7 +191,8 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
       )}
 
       {mounted && isOpen && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-fade-in">
+        <DialogA11y onClose={() => setIsOpen(false)}>
+<div className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-fade-in">
           <div
             className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full flex flex-col max-h-[90vh] overflow-hidden animate-scale-in text-foreground"
             role="dialog"
@@ -456,7 +459,8 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
               </button>
             </div>
           </div>
-        </div>,
+        </div>
+</DialogA11y>,
         document.body
       )}
     </>

@@ -8,6 +8,9 @@ import { toInstant } from "@/lib/utils";
 import { isDebtCategory, analyzeDebtTransaction } from "@/lib/debt-sync";
 import { formatTransactionNote } from "@/lib/constants";
 import { applyDebtSync, reverseDebtLogsForTx, updateDebtLogsForTxEdit } from "@/lib/debt-sync-db";
+import { isTransfer, findTransferCounterpart, TRANSFER_PREFIX } from "@/lib/finance";
+import { addMoney } from "@/lib/money";
+import { updateWithRetry, ActionError, actionErrorMessage } from "@/lib/optimistic-update";
 
 async function getUserId(): Promise<string> {
   const session = await auth();
@@ -16,6 +19,47 @@ async function getUserId(): Promise<string> {
 }
 
 const DEBT_SYNCED_MARK = "[Đã vào sổ nợ]";
+
+/** Cộng/trừ Goal.savedAmount an toàn khi có request đồng thời; không để âm */
+async function adjustGoalSaved(t: any, goalId: string, userId: string, delta: number) {
+  await updateWithRetry(t.orm.public.Goal, { id: goalId, userId }, "savedAmount", (g: any) => ({
+    savedAmount: String(Math.max(0, addMoney(g.savedAmount ?? 0, delta))),
+  }));
+}
+
+/**
+ * Vế đối ứng của giao dịch chuyển khoản nội bộ (cùng thời điểm, cùng số tiền, ngược chiều, khác ví).
+ * null nếu không phải chuyển khoản hoặc là chuyển khoản một vế (VD import sao kê).
+ */
+async function findCounterpartTx(t: any, tx: any, userId: string): Promise<any | null> {
+  if (!isTransfer(tx) || !tx.recordedAt) return null;
+  const candidates = (await t.orm.public.Transaction
+    .where({ userId })
+    .where((r: any) => r.recordedAt.gte(tx.recordedAt))
+    .where((r: any) => r.recordedAt.lte(tx.recordedAt))
+    .all()) as any[];
+  return findTransferCounterpart(tx, candidates);
+}
+
+/** Xóa 1 giao dịch kèm các hiệu ứng phụ (mục tiêu, sổ nợ, trả góp thẻ) — dùng trong transaction */
+async function deleteTxWithEffects(t: any, tx: any, userId: string) {
+  // Giao dịch gốc đã chuyển đổi trả góp: xóa sẽ làm sai sao kê thẻ (gốc trả góp vẫn được tính)
+  const installment = await t.orm.public.CardInstallment.where({ userId, transactionId: tx.id }).first();
+  if (installment) {
+    throw new ActionError(
+      `Giao dịch này đã được chuyển đổi trả góp ("${installment.name}"). Hãy xóa khoản trả góp ở trang Ví trước.`
+    );
+  }
+  // Giao dịch phí chuyển đổi: gỡ liên kết để khoản trả góp không trỏ tới giao dịch đã xóa
+  const feeOf = await t.orm.public.CardInstallment.where({ userId, feeTransactionId: tx.id }).first();
+  if (feeOf) {
+    await t.orm.public.CardInstallment.where({ id: feeOf.id, userId }).update({ feeTransactionId: null });
+  }
+
+  await t.orm.public.Transaction.where({ id: tx.id, userId }).delete();
+  if (tx.goalId) await adjustGoalSaved(t, tx.goalId, userId, -Number(tx.amount));
+  await reverseDebtLogsForTx(t, tx.id, userId);
+}
 
 function revalidateAll() {
   revalidatePath("/dashboard");
@@ -179,6 +223,16 @@ export async function updateTransaction(id: string, formData: FormData) {
     }
   }
 
+  // Chuyển khoản nội bộ: giữ 2 vế khớp nhau
+  const existingIsTransfer = isTransfer(existingTx);
+  const counterpart = existingIsTransfer ? await findCounterpartTx(db, existingTx, userId) : null;
+  if (existingIsTransfer && data.type !== existingTx.type) {
+    return { error: "Không thể đổi loại thu/chi của giao dịch chuyển khoản nội bộ. Hãy xóa và tạo lại giao dịch chuyển tiền." };
+  }
+  if (counterpart && (data.walletId || null) !== (existingTx.walletId || null)) {
+    return { error: "Không thể đổi ví của giao dịch chuyển khoản nội bộ. Hãy xóa và tạo lại giao dịch chuyển tiền." };
+  }
+
   const oldGoalId = existingTx.goalId || null;
   const newGoalId = data.goalId || null;
   const oldAmount = Number(existingTx.amount);
@@ -196,7 +250,7 @@ export async function updateTransaction(id: string, formData: FormData) {
       await reverseDebtLogsForTx(t, id, userId);
     }
 
-    const finalNote =
+    const computedNote =
       keepMark || (wasMarked && stillDebtLinked)
         ? note?.includes(DEBT_SYNCED_MARK)
           ? note
@@ -204,6 +258,11 @@ export async function updateTransaction(id: string, formData: FormData) {
             ? `${note} ${DEBT_SYNCED_MARK}`
             : DEBT_SYNCED_MARK
         : note?.replace(DEBT_SYNCED_MARK, "").trim() || null;
+    // Chuyển khoản phải luôn giữ tiền tố [TRANSFER] ở đầu, nếu không sẽ bị tính thành thu/chi thật
+    const finalNote =
+      existingIsTransfer && !String(computedNote ?? "").startsWith(TRANSFER_PREFIX)
+        ? `${TRANSFER_PREFIX} ${computedNote ?? ""}`.trim()
+        : computedNote;
 
     await t.orm.public.Transaction
       .where({ id, userId })
@@ -218,27 +277,19 @@ export async function updateTransaction(id: string, formData: FormData) {
         walletId: data.walletId || null,
       });
 
-    // Đồng bộ Goal.savedAmount khi thay đổi goalId hoặc thay đổi số tiền
-    if (oldGoalId && oldGoalId !== newGoalId) {
-      const oldGoal = await t.orm.public.Goal.where({ id: oldGoalId, userId }).first();
-      if (oldGoal) {
-        await t.orm.public.Goal
-          .where({ id: oldGoalId, userId })
-          .update({ savedAmount: String(Math.max(0, Number(oldGoal.savedAmount) - oldAmount)) });
-      }
+    // Vế đối ứng của chuyển khoản: đồng bộ số tiền & thời điểm để 2 vế luôn khớp
+    if (counterpart) {
+      await t.orm.public.Transaction
+        .where({ id: counterpart.id, userId })
+        .update({ amount: String(data.amount), recordedAt: toInstant(data.recordedAt) });
     }
 
-    if (newGoalId) {
-      const newGoal = await t.orm.public.Goal.where({ id: newGoalId, userId }).first();
-      if (newGoal) {
-        const baseSaved =
-          oldGoalId === newGoalId
-            ? Math.max(0, Number(newGoal.savedAmount) - oldAmount)
-            : Number(newGoal.savedAmount);
-        await t.orm.public.Goal
-          .where({ id: newGoalId, userId })
-          .update({ savedAmount: String(Math.max(0, baseSaved + newAmount)) });
-      }
+    // Đồng bộ Goal.savedAmount khi thay đổi goalId hoặc thay đổi số tiền (cộng/trừ an toàn đồng thời)
+    if (oldGoalId && oldGoalId === newGoalId) {
+      if (newAmount !== oldAmount) await adjustGoalSaved(t, newGoalId, userId, newAmount - oldAmount);
+    } else {
+      if (oldGoalId) await adjustGoalSaved(t, oldGoalId, userId, -oldAmount);
+      if (newGoalId) await adjustGoalSaved(t, newGoalId, userId, newAmount);
     }
   });
 
@@ -252,25 +303,23 @@ export async function deleteTransaction(id: string) {
   const tx = await db.orm.public.Transaction.where({ id, userId }).first();
   if (!tx) return { error: "Không tìm thấy giao dịch" };
 
-  await db.transaction(async (t: any) => {
-    await t.orm.public.Transaction.where({ id, userId }).delete();
-
-    // Nếu có goalId → giảm savedAmount
-    if (tx.goalId) {
-      const goal = await t.orm.public.Goal.where({ id: tx.goalId, userId }).first();
-      if (goal) {
-        await t.orm.public.Goal
-          .where({ id: tx.goalId, userId })
-          .update({ savedAmount: String(Math.max(0, Number(goal.savedAmount) - Number(tx.amount))) });
+  let pairDeleted = false;
+  try {
+    await db.transaction(async (t: any) => {
+      // Chuyển khoản nội bộ: xóa cả vế đối ứng, nếu không tổng tiền giữa các ví sẽ lệch
+      const counterpart = await findCounterpartTx(t, tx, userId);
+      await deleteTxWithEffects(t, tx, userId);
+      if (counterpart) {
+        await deleteTxWithEffects(t, counterpart, userId);
+        pairDeleted = true;
       }
-    }
-
-    // Hoàn tác lịch sử nợ liên kết với giao dịch này
-    await reverseDebtLogsForTx(t, id, userId);
-  });
+    });
+  } catch (err) {
+    return { error: actionErrorMessage(err) };
+  }
 
   revalidateAll();
-  return { success: true };
+  return { success: true, pairDeleted };
 }
 
 export async function deleteTransactions(ids: string[]) {
@@ -278,26 +327,29 @@ export async function deleteTransactions(ids: string[]) {
   const userId = await getUserId();
 
   let count = 0;
-  await db.transaction(async (t: any) => {
-    for (const id of ids) {
-      const tx = await t.orm.public.Transaction.where({ id, userId }).first();
-      if (!tx) continue;
+  const deleted = new Set<string>();
+  try {
+    await db.transaction(async (t: any) => {
+      for (const id of ids) {
+        if (deleted.has(id)) continue;
+        const tx = await t.orm.public.Transaction.where({ id, userId }).first();
+        if (!tx) continue;
 
-      await t.orm.public.Transaction.where({ id, userId }).delete();
-      count++;
+        const counterpart = await findCounterpartTx(t, tx, userId);
+        await deleteTxWithEffects(t, tx, userId);
+        deleted.add(id);
+        count++;
 
-      if (tx.goalId) {
-        const goal = await t.orm.public.Goal.where({ id: tx.goalId, userId }).first();
-        if (goal) {
-          await t.orm.public.Goal
-            .where({ id: tx.goalId, userId })
-            .update({ savedAmount: String(Math.max(0, Number(goal.savedAmount) - Number(tx.amount))) });
+        if (counterpart && !deleted.has(counterpart.id)) {
+          await deleteTxWithEffects(t, counterpart, userId);
+          deleted.add(counterpart.id);
+          count++;
         }
       }
-
-      await reverseDebtLogsForTx(t, id, userId);
-    }
-  });
+    });
+  } catch (err) {
+    return { error: actionErrorMessage(err) };
+  }
 
   revalidateAll();
   return { success: true, count };

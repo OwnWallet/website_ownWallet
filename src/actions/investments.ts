@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { toCents, fromCents } from "@/lib/money";
 import { toInstant } from "@/lib/utils";
 import {
   InvestmentSchema,
@@ -16,13 +17,34 @@ async function getUserId() {
   return session.user.id;
 }
 
+/**
+ * Danh mục "Đầu tư" (type INVEST) cho giao dịch mua/bán đầu tư — tạo nếu chưa có.
+ * Không lấy một danh mục thu/chi bất kỳ (VD "Lương", "Ăn uống") vì sẽ làm sai báo cáo & ngân sách.
+ */
+async function getOrCreateInvestCategory(tx: any, userId: string) {
+  const existing = await tx.orm.public.Category.where({ userId, type: "INVEST" }).first();
+  if (existing) return existing;
+  return tx.orm.public.Category.create({
+    name: "Đầu tư",
+    type: "INVEST",
+    icon: "📈",
+    color: "#6366f1",
+    userId,
+  });
+}
+
+/** Làm tròn tiền về 2 chữ số lẻ (loại sai số dấu phẩy động, VD 0.1 × 3 = 0.30000000000000004) */
+function roundMoney(value: number): number {
+  return fromCents(toCents(value));
+}
+
 export async function createInvestment(formData: FormData) {
   const userId = await getUserId();
   const parsed = InvestmentSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.flatten().fieldErrors };
 
   const { walletId, ...invData } = parsed.data;
-  const totalAmount = invData.quantity * invData.buyPrice;
+  const totalAmount = roundMoney(invData.quantity * invData.buyPrice);
   const boughtInstant = toInstant(invData.boughtAt);
 
   await db.transaction(async (tx: any) => {
@@ -54,19 +76,7 @@ export async function createInvestment(formData: FormData) {
         .first();
 
       if (wallet) {
-        let category = await tx.orm.public.Category
-          .where({ userId, type: "INVEST" })
-          .first();
-        if (!category) {
-          category = await tx.orm.public.Category
-            .where({ userId, type: "EXPENSE" })
-            .first();
-        }
-        if (!category) {
-          category = await tx.orm.public.Category
-            .where({ userId })
-            .first();
-        }
+        const category = await getOrCreateInvestCategory(tx, userId);
 
         if (category) {
           await tx.orm.public.Transaction.create({
@@ -119,7 +129,7 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
   const tradeQty = parsed.data.quantity;
   let newQty = currentQty;
   let walletName: string | null = null;
-  const totalAmount = tradeQty * parsed.data.price;
+  const totalAmount = roundMoney(tradeQty * parsed.data.price);
 
   if (parsed.data.action === "SELL" && tradeQty > currentQty) {
     return { error: `Số lượng bán (${tradeQty}) vượt quá số lượng đang có (${currentQty})` };
@@ -146,21 +156,7 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
           walletName = wallet.name;
 
           // Tìm danh mục phù hợp (ưu tiên INVEST, sau đó INCOME)
-          let category = await tx.orm.public.Category
-            .where({ userId, type: "INVEST" })
-            .first();
-
-          if (!category) {
-            category = await tx.orm.public.Category
-              .where({ userId, type: "INCOME" })
-              .first();
-          }
-
-          if (!category) {
-            category = await tx.orm.public.Category
-              .where({ userId })
-              .first();
-          }
+          const category = await getOrCreateInvestCategory(tx, userId);
 
           if (category) {
             await tx.orm.public.Transaction.create({
@@ -180,7 +176,8 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
       const currentBuyPrice = Number(investment.buyPrice);
       const totalCost = currentQty * currentBuyPrice + tradeQty * parsed.data.price;
       newQty = currentQty + tradeQty;
-      const newAvgPrice = newQty > 0 ? totalCost / newQty : parsed.data.price;
+      // Giá vốn trung bình: giữ tối đa 8 chữ số lẻ, loại nhiễu dấu phẩy động
+      const newAvgPrice = Number((newQty > 0 ? totalCost / newQty : parsed.data.price).toFixed(8));
 
       await tx.orm.public.Investment
         .where({ id: investmentId, userId })
@@ -198,21 +195,7 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
         if (wallet) {
           walletName = wallet.name;
 
-          let category = await tx.orm.public.Category
-            .where({ userId, type: "INVEST" })
-            .first();
-
-          if (!category) {
-            category = await tx.orm.public.Category
-              .where({ userId, type: "EXPENSE" })
-              .first();
-          }
-
-          if (!category) {
-            category = await tx.orm.public.Category
-              .where({ userId })
-              .first();
-          }
+          const category = await getOrCreateInvestCategory(tx, userId);
 
           if (category) {
             await tx.orm.public.Transaction.create({

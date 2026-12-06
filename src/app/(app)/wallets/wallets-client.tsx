@@ -18,7 +18,7 @@ import {
   Wallet as WalletIcon,
   Loader2,
 } from "lucide-react";
-import { formatCurrency, cn } from "@/lib/utils";
+import { formatCurrency, cn, toVNDateInputValue } from "@/lib/utils";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
 import {
   createWallet,
@@ -91,6 +91,9 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
   const [editType, setEditType] = useState<WalletKind>("BANK");
 
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // Chặn gửi form 2 lần (double-click / mạng chậm) → tránh tạo 2 ví, cộng số dư đầu kỳ 2 lần
+  const [isSavingWallet, setIsSavingWallet] = useState(false);
+  const [isDeletingWallet, setIsDeletingWallet] = useState(false);
   const [isReassignOpen, setIsReassignOpen] = useState(false);
   const [reassignTargetId, setReassignTargetId] = useState<string>(
     wallets[0]?.id || ""
@@ -181,38 +184,64 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
   // Form submit handlers
   async function handleCreate(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (isSavingWallet) return;
     const fd = new FormData(e.currentTarget);
-    const res = await createWallet(fd);
-    if (res.error) {
-      toast.error(res.message || "Vui lòng kiểm tra lại thông tin");
-    } else {
-      toast.success("Đã thêm tài khoản / ví mới!");
-      setIsCreateOpen(false);
-      router.refresh();
+    setIsSavingWallet(true);
+    try {
+      const res = await createWallet(fd);
+      if (res.error) {
+        toast.error(res.message || "Vui lòng kiểm tra lại thông tin");
+      } else {
+        toast.success("Đã thêm tài khoản / ví mới!");
+        setIsCreateOpen(false);
+        router.refresh();
+      }
+    } catch {
+      toast.error("Không thể tạo tài khoản / ví. Vui lòng thử lại.");
+    } finally {
+      setIsSavingWallet(false);
     }
   }
 
   async function handleUpdate(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!editingWallet) return;
+    if (!editingWallet || isSavingWallet) return;
     const fd = new FormData(e.currentTarget);
-    const res = await updateWallet(editingWallet.id, fd);
-    if (res.error) {
-      toast.error(res.message || "Vui lòng kiểm tra lại thông tin");
-    } else {
-      toast.success("Đã cập nhật thông tin tài khoản / ví!");
-      setEditingWallet(null);
-      router.refresh();
+    setIsSavingWallet(true);
+    try {
+      const res = await updateWallet(editingWallet.id, fd);
+      if (res.error) {
+        toast.error(res.message || "Vui lòng kiểm tra lại thông tin");
+      } else {
+        toast.success("Đã cập nhật thông tin tài khoản / ví!");
+        setEditingWallet(null);
+        router.refresh();
+      }
+    } catch {
+      toast.error("Không thể cập nhật tài khoản / ví. Vui lòng thử lại.");
+    } finally {
+      setIsSavingWallet(false);
     }
   }
 
-  async function handleDelete() {
-    if (!deletingId) return;
-    const res = await deleteWallet(deletingId);
-    if (res.success) {
-      toast.success("Đã xóa tài khoản / ví!");
-      setDeletingId(null);
-      router.refresh();
+  async function handleDelete(e?: React.MouseEvent) {
+    // Giữ dialog mở tới khi xóa xong và báo lỗi nếu thất bại
+    e?.preventDefault();
+    if (!deletingId || isDeletingWallet) return;
+    setIsDeletingWallet(true);
+    try {
+      const res = await deleteWallet(deletingId);
+      if (res.success) {
+        toast.success("Đã xóa tài khoản / ví!");
+        setDeletingId(null);
+        router.refresh();
+      } else {
+        toast.error(String((res as any)?.error || "Không thể xóa tài khoản / ví. Vui lòng thử lại."));
+      }
+    } catch {
+      toast.error("Không thể xóa tài khoản / ví. Vui lòng thử lại.");
+    } finally {
+      setIsDeletingWallet(false);
     }
   }
 
@@ -620,10 +649,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
 
             {/* Name */}
             <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
+              <label htmlFor="wallet-name" className="text-xs font-semibold text-foreground block mb-1">
                 Tên hiển thị <span className="text-rose-500">*</span>
               </label>
               <input
+                id="wallet-name"
                 type="text"
                 name="name"
                 required
@@ -657,10 +687,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-foreground block mb-1">
+                  <label htmlFor="wallet-bankName" className="text-xs font-semibold text-foreground block mb-1">
                     Ngân hàng
                   </label>
                   <select
+                    id="wallet-bankName"
                     name="bankName"
                     className="w-full px-3 py-2 text-sm rounded-xl border border-border bg-card outline-none focus:border-primary"
                   >
@@ -674,10 +705,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-foreground block mb-1">
+                  <label htmlFor="wallet-accountNumber" className="text-xs font-semibold text-foreground block mb-1">
                     Số tài khoản (nếu có)
                   </label>
                   <input
+                    id="wallet-accountNumber"
                     type="text"
                     name="accountNumber"
                     placeholder="VD: 53510122..."
@@ -689,10 +721,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
 
             {createType !== "CREDIT" && (
             <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
+              <label htmlFor="wallet-balance" className="text-xs font-semibold text-foreground block mb-1">
                 Số dư ban đầu (VNĐ)
               </label>
               <SmartCurrencyInput
+                id="wallet-balance"
                 name="balance"
                 defaultValue={0}
                 className="w-full px-3 py-2 text-sm rounded-xl border border-border bg-card outline-none focus:border-primary"
@@ -723,8 +756,10 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
               >
                 Hủy
               </button>
-              <button type="submit" className="btn-primary text-xs">
-                Tạo {createType === "CASH" ? "ví tiền mặt" : createType === "CREDIT" ? "thẻ tín dụng" : "tài khoản"}
+              <button type="submit" className="btn-primary text-xs disabled:opacity-60" disabled={isSavingWallet}>
+                {isSavingWallet
+                  ? "Đang lưu..."
+                  : `Tạo ${createType === "CASH" ? "ví tiền mặt" : createType === "CREDIT" ? "thẻ tín dụng" : "tài khoản"}`}
               </button>
             </DialogFooter>
           </form>
@@ -752,10 +787,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-foreground block mb-1">
+                <label htmlFor="wallet-name-2" className="text-xs font-semibold text-foreground block mb-1">
                   Tên tài khoản / ví <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  id="wallet-name-2"
                   type="text"
                   name="name"
                   required
@@ -791,10 +827,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
               ) : (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-semibold text-foreground block mb-1">
+                    <label htmlFor="wallet-bankName-2" className="text-xs font-semibold text-foreground block mb-1">
                       Ngân hàng
                     </label>
                     <select
+                      id="wallet-bankName-2"
                       name="bankName"
                       defaultValue={editingWallet.bankName && editingWallet.bankName !== "CASH" ? editingWallet.bankName : "TPBank"}
                       className="w-full px-3 py-2 text-sm rounded-xl border border-border bg-card outline-none focus:border-primary"
@@ -809,10 +846,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                   </div>
 
                   <div>
-                    <label className="text-xs font-semibold text-foreground block mb-1">
+                    <label htmlFor="wallet-accountNumber-2" className="text-xs font-semibold text-foreground block mb-1">
                       Số tài khoản
                     </label>
                     <input
+                      id="wallet-accountNumber-2"
                       type="text"
                       name="accountNumber"
                       defaultValue={editingWallet.accountNumber || ""}
@@ -825,10 +863,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
 
               {editType !== "CREDIT" && (
                 <div>
-                  <label className="text-xs font-semibold text-foreground block mb-1">
+                  <label htmlFor="wallet-balance-2" className="text-xs font-semibold text-foreground block mb-1">
                     Số dư ban đầu (VNĐ)
                   </label>
                   <SmartCurrencyInput
+                    id="wallet-balance-2"
                     name="balance"
                     defaultValue={editingWallet.balance}
                     className="w-full px-3 py-2 text-sm rounded-xl border border-border bg-card outline-none focus:border-primary"
@@ -860,8 +899,8 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                 >
                   Hủy
                 </button>
-                <button type="submit" className="btn-primary text-xs">
-                  Lưu thay đổi
+                <button type="submit" className="btn-primary text-xs disabled:opacity-60" disabled={isSavingWallet}>
+                  {isSavingWallet ? "Đang lưu..." : "Lưu thay đổi"}
                 </button>
               </DialogFooter>
             </form>
@@ -881,10 +920,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
 
           <div className="space-y-4 py-3">
             <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
+              <label htmlFor="wallet-reassign-target" className="text-xs font-semibold text-foreground block mb-1">
                 Chọn tài khoản nhận
               </label>
               <select
+                id="wallet-reassign-target"
                 value={reassignTargetId}
                 onChange={(e) => setReassignTargetId(e.target.value)}
                 className="w-full px-3 py-2 text-sm rounded-xl border border-border bg-card outline-none focus:border-primary"
@@ -933,10 +973,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
           <form onSubmit={handleTransferSubmit} className="space-y-4 py-2">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold text-foreground block mb-1">
+                <label htmlFor="wallet-fromWalletId" className="text-xs font-semibold text-foreground block mb-1">
                   Từ ví nguồn *
                 </label>
                 <select
+                  id="wallet-fromWalletId"
                   name="fromWalletId"
                   value={transferFromId}
                   onChange={(e) => setTransferFromId(e.target.value)}
@@ -952,10 +993,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-foreground block mb-1">
+                <label htmlFor="wallet-toWalletId" className="text-xs font-semibold text-foreground block mb-1">
                   Sang ví đích *
                 </label>
                 <select
+                  id="wallet-toWalletId"
                   name="toWalletId"
                   value={transferToId}
                   onChange={(e) => setTransferToId(e.target.value)}
@@ -972,10 +1014,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
+              <label htmlFor="wallet-amount" className="text-xs font-semibold text-foreground block mb-1">
                 Số tiền chuyển (₫) *
               </label>
               <SmartCurrencyInput
+                id="wallet-amount"
                 name="amount"
                 value={transferAmount}
                 onChangeValue={(val) => setTransferAmount(val)}
@@ -989,10 +1032,11 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold text-foreground block mb-1">
+                <label htmlFor="wallet-fee" className="text-xs font-semibold text-foreground block mb-1">
                   Phí chuyển khoản (₫)
                 </label>
                 <SmartCurrencyInput
+                  id="wallet-fee"
                   name="fee"
                   value={transferFee}
                   onChangeValue={(val) => setTransferFee(val)}
@@ -1003,23 +1047,25 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-foreground block mb-1">
+                <label htmlFor="wallet-recordedAt" className="text-xs font-semibold text-foreground block mb-1">
                   Ngày thực hiện
                 </label>
                 <input
+                  id="wallet-recordedAt"
                   type="date"
                   name="recordedAt"
-                  defaultValue={new Date().toISOString().slice(0, 10)}
+                  defaultValue={toVNDateInputValue()}
                   className="form-input"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
+              <label htmlFor="wallet-note" className="text-xs font-semibold text-foreground block mb-1">
                 Ghi chú (Tùy chọn)
               </label>
               <input
+                id="wallet-note"
                 type="text"
                 name="note"
                 placeholder="VD: Rút tiền mặt tiêu vặt, Nạp ví..."
@@ -1059,8 +1105,12 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Hủy</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-rose-600 hover:bg-rose-700 text-white">
-              Xóa tài khoản / ví
+            <AlertDialogAction
+              onClick={handleDelete}
+              disabled={isDeletingWallet}
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              {isDeletingWallet ? "Đang xóa..." : "Xóa tài khoản / ví"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

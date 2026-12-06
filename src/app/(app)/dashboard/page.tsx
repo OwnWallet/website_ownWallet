@@ -7,7 +7,8 @@ import { formatCurrency, formatCurrencyCompact, formatDateTime, calcPercent, for
 import { BUDGET_WARNING_THRESHOLD } from "@/lib/constants";
 import { isTransfer, percentOf } from "@/lib/finance";
 import { getWalletKind } from "@/lib/credit-card";
-import { addMoney, subMoney } from "@/lib/money";
+import { addMoney, subMoney, fromCents } from "@/lib/money";
+import { applyWalletScope, sumIncomeExpenseDb, walletStatsDb } from "@/lib/tx-aggregates";
 import { TrendingUp, TrendingDown, Wallet, AlertTriangle, ArrowUpRight, ArrowDownLeft, CreditCard, Repeat } from "lucide-react";
 import Link from "next/link";
 import { DashboardChart } from "@/components/ui/DashboardChart";
@@ -36,17 +37,6 @@ async function getDashboardData(
       : getFilterDateRange(month === 1 ? 12 : month - 1, month === 1 ? year - 1 : year);
 
   try {
-    let allPriorAndCurrentTxQuery = db.orm.public.Transaction
-      .where((t) => t.userId.eq(userId))
-      .where((t) => t.recordedAt.lte(toInstantVal));
-
-    if (walletId && walletId !== "ALL") {
-      if (walletId === "UNASSIGNED") {
-        allPriorAndCurrentTxQuery = allPriorAndCurrentTxQuery.where({ walletId: null });
-      } else {
-        allPriorAndCurrentTxQuery = allPriorAndCurrentTxQuery.where({ walletId });
-      }
-    }
 
     // 6-month historical data for cash flow trend (chuẩn hóa theo múi giờ Việt Nam UTC+7)
     const { year: anchorYear, month: anchorMonth } = getVNDateParts(from);
@@ -60,6 +50,17 @@ async function getDashboardData(
     const prevFromMs = prevRange.from.getTime();
     const prevToMs = prevRange.to.getTime();
 
+    // Chỉ tải giao dịch trong cửa sổ cần hiển thị (xu hướng 6 tháng + kỳ trước + kỳ này),
+    // phần lịch sử cũ hơn được cộng dồn bằng SQL (sumIncomeExpenseDb / walletStatsDb).
+    const windowStart = new Date(Math.min(sixMonthsAgoMs, prevFromMs, fromMs));
+    const windowTxQuery = applyWalletScope(
+      db.orm.public.Transaction
+        .where((t) => t.userId.eq(userId))
+        .where((t) => t.recordedAt.gte(toInstant(windowStart)))
+        .where((t) => t.recordedAt.lte(toInstantVal)),
+      walletId
+    );
+
     const [
       investments,
       allDebts,
@@ -67,6 +68,8 @@ async function getDashboardData(
       goals,
       realWallets,
       allPriorAndCurrentTxs,
+      priorTotals,
+      walletStatsAtClose,
     ] = await Promise.all([
       db.orm.public.Investment
         .where((t) => t.userId.eq(userId))
@@ -84,12 +87,16 @@ async function getDashboardData(
         .limit(4)
         .all(),
       getWallets(),
-      // Gộp 1 truy vấn duy nhất lấy toàn bộ giao dịch đến cuối kỳ kèm Category và Wallet
-      allPriorAndCurrentTxQuery
+      // Giao dịch trong cửa sổ hiển thị kèm Category và Wallet
+      windowTxQuery
         .include("category", (cat) => cat)
         .include("wallet", (w) => w)
         .orderBy((t) => t.recordedAt.asc())
         .all(),
+      // Tổng thu/chi lũy kế TRƯỚC kỳ đang xem (gồm cả chuyển khoản — chúng làm thay đổi số dư ví)
+      sumIncomeExpenseDb(userId, { before: from, walletId }),
+      // Biến động theo ví đến cuối kỳ (để tính dư nợ thẻ tín dụng tại thời điểm cuối kỳ)
+      walletStatsDb(userId, { upTo: to }),
     ]);
 
     const debts = (allDebts as any[]).slice(0, 5);
@@ -128,13 +135,11 @@ async function getDashboardData(
     let allPriorIncome = 0;
     let allPriorExpense = 0;
 
+    allPriorIncome = priorTotals.income;
+    allPriorExpense = priorTotals.expense;
     for (const t of allPriorAndCurrentTxs as any[]) {
       const recMs = toDate(t.recordedAt).getTime();
       const amt = Number(t.amount);
-      if (recMs < fromMs) {
-        if (t.type === "INCOME") allPriorIncome = addMoney(allPriorIncome, amt);
-        else if (t.type === "EXPENSE") allPriorExpense = addMoney(allPriorExpense, amt);
-      }
       if (recMs >= prevFromMs && recMs <= prevToMs) {
         const isInternalTransfer = isAllWallets && isTransfer(t);
         if (!isInternalTransfer) {
@@ -234,16 +239,12 @@ async function getDashboardData(
       (w) => getWalletKind(w) === "CREDIT" && (isAllWallets || w.id === walletId)
     );
     const creditBalanceAtClose = new Map<string, number>(
-      creditWallets.map((w) => [w.id, Number(w.balance ?? 0) as number])
+      creditWallets.map((w) => {
+        const s = walletStatsAtClose.get(w.id);
+        const movement = s ? fromCents(s.income - s.expense + s.transferIn - s.transferOut) : 0;
+        return [w.id, addMoney(Number(w.balance ?? 0), movement)];
+      })
     );
-    for (const t of allPriorAndCurrentTxs as any[]) {
-      if (!t.walletId || !creditBalanceAtClose.has(t.walletId)) continue;
-      const prev = creditBalanceAtClose.get(t.walletId)!;
-      creditBalanceAtClose.set(
-        t.walletId,
-        t.type === "INCOME" ? addMoney(prev, t.amount) : subMoney(prev, t.amount)
-      );
-    }
     let creditCardDebt = 0;
     for (const b of creditBalanceAtClose.values()) creditCardDebt = addMoney(creditCardDebt, Math.max(0, -b));
 
@@ -463,7 +464,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
               Đang lọc:{" "}
               <span className="font-bold text-orange-700">{activeWallet.name}</span>
               {activeWallet.accountNumber && activeWallet.bankName !== "CASH" && (
-                <span className="text-slate-600 font-normal ml-1.5 hidden xs:inline">(STK: {maskAccountNumber(activeWallet.accountNumber)})</span>
+                <span className="text-slate-600 font-normal ml-1.5 hidden sm:inline">(STK: {maskAccountNumber(activeWallet.accountNumber)})</span>
               )}
             </p>
           </div>

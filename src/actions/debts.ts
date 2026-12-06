@@ -17,6 +17,8 @@ import {
   analyzeDebtTransaction,
   stripDebtSystemNotes,
 } from "@/lib/debt-sync";
+import { addMoney, subMoney } from "@/lib/money";
+import { updateWithRetry, ActionError, actionErrorMessage } from "@/lib/optimistic-update";
 import {
   applyDebtSync,
   getSyncedTxIds,
@@ -88,24 +90,11 @@ export async function updateDebt(id: string, formData: FormData) {
       ? "PARTIAL"
       : "PENDING";
 
-  await db.orm.public.Debt
-    .where({ id, userId })
-    .update({
-      person: parsed.data.person,
-      amount: String(newAmount),
-      paidAmount: String(newPaid),
-      direction: parsed.data.direction,
-      priority: parsed.data.priority,
-      dueDate: parsed.data.dueDate ? toInstant(parsed.data.dueDate) : null,
-      // Loại bỏ các mệnh đề lịch sử hệ thống cũ (đã nằm trong DebtLog) để note không phình to
-      note: stripDebtSystemNotes(parsed.data.note) || null,
-      status: newStatus,
-    });
-
   // Ghi lịch sử chỉnh sửa
   const changes = [];
   if (debt.person !== parsed.data.person) changes.push(`đổi tên "${debt.person}" -> "${parsed.data.person}"`);
   if (Number(debt.amount) !== newAmount) changes.push(`số tiền ${formatCurrency(Number(debt.amount))} -> ${formatCurrency(newAmount)}`);
+  if (Number(debt.paidAmount || 0) !== newPaid) changes.push(`đã trả ${formatCurrency(Number(debt.paidAmount || 0))} -> ${formatCurrency(newPaid)}`);
   if (debt.direction !== parsed.data.direction) changes.push(`chiều nợ -> ${parsed.data.direction === "OWE" ? "Tôi đi vay" : "Cho vay"}`);
   if (debt.priority !== parsed.data.priority) changes.push(`mức ưu tiên -> ${parsed.data.priority}`);
 
@@ -113,11 +102,28 @@ export async function updateDebt(id: string, formData: FormData) {
     ? `Cập nhật thông tin khoản nợ: ${changes.join(", ")}`
     : "Cập nhật thông tin khoản nợ";
 
-  await db.orm.public.DebtLog.create({
-    type: "NOTE",
-    amount: String(newAmount),
-    note: logNote,
-    debtId: id,
+  // Cập nhật nợ + ghi lịch sử trong cùng 1 transaction để không lệch nhau
+  await db.transaction(async (tx: any) => {
+    await tx.orm.public.Debt
+      .where({ id, userId })
+      .update({
+        person: parsed.data.person,
+        amount: String(newAmount),
+        paidAmount: String(newPaid),
+        direction: parsed.data.direction,
+        priority: parsed.data.priority,
+        dueDate: parsed.data.dueDate ? toInstant(parsed.data.dueDate) : null,
+        // Loại bỏ các mệnh đề lịch sử hệ thống cũ (đã nằm trong DebtLog) để note không phình to
+        note: stripDebtSystemNotes(parsed.data.note) || null,
+        status: newStatus,
+      });
+
+    await tx.orm.public.DebtLog.create({
+      type: "NOTE",
+      amount: String(newAmount),
+      note: logNote,
+      debtId: id,
+    });
   });
 
   revalidatePath("/debts");
@@ -134,92 +140,90 @@ export async function recordPayment(id: string, formData: FormData) {
   const debt = await db.orm.public.Debt.where({ id, userId }).first();
   if (!debt) return { error: "Không tìm thấy khoản nợ" };
 
-  // Guard: khoản nợ đã thanh toán đầy đủ
-  if (debt.status === "PAID") {
-    return { error: "Khoản nợ này đã được thanh toán đầy đủ, không thể ghi nhận thêm." };
-  }
-
-  const debtRemain = Math.max(0, Number(debt.amount) - Number(debt.paidAmount));
-  if (debtRemain <= 0) {
-    return { error: "Khoản nợ này đã được thanh toán đầy đủ, không thể ghi nhận thêm." };
-  }
-
-  // Cap số tiền trả tối đa bằng số còn lại
-  const cappedPayment = Math.min(parsed.data.paidAmount, debtRemain);
-
-  const newPaid = Number(debt.paidAmount) + cappedPayment;
-  const newStatus: "PAID" | "PARTIAL" | "PENDING" =
-    newPaid >= Number(debt.amount)
-      ? "PAID"
-      : newPaid > 0
-      ? "PARTIAL"
-      : "PENDING";
+  const FULLY_PAID = "Khoản nợ này đã được thanh toán đầy đủ, không thể ghi nhận thêm.";
+  if (debt.status === "PAID") return { error: FULLY_PAID };
 
   const walletId = formData.get("walletId")?.toString();
   let walletName = "";
   let linkedTxId: string | null = null;
   const paidAt = toInstant(parsed.data.recordedAt ?? new Date());
+  // Tính lại trong transaction trên dữ liệu mới nhất (an toàn khi bấm "Trả nợ" 2 lần)
+  let cappedPayment = 0;
+  let newPaid = 0;
+  let totalAmount = Number(debt.amount);
 
-  await db.transaction(async (tx: any) => {
-    // 1. Cập nhật trạng thái nợ
-    await tx.orm.public.Debt
-      .where({ id, userId })
-      .update({ paidAmount: String(newPaid), status: newStatus });
+  try {
+    await db.transaction(async (tx: any) => {
+      // 1. Cập nhật trạng thái nợ — cap số tiền trả tối đa bằng số còn lại
+      const res = await updateWithRetry(tx.orm.public.Debt, { id, userId }, "paidAmount", (current: any) => {
+        const remain = Math.max(0, subMoney(current.amount, current.paidAmount ?? 0));
+        if (current.status === "PAID" || remain <= 0) throw new ActionError(FULLY_PAID);
+        cappedPayment = Math.min(parsed.data.paidAmount, remain);
+        newPaid = addMoney(current.paidAmount ?? 0, cappedPayment);
+        totalAmount = Number(current.amount);
+        const status: "PAID" | "PARTIAL" | "PENDING" =
+          newPaid >= totalAmount ? "PAID" : newPaid > 0 ? "PARTIAL" : "PENDING";
+        return { paidAmount: String(newPaid), status };
+      });
+      if (!res) throw new ActionError("Không tìm thấy khoản nợ");
 
-    if (walletId) {
-      const wallet = await tx.orm.public.Wallet.where({ id: walletId, userId }).first();
-      if (wallet) {
-        walletName = wallet.name;
-        const isOwe = debt.direction === "OWE";
+      if (walletId) {
+        const wallet = await tx.orm.public.Wallet.where({ id: walletId, userId }).first();
+        if (wallet) {
+          walletName = wallet.name;
+          const isOwe = debt.direction === "OWE";
 
-        // Tìm danh mục nợ tương ứng (fallback sang type DEBT). Nếu chưa có thì tạo mới —
-        // KHÔNG bao giờ sửa trực tiếp Wallet.balance (đó là số dư đầu kỳ, sửa sẽ làm lệch
-        // toàn bộ số dư lũy kế lịch sử). Mọi biến động số dư phải đi qua Transaction.
-        const catName = isOwe ? "Nợ phải trả" : "Nợ phải thu";
-        let category = await tx.orm.public.Category.where({ userId, name: catName }).first();
-        if (!category) {
-          category = await tx.orm.public.Category.where({ userId, type: "DEBT" }).first();
-        }
-        if (!category) {
-          category = await tx.orm.public.Category.create({
-            name: catName,
-            type: "DEBT",
-            color: isOwe ? "#b45309" : "#047857",
-            icon: "🤝",
+          // Tìm danh mục nợ tương ứng (fallback sang type DEBT). Nếu chưa có thì tạo mới —
+          // KHÔNG bao giờ sửa trực tiếp Wallet.balance (đó là số dư đầu kỳ, sửa sẽ làm lệch
+          // toàn bộ số dư lũy kế lịch sử). Mọi biến động số dư phải đi qua Transaction.
+          const catName = isOwe ? "Nợ phải trả" : "Nợ phải thu";
+          let category = await tx.orm.public.Category.where({ userId, name: catName }).first();
+          if (!category) {
+            category = await tx.orm.public.Category.where({ userId, type: "DEBT" }).first();
+          }
+          if (!category) {
+            category = await tx.orm.public.Category.create({
+              name: catName,
+              type: "DEBT",
+              color: isOwe ? "#b45309" : "#047857",
+              icon: "🤝",
+              userId,
+            });
+          }
+
+          const createdTx = await tx.orm.public.Transaction.create({
+            amount: String(cappedPayment),
+            type: isOwe ? "EXPENSE" : "INCOME",
+            note: parsed.data.note?.trim() || `${isOwe ? "Trả nợ cho" : "Thu nợ từ"} ${debt.person}`,
+            recordedAt: paidAt,
+            categoryId: category.id,
+            walletId,
             userId,
           });
+          linkedTxId = createdTx.id;
         }
-
-        const createdTx = await tx.orm.public.Transaction.create({
-          amount: String(cappedPayment),
-          type: isOwe ? "EXPENSE" : "INCOME",
-          note: parsed.data.note?.trim() || `${isOwe ? "Trả nợ cho" : "Thu nợ từ"} ${debt.person}`,
-          recordedAt: paidAt,
-          categoryId: category.id,
-          walletId,
-          userId,
-        });
-        linkedTxId = createdTx.id;
       }
-    }
 
-    const paymentNote =
-      parsed.data.note?.trim() ||
-      (debt.direction === "OWE"
-        ? `Thanh toán ${formatCurrency(cappedPayment)} cho ${debt.person}${walletName ? ` qua ví ${walletName}` : ""}`
-        : `Thu nợ ${formatCurrency(cappedPayment)} từ ${debt.person}${walletName ? ` vào ví ${walletName}` : ""}`);
+      const paymentNote =
+        parsed.data.note?.trim() ||
+        (debt.direction === "OWE"
+          ? `Thanh toán ${formatCurrency(cappedPayment)} cho ${debt.person}${walletName ? ` qua ví ${walletName}` : ""}`
+          : `Thu nợ ${formatCurrency(cappedPayment)} từ ${debt.person}${walletName ? ` vào ví ${walletName}` : ""}`);
 
-    // 2. Ghi lịch sử thanh toán kèm txId nếu có
-    await tx.orm.public.DebtLog.create({
-      type: "PAYMENT",
-      amount: String(cappedPayment),
-      note: paymentNote,
-      txId: linkedTxId,
-      debtId: id,
-      recordedAt: paidAt,
+      // 2. Ghi lịch sử thanh toán kèm txId nếu có
+      await tx.orm.public.DebtLog.create({
+        type: "PAYMENT",
+        amount: String(cappedPayment),
+        note: paymentNote,
+        txId: linkedTxId,
+        debtId: id,
+        recordedAt: paidAt,
+      });
+      // Liên kết giao dịch được lưu ở DebtLog.txId — không nối tag vào Debt.note nữa
     });
-    // Liên kết giao dịch được lưu ở DebtLog.txId — không nối tag vào Debt.note nữa
-  });
+  } catch (err) {
+    return { error: actionErrorMessage(err) };
+  }
 
   revalidatePath("/debts");
   revalidatePath("/dashboard");
@@ -232,9 +236,9 @@ export async function recordPayment(id: string, formData: FormData) {
     direction: debt.direction,
     paidAmount: cappedPayment,
     newPaid,
-    totalAmount: Number(debt.amount),
-    remainAmount: Math.max(0, Number(debt.amount) - newPaid),
-    isCompleted: newPaid >= Number(debt.amount),
+    totalAmount,
+    remainAmount: Math.max(0, subMoney(totalAmount, newPaid)),
+    isCompleted: newPaid >= totalAmount,
   };
 }
 
@@ -282,68 +286,69 @@ export async function mergeDebt(
   const debt = await db.orm.public.Debt.where({ id: debtId, userId }).first();
   if (!debt) return { error: "Không tìm thấy khoản nợ cũ để gộp" };
 
-  const newAmount = Number(debt.amount) + additionalAmount;
-  const newPaid = Number(debt.paidAmount);
-  const newStatus: "PAID" | "PARTIAL" | "PENDING" =
-    newPaid >= newAmount
-      ? "PAID"
-      : newPaid > 0
-      ? "PARTIAL"
-      : "PENDING";
-
+  let newAmount = 0;
   let linkedTxId: string | null = null;
 
-  if (walletId) {
-    const wallet = await db.orm.public.Wallet.where({ id: walletId, userId }).first();
-    if (wallet) {
-      const isOwe = debt.direction === "OWE";
-      // OWE (vay thêm): Tiền vào ví -> INCOME
-      // OWED (cho vay thêm): Tiền ra khỏi ví -> EXPENSE
-      const catName = isOwe ? "Nợ phải trả" : "Nợ phải thu";
-      let category = await db.orm.public.Category.where({ userId, name: catName }).first();
-      if (!category) {
-        category = await db.orm.public.Category.where({ userId, type: "DEBT" }).first();
-      }
-      if (!category) {
-        category = await db.orm.public.Category
-          .where({ userId, type: isOwe ? "INCOME" : "EXPENSE" })
-          .first();
+  try {
+    // Giao dịch ví + cập nhật nợ + lịch sử phải cùng thành công hoặc cùng hủy
+    await db.transaction(async (tx: any) => {
+      if (walletId) {
+        const wallet = await tx.orm.public.Wallet.where({ id: walletId, userId }).first();
+        if (wallet) {
+          const isOwe = debt.direction === "OWE";
+          // OWE (vay thêm): Tiền vào ví -> INCOME
+          // OWED (cho vay thêm): Tiền ra khỏi ví -> EXPENSE
+          const catName = isOwe ? "Nợ phải trả" : "Nợ phải thu";
+          let category = await tx.orm.public.Category.where({ userId, name: catName }).first();
+          if (!category) {
+            category = await tx.orm.public.Category.where({ userId, type: "DEBT" }).first();
+          }
+          if (!category) {
+            category = await tx.orm.public.Category
+              .where({ userId, type: isOwe ? "INCOME" : "EXPENSE" })
+              .first();
+          }
+
+          if (category) {
+            const created = await tx.orm.public.Transaction.create({
+              amount: String(additionalAmount),
+              type: isOwe ? "INCOME" : "EXPENSE",
+              note: additionalNote?.trim() || `${isOwe ? "Vay thêm từ" : "Cho vay thêm"} ${debt.person}`,
+              recordedAt: mergedAt,
+              categoryId: category.id,
+              walletId,
+              userId,
+            });
+            linkedTxId = created.id;
+          }
+        }
       }
 
-      if (category) {
-        const tx = await db.orm.public.Transaction.create({
-          amount: String(additionalAmount),
-          type: isOwe ? "INCOME" : "EXPENSE",
-          note: additionalNote?.trim() || `${isOwe ? "Vay thêm từ" : "Cho vay thêm"} ${debt.person}`,
-          recordedAt: mergedAt,
-          categoryId: category.id,
-          walletId,
-          userId,
-        });
-        linkedTxId = tx.id;
-      }
-    }
-  }
+      // Cộng dồn an toàn khi có request đồng thời
+      const res = await updateWithRetry(tx.orm.public.Debt, { id: debtId, userId }, "amount", (current: any) => {
+        newAmount = addMoney(current.amount, additionalAmount);
+        const paid = Number(current.paidAmount ?? 0);
+        const status: "PAID" | "PARTIAL" | "PENDING" =
+          paid >= newAmount ? "PAID" : paid > 0 ? "PARTIAL" : "PENDING";
+        return { amount: String(newAmount), status };
+      });
+      if (!res) throw new ActionError("Không tìm thấy khoản nợ cũ để gộp");
 
-  // Không nối lịch sử vào Debt.note nữa — lịch sử gộp nằm trong DebtLog của khoản nợ này
-  await db.orm.public.Debt
-    .where({ id: debtId, userId })
-    .update({
-      amount: String(newAmount),
-      status: newStatus,
+      // Ghi lịch sử: cộng dồn khoản nợ theo ngày phát sinh
+      await tx.orm.public.DebtLog.create({
+        type: "TOPUP",
+        amount: String(additionalAmount),
+        note: additionalNote?.trim()
+          ? `Gộp thêm +${formatCurrency(additionalAmount)}: ${additionalNote.trim()}`
+          : `Gộp thêm +${formatCurrency(additionalAmount)}`,
+        txId: linkedTxId,
+        debtId,
+        recordedAt: mergedAt,
+      });
     });
-
-  // Ghi lịch sử: cộng dồn khoản nợ theo ngày phát sinh
-  await db.orm.public.DebtLog.create({
-    type: "TOPUP",
-    amount: String(additionalAmount),
-    note: additionalNote?.trim()
-      ? `Gộp thêm +${formatCurrency(additionalAmount)}: ${additionalNote.trim()}`
-      : `Gộp thêm +${formatCurrency(additionalAmount)}`,
-    txId: linkedTxId,
-    debtId,
-    recordedAt: mergedAt,
-  });
+  } catch (err) {
+    return { error: actionErrorMessage(err) };
+  }
 
   revalidatePath("/debts");
   revalidatePath("/dashboard");
@@ -360,14 +365,24 @@ export async function mergeDebt(
 export async function getDebtSyncCandidates() {
   const userId = await getUserId();
 
+  // Chỉ lấy giao dịch thuộc các danh mục nợ (lọc trong SQL) thay vì 2.000 giao dịch bất kỳ rồi lọc bằng JS —
+  // trước đây giao dịch nợ cũ hơn 2.000 giao dịch gần nhất bị bỏ sót.
+  const userCategories = (await db.orm.public.Category
+    .select("id", "name", "type")
+    .where((c) => c.userId.eq(userId))
+    .all()) as { id: string; name: string; type: string }[];
+  const debtCategoryIds = userCategories.filter((c) => isDebtCategory(c)).map((c) => c.id);
+
   const [rawTxs, rawDebts] = await Promise.all([
-    db.orm.public.Transaction
-      .where((t) => t.userId.eq(userId))
-      .include("category", (cat) => cat)
-      .orderBy((t) => t.recordedAt.desc())
-      // BUG-5: Tăng limit và thông báo nếu đạt giới hạn
-      .limit(2000)
-      .all(),
+    debtCategoryIds.length === 0
+      ? Promise.resolve([])
+      : db.orm.public.Transaction
+          .where((t) => t.userId.eq(userId))
+          .where((t: any) => t.categoryId.in(debtCategoryIds))
+          .include("category", (cat) => cat)
+          .orderBy((t) => t.recordedAt.desc())
+          .limit(5000)
+          .all(),
     db.orm.public.Debt
       .where((d) => d.userId.eq(userId))
       .orderBy((d) => d.createdAt.desc())
@@ -819,8 +834,6 @@ export async function syncTransactionsToDebtsAdvanced(items: SyncItemConfig[]) {
     return tA - tB;
   });
 
-  const syncedTxIds = await getSyncedTxIds(db, userId);
-
   let createdCount = 0;
   let mergedCount = 0;
   let paymentCount = 0;
@@ -828,6 +841,8 @@ export async function syncTransactionsToDebtsAdvanced(items: SyncItemConfig[]) {
 
   try {
     await db.transaction(async (tx: any) => {
+      // Đọc danh sách đã đồng bộ NGAY TRONG transaction (giảm rủi ro 2 lần đồng bộ cùng lúc ghi trùng)
+      const syncedTxIds = await getSyncedTxIds(tx, userId);
       for (const item of validItems) {
         const t = txMap.get(item.txId);
         if (!t) continue;

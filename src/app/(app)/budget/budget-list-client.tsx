@@ -55,6 +55,7 @@ export function BudgetListClient({
 }: BudgetListClientProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [deleteSingleTarget, setDeleteSingleTarget] = useState<BudgetItemData | null>(null);
+  const [isDeletingSingle, setIsDeletingSingle] = useState(false);
   const [selectedCatId, setSelectedCatId] = useState<string>("");
   const [limitVal, setLimitVal] = useState<number | string>("");
   const [selectedMonth, setSelectedMonth] = useState<number>(
@@ -223,7 +224,7 @@ export function BudgetListClient({
                             onClick={() => handleEditBudget(b)}
                             title="Điều chỉnh hạn mức"
                             aria-label={`Điều chỉnh hạn mức ${b.categoryName}`}
-                            className="p-1.5 rounded-lg text-muted-foreground hover:text-orange-600 hover:bg-orange-50 transition-colors cursor-pointer opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                            className="p-2 rounded-lg text-muted-foreground hover:text-orange-600 hover:bg-orange-50 transition-colors cursor-pointer opacity-100 [@media(hover:hover)_and_(min-width:40rem)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
                           >
                             <Edit2 size={14} />
                           </button>
@@ -232,7 +233,7 @@ export function BudgetListClient({
                             onClick={() => setDeleteSingleTarget(b)}
                             title="Xóa ngân sách"
                             aria-label={`Xóa ngân sách ${b.categoryName}`}
-                            className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                            className="p-2 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer opacity-100 [@media(hover:hover)_and_(min-width:40rem)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
                           >
                             <Trash2 size={15} />
                           </button>
@@ -414,15 +415,28 @@ export function BudgetListClient({
             <AlertDialogCancel onClick={() => setDeleteSingleTarget(null)}>Hủy bỏ</AlertDialogCancel>
             <AlertDialogAction
               className="bg-rose-600 hover:bg-rose-700 text-white"
-              onClick={async () => {
-                if (deleteSingleTarget) {
-                  await deleteBudget(deleteSingleTarget.id);
+              disabled={isDeletingSingle}
+              onClick={async (e) => {
+                // Giữ dialog mở tới khi xóa xong; chỉ báo thành công khi server xác nhận
+                e.preventDefault();
+                if (!deleteSingleTarget || isDeletingSingle) return;
+                setIsDeletingSingle(true);
+                try {
+                  const res = await deleteBudget(deleteSingleTarget.id);
+                  if (res && "error" in res && res.error) {
+                    toast.error(String(res.error));
+                    return;
+                  }
                   toast.success("Đã xóa ngân sách thành công");
                   setDeleteSingleTarget(null);
+                } catch {
+                  toast.error("Không thể xóa ngân sách. Vui lòng thử lại.");
+                } finally {
+                  setIsDeletingSingle(false);
                 }
               }}
             >
-              Xóa ngân sách
+              {isDeletingSingle ? "Đang xóa..." : "Xóa ngân sách"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

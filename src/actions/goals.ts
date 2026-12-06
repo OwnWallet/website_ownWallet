@@ -5,6 +5,8 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { GoalSchema, GoalContributionSchema } from "@/schemas/goal";
 import { toInstant } from "@/lib/utils";
+import { addMoney } from "@/lib/money";
+import { updateWithRetry, ActionError, actionErrorMessage } from "@/lib/optimistic-update";
 
 async function getUserId() {
   const session = await auth();
@@ -57,16 +59,11 @@ export async function contributeToGoal(goalId: string, formData: FormData) {
   const goal = await db.orm.public.Goal.where({ id: goalId, userId }).first();
   if (!goal) return { error: "Không tìm thấy mục tiêu" };
 
-  // Tìm category savings an toàn (không dùng non-null assertion gây crash)
+  // Luôn dùng danh mục SAVINGS (tạo nếu chưa có) — KHÔNG lấy một danh mục chi tiêu bất kỳ,
+  // vì như vậy tiền nạp mục tiêu bị tính thành chi tiêu và làm lệch ngân sách của danh mục đó.
   let savingsCategory = await db.orm.public.Category
     .where({ userId, type: "SAVINGS" })
     .first();
-
-  if (!savingsCategory) {
-    savingsCategory = await db.orm.public.Category
-      .where({ userId, type: "EXPENSE" })
-      .first();
-  }
 
   if (!savingsCategory) {
     savingsCategory = await db.orm.public.Category.create({
@@ -98,22 +95,28 @@ export async function contributeToGoal(goalId: string, formData: FormData) {
     }
   }
 
-  await db.transaction(async (tx: any) => {
-    await tx.orm.public.Transaction.create({
-      amount: String(parsed.data.amount),
-      type: "EXPENSE",
-      categoryId: savingsCategory.id,
-      note: parsed.data.note ?? `Nạp vào "${goal.name}"`,
-      recordedAt: toInstant(parsed.data.recordedAt),
-      goalId,
-      walletId: resolvedWalletId,
-      userId,
-    });
+  try {
+    await db.transaction(async (tx: any) => {
+      await tx.orm.public.Transaction.create({
+        amount: String(parsed.data.amount),
+        type: "EXPENSE",
+        categoryId: savingsCategory.id,
+        note: parsed.data.note ?? `Nạp vào "${goal.name}"`,
+        recordedAt: toInstant(parsed.data.recordedAt),
+        goalId,
+        walletId: resolvedWalletId,
+        userId,
+      });
 
-    await tx.orm.public.Goal
-      .where({ id: goalId, userId })
-      .update({ savedAmount: String(Number(goal.savedAmount) + Number(parsed.data.amount)) });
-  });
+      // Cộng an toàn khi có request đồng thời (bấm "Nạp" 2 lần)
+      const res = await updateWithRetry(tx.orm.public.Goal, { id: goalId, userId }, "savedAmount", (g: any) => ({
+        savedAmount: String(addMoney(g.savedAmount ?? 0, parsed.data.amount)),
+      }));
+      if (!res) throw new ActionError("Không tìm thấy mục tiêu");
+    });
+  } catch (err) {
+    return { error: actionErrorMessage(err) };
+  }
 
   revalidatePath("/goals");
   revalidatePath("/dashboard");

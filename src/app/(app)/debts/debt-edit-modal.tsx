@@ -1,12 +1,14 @@
 "use client";
 
+
+import { DialogA11y } from "@/components/ui/dialog-a11y";
 import { useState, useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { updateDebt } from "@/actions/debts";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
-import { formatCurrency, toDate } from "@/lib/utils";
+import { formatCurrency, toDate, toVNDateInputValue } from "@/lib/utils";
 import {
   parseDebtMetadata,
   encodeDebtMetadata,
@@ -53,7 +55,7 @@ export function DebtEditModal({
 
   const [hasDueDate, setHasDueDate] = useState<boolean>(!!debt.dueDate);
   const [dueDateVal, setDueDateVal] = useState<string>(
-    debt.dueDate ? toDate(debt.dueDate).toISOString().slice(0, 10) : ""
+    debt.dueDate ? toVNDateInputValue(debt.dueDate) : ""
   );
 
   const [hasInterest, setHasInterest] = useState<boolean>(!!initialSchedule?.hasInterest);
@@ -82,7 +84,7 @@ export function DebtEditModal({
     setAmountVal(Number(debt.amount) || 0);
 
     setHasDueDate(!!debt.dueDate);
-    setDueDateVal(debt.dueDate ? toDate(debt.dueDate).toISOString().slice(0, 10) : "");
+    setDueDateVal(debt.dueDate ? toVNDateInputValue(debt.dueDate) : "");
 
     setHasInterest(!!sched?.hasInterest);
     setInterestRate(sched?.rate ?? 12);
@@ -133,7 +135,8 @@ export function DebtEditModal({
       )}
 
       {mounted && isOpen && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+        <DialogA11y onClose={() => setIsOpen(false)}>
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
           <div
             className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto animate-scale-in"
             role="dialog"
@@ -508,7 +511,8 @@ export function DebtEditModal({
               </div>
             </form>
           </div>
-        </div>,
+        </div>
+</DialogA11y>,
         document.body
       )}
       {/* AlertDialog xác nhận giảm số tiền xuống dưới số đã trả */}
