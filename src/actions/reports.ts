@@ -5,6 +5,25 @@ import { db } from "@/lib/db";
 import { formatCurrency, formatDateTime, formatMetric } from "@/lib/utils";
 import { subMoney } from "@/lib/money";
 import { generateWithFallback } from "@/lib/ai/gemini";
+import { rateLimit } from "@/lib/rate-limit";
+import { z } from "zod";
+
+// Dữ liệu từ client đi thẳng vào prompt AI — kiểm tra kiểu và giới hạn độ dài
+const money = z.number().finite();
+const shortText = z.string().trim().max(100);
+const AiFinancialReportInputSchema = z.object({
+  periodName: shortText,
+  currentIncome: money,
+  currentExpense: money,
+  lastIncome: money,
+  lastExpense: money,
+  closingBalance: money,
+  topCategories: z.array(z.object({ name: shortText, value: money })).max(10),
+  topTags: z
+    .array(z.object({ name: shortText, categoryName: shortText, value: money }))
+    .max(10)
+    .optional(),
+});
 
 async function getUserId(): Promise<string> {
   const session = await auth();
@@ -135,9 +154,20 @@ function buildFallbackAdvice(input: AiFinancialReportInput): AiFinancialAdvice {
 }
 
 export async function generateAiFinancialReport(
-  input: AiFinancialReportInput
+  rawInput: AiFinancialReportInput
 ): Promise<{ success: boolean; advice: AiFinancialAdvice }> {
-  await getUserId();
+  const userId = await getUserId();
+
+  const parsedInput = AiFinancialReportInputSchema.safeParse(rawInput);
+  if (!parsedInput.success) {
+    throw new Error("Dữ liệu báo cáo không hợp lệ");
+  }
+  const input: AiFinancialReportInput = parsedInput.data;
+
+  // Giới hạn số lần gọi AI; vượt giới hạn thì dùng bộ phân tích nội bộ (không tốn quota)
+  if (!rateLimit(`ai-report:${userId}`, 10, 10 * 60 * 1000).ok) {
+    return { success: true, advice: buildFallbackAdvice(input) };
+  }
 
   try {
 

@@ -6,6 +6,12 @@ import { RegisterSchema } from "@/schemas/auth";
 import { DEFAULT_CATEGORIES } from "@/lib/constants";
 import { signIn, signOut, isEmailAllowed } from "@/lib/auth";
 import { AuthError } from "next-auth";
+import { headers } from "next/headers";
+import { rateLimit, getClientIp, formatRetryAfter } from "@/lib/rate-limit";
+
+// Giới hạn đăng ký: tối đa 5 lần / giờ / IP
+const REGISTER_WINDOW_MS = 60 * 60 * 1000;
+const REGISTER_MAX_PER_IP = 5;
 
 export type AuthState = {
   error?: string | Record<string, string[]>;
@@ -17,6 +23,12 @@ export async function loginWithGoogle() {
 }
 
 export async function register(formData: FormData): Promise<AuthState> {
+  const ip = getClientIp(await headers());
+  const limit = rateLimit(`register:ip:${ip}`, REGISTER_MAX_PER_IP, REGISTER_WINDOW_MS);
+  if (!limit.ok) {
+    return { error: `Bạn đã thử đăng ký quá nhiều lần. Vui lòng thử lại sau ${formatRetryAfter(limit.retryAfterMs)}.` };
+  }
+
   const raw = Object.fromEntries(formData);
   const parsed = RegisterSchema.safeParse(raw);
 
@@ -78,6 +90,9 @@ export async function login(formData: FormData): Promise<AuthState> {
     if (err instanceof AuthError) {
       switch (err.type) {
         case "CredentialsSignin":
+          if ((err as { code?: string }).code === "rate_limited") {
+            return { error: "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi 15 phút rồi thử lại." };
+          }
           return { error: "Email hoặc mật khẩu không đúng" };
         default:
           return { error: "Đã có lỗi xảy ra. Thử lại sau" };

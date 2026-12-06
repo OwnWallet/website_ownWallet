@@ -8,6 +8,7 @@ import { getSystemSetting } from "@/lib/system-settings";
 import { buildGenerationConfig, classifyAiError, describeAiError, getConfiguredModelName } from "@/lib/ai/gemini";
 import { LOCAL_PARSER_MODEL, SLOW_MODEL_WARNING_MS } from "@/lib/ai/models";
 import { getCategoryRules, deleteCategoryRule } from "@/lib/category-rules-db";
+import { rateLimit } from "@/lib/rate-limit";
 
 async function getUserId(): Promise<string> {
   const session = await auth();
@@ -73,7 +74,7 @@ const PING_TIMEOUT_MS = 20_000;
 const statusCache = new Map<string, { at: number; status: AiStatus }>();
 
 export async function getAiStatus(requestedModel?: string, force = false): Promise<AiStatus> {
-  await getUserId();
+  const userId = await getUserId();
   const now = new Date().toISOString();
 
   if (requestedModel === LOCAL_PARSER_MODEL) {
@@ -99,6 +100,13 @@ export async function getAiStatus(requestedModel?: string, force = false): Promi
   if (!force && cached) {
     const ttl = cached.status.state === "ready" || cached.status.state === "slow" ? STATUS_TTL_OK_MS : STATUS_TTL_ERROR_MS;
     if (Date.now() - cached.at < ttl) return cached.status;
+  }
+
+  // Mỗi lần ping tốn quota của API key dùng chung — giới hạn theo người dùng
+  const limit = rateLimit(`ai-status:${userId}`, 6, 60 * 1000);
+  if (!limit.ok) {
+    if (cached) return cached.status;
+    return { state: "error", model, message: "Kiểm tra quá nhiều lần — vui lòng thử lại sau ít phút", checkedAt: now };
   }
 
   const t0 = Date.now();

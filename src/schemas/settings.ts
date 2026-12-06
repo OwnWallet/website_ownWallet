@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { NewPasswordSchema } from "@/schemas/auth";
 
 export const ChangePasswordSchema = z
   .object({
     oldPassword: z.string().min(1, "Vui lòng nhập mật khẩu hiện tại"),
-    newPassword: z.string().min(6, "Mật khẩu mới tối thiểu 6 ký tự"),
-    confirmPassword: z.string().min(6, "Xác nhận mật khẩu mới"),
+    newPassword: NewPasswordSchema,
+    confirmPassword: z.string().min(1, "Xác nhận mật khẩu mới"),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
     message: "Mật khẩu xác nhận không khớp",

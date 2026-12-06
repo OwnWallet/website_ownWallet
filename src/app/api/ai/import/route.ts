@@ -5,6 +5,15 @@ import { reconcileTransactionsWithDb } from "@/lib/ai/reconcile";
 import { db } from "@/lib/db";
 import { applyCategoryRules } from "@/lib/category-rules";
 import { getCategoryRules } from "@/lib/category-rules-db";
+import { rateLimit, formatRetryAfter } from "@/lib/rate-limit";
+
+const MAX_FILE_SIZE = parseInt(process.env.AI_MAX_FILE_SIZE_BYTES ?? String(10 * 1024 * 1024), 10);
+// Phần dư cho boundary/field khác của multipart
+const MAX_BODY_SIZE = MAX_FILE_SIZE + 1024 * 1024;
+const MODEL_NAME_REGEX = /^[a-zA-Z0-9.\-_]{3,60}$/;
+// Mỗi lần phân tích có thể tốn tới 45s gọi AI — giới hạn theo người dùng để chặn lạm dụng chi phí
+const IMPORT_WINDOW_MS = 10 * 60 * 1000;
+const IMPORT_MAX_PER_WINDOW = 15;
 
 export const runtime = "nodejs"; // cần nodejs runtime để đọc Buffer
 
@@ -18,6 +27,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const userId = session.user.id;
+
+  const limit = rateLimit(`ai-import:${userId}`, IMPORT_MAX_PER_WINDOW, IMPORT_WINDOW_MS);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: `Bạn đã phân tích quá nhiều file. Vui lòng thử lại sau ${formatRetryAfter(limit.retryAfterMs)}.` },
+      { status: 429 }
+    );
+  }
+
+  // ── Chặn body quá lớn trước khi đọc vào bộ nhớ ──
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (contentLength > MAX_BODY_SIZE) {
+    return NextResponse.json(
+      { error: "File quá lớn. Tối đa " + MAX_FILE_SIZE / 1024 / 1024 + "MB." },
+      { status: 413 }
+    );
+  }
 
   // ── Parse multipart/form-data ──
   let formData: FormData;
@@ -33,11 +59,22 @@ export async function POST(request: NextRequest) {
   const file = formData.get("file") as File | null;
   const requestedModel = (formData.get("model") as string)?.trim() || undefined;
 
-  if (!file) {
+  if (!file || typeof file === "string") {
     return NextResponse.json(
       { error: "Không tìm thấy file trong request." },
       { status: 400 }
     );
+  }
+
+  if (file.size > MAX_FILE_SIZE) {
+    return NextResponse.json(
+      { error: "File quá lớn. Tối đa " + MAX_FILE_SIZE / 1024 / 1024 + "MB." },
+      { status: 413 }
+    );
+  }
+
+  if (requestedModel && !MODEL_NAME_REGEX.test(requestedModel)) {
+    return NextResponse.json({ error: "Tên model không hợp lệ." }, { status: 400 });
   }
 
   // ── Đọc file thành Buffer ──
