@@ -23,6 +23,10 @@ updates:
       # breaks type check in src/lib/db.ts. Remove once Prisma bumps its pin.
       - dependency-name: "pg"
       - dependency-name: "@types/pg"
+      # Prisma 8 (RC): CLI và runtime phải nâng CÙNG LÚC theo hướng dẫn nâng cấp từng bản RC
+      # (có bước ký lại DB). Tạm bỏ qua đến khi có kế hoạch nâng cấp riêng — xem #46.
+      - dependency-name: "prisma"
+      - dependency-name: "@prisma/*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
