@@ -1,6 +1,8 @@
 "use client";
 
 
+
+import { EmptyState } from "@/components/ui/empty-state";
 import { parseSearchAmount } from "@/lib/money";
 import { useState, useMemo } from "react";
 import Link from "next/link";
@@ -694,34 +696,48 @@ export function TransactionList({
 
  {/* ─── 3. TRANSACTIONS CONTENT ─────────────────────────────────── */}
  {filtered.length === 0 ? (
- <div className="card text-center py-16 px-4 border-dashed">
- <div className="text-4xl mb-3">🔍</div>
- <p className="text-foreground text-base font-bold">Không tìm thấy giao dịch nào</p>
- <p className="text-muted-foreground text-xs mt-1">
- Không có giao dịch nào khớp với bộ lọc tháng hoặc từ khóa hiện tại.
- </p>
- <div className="mt-4 flex items-center justify-center gap-3">
-            <button
-              onClick={() => {
-                setSearch("");
-                setSelectedType("ALL");
-                setSelectedCategory("ALL");
-                if (typeof document !== "undefined") {
-                  document.cookie = "ownwallet_selected_wallet=; path=/; max-age=0";
-                }
-                const params = new URLSearchParams(searchParams ? searchParams.toString() : "");
-                params.delete("wallet");
-                router.push(`${pathname}?${params.toString()}`);
-              }}
-              className="px-3.5 py-1.5 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-elevated cursor-pointer"
-            >
-              Xóa bộ lọc tìm kiếm
-            </button>
- <Link href="/transactions/new" className="btn-primary py-1.5 px-3.5 text-xs inline-flex items-center gap-1.5">
+ <EmptyState
+ icon="🔍"
+ title="Không tìm thấy giao dịch nào"
+ description={`Không có giao dịch nào trong ${selectedMonth === "ALL" ? (selectedYear === "ALL" ? "toàn bộ thời gian" : `năm ${selectedYear}`) : `tháng ${selectedMonth}/${selectedYear}`} khớp với bộ lọc hoặc từ khóa hiện tại.`}
+ action={
+ <div className="flex flex-wrap items-center justify-center gap-3">
+ <button
+ type="button"
+ onClick={() => {
+ setSearch("");
+ setSelectedType("ALL");
+ setSelectedCategory("ALL");
+ if (typeof document !== "undefined") {
+ document.cookie = "ownwallet_selected_wallet=; path=/; max-age=0";
+ }
+ const params = new URLSearchParams(searchParams ? searchParams.toString() : "");
+ params.delete("wallet");
+ router.push(`${pathname}?${params.toString()}`);
+ }}
+ className="px-3.5 py-2 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-elevated cursor-pointer"
+ >
+ Xóa bộ lọc (tìm kiếm, loại, danh mục, ví)
+ </button>
+ <button
+ type="button"
+ onClick={() => {
+ // Bộ lọc tháng nằm ở thanh bên — nút này đưa về tháng hiện tại
+ const params = new URLSearchParams(searchParams ? searchParams.toString() : "");
+ params.delete("month");
+ params.delete("year");
+ router.push(`${pathname}?${params.toString()}`);
+ }}
+ className="px-3.5 py-2 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-elevated cursor-pointer"
+ >
+ Về tháng này
+ </button>
+ <Link href="/transactions/new" className="btn-primary py-2 px-3.5 text-xs inline-flex items-center gap-1.5">
  <Plus size={14} /> Thêm giao dịch mới
  </Link>
  </div>
- </div>
+ }
+ />
  ) : viewMode === "grouped" ? (
  /* ─── VIEW 1: GROUPED BY DAY WITH DAILY TOTALS ────────────── */
  <div className="space-y-4">

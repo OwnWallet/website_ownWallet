@@ -648,21 +648,6 @@ export function aggregateTagSpending(
     .sort((a, b) => b.value - a.value);
 }
 
-// ─────────────────────────────────────────
-// Navigation sidebar items
-// ─────────────────────────────────────────
-export const NAV_ITEMS = [
-  { href: "/dashboard",    label: "Tổng quan",   icon: "LayoutDashboard" },
-  { href: "/income",       label: "Dòng tiền",   icon: "Banknote"        },
-  { href: "/transactions", label: "Giao dịch",   icon: "ArrowLeftRight"  },
-  { href: "/import",       label: "Import",      icon: "Sparkles"        },
-  { href: "/reports",      label: "Báo cáo",     icon: "BarChart3"       },
-  { href: "/budget",       label: "Ngân sách",   icon: "Wallet"          },
-  { href: "/investments",  label: "Đầu tư",      icon: "TrendingUp"      },
-  { href: "/debts",        label: "Nợ",          icon: "HandCoins"       },
-  { href: "/goals",        label: "Mục tiêu",    icon: "Target"          },
-  { href: "/settings",     label: "Cài đặt",     icon: "Settings"        },
-] as const;
 
 // ─────────────────────────────────────────
 // Bộ lọc thời gian

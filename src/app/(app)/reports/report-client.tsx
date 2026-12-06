@@ -1,5 +1,8 @@
 "use client";
 
+
+import { PageHeader } from "@/components/layout/PageHeader";
+import { pageTitle } from "@/lib/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { CategoryPieChart } from "@/components/ui/CategoryPieChart";
@@ -153,21 +156,14 @@ export function ReportClient({
   return (
     <div className="space-y-6 animate-fade-in w-full">
       {/* Header */}
-      <div className="page-header">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-sm">
-            <BarChart3 size={20} />
-          </div>
-          <div>
-            <h1 className="page-header-title">Báo cáo & Phân tích</h1>
-            <p className="page-header-subtitle">
-              Tổng quan dòng tiền, tỷ trọng chi tiêu và so sánh chu kỳ tài chính
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
+      <PageHeader
+        icon={BarChart3}
+        title={pageTitle("/reports")}
+        subtitle={<>Tổng quan dòng tiền, tỷ trọng chi tiêu và so sánh chu kỳ tài chính</>}
+        iconClassName="bg-gradient-to-br from-indigo-500 to-purple-600"
+        actions={
+          <>
+            <button
             type="button"
             onClick={handleAnalyzeAI}
             disabled={analyzingAi}
@@ -194,8 +190,9 @@ export function ReportClient({
             )}
             <span>{downloading ? "Đang xuất CSV..." : "Xuất báo cáo CSV"}</span>
           </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Trợ lý AI Phân tích Tài chính (Gemini Financial Coach) */}
       {aiAdvice && (

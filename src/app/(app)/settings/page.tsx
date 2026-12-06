@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/layout/PageHeader";
+import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { serializeData } from "@/lib/utils";
@@ -8,6 +10,8 @@ import { Settings } from "lucide-react";
 import { getAiConfig } from "@/actions/settings";
 
 
+
+export const metadata = { title: pageTitle("/settings") };
 
 export default async function SettingsPage() {
   const session = await auth();
@@ -34,17 +38,12 @@ export default async function SettingsPage() {
 
     return (
       <div className="space-y-6 animate-fade-in w-full">
-        <div className="page-header">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center text-white shadow-sm">
-              <Settings size={20} />
-            </div>
-            <div>
-              <h1 className="page-header-title">Cài đặt</h1>
-              <p className="page-header-subtitle">Quản lý tài khoản, danh mục chi tiêu và cấu hình hệ thống</p>
-            </div>
-          </div>
-        </div>
+        <PageHeader
+        icon={Settings}
+        title={pageTitle("/settings")}
+        subtitle={<>Quản lý tài khoản, danh mục chi tiêu và cấu hình hệ thống</>}
+        iconClassName="bg-gradient-to-br from-slate-600 to-slate-800"
+      />
 
         <SettingsClient
           user={serializeData(safeUser)}

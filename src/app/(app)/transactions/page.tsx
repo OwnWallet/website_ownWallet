@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/layout/PageHeader";
+import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
@@ -13,6 +15,8 @@ interface TransactionsPageProps {
     wallet?: string;
   }>;
 }
+
+export const metadata = { title: pageTitle("/transactions") };
 
 export default async function TransactionsPage({ searchParams }: TransactionsPageProps) {
   const session = await auth();
@@ -113,23 +117,15 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
   return (
     <div className="space-y-6 animate-fade-in w-full">
       {/* Header */}
-      <div className="page-header">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shadow-sm">
-            <ArrowLeftRight size={20} />
-          </div>
-          <div>
-            <h1 className="page-header-title">Lịch sử giao dịch</h1>
-            <p className="page-header-subtitle">
-              {isAllTime
+      <PageHeader
+        icon={ArrowLeftRight}
+        title={pageTitle("/transactions")}
+        subtitle={<>{isAllTime
                 ? transactions.length >= ALL_TIME_LIMIT
                   ? "Đang hiển thị 2.000 giao dịch gần nhất"
                   : `Tổng cộng ${transactions.length} giao dịch`
-                : `${period?.label ?? ""} · ${transactions.filter((t: any) => period && new Date(t.recordedAt).getTime() >= period.from.getTime()).length} giao dịch`}
-            </p>
-          </div>
-        </div>
-      </div>
+                : `${period?.label ?? ""} · ${transactions.filter((t: any) => period && new Date(t.recordedAt).getTime() >= period.from.getTime()).length} giao dịch`}</>}
+      />
 
       {/* Transaction List with filters, search, edit & delete */}
       <TransactionList

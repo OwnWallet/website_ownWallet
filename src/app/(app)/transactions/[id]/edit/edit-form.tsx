@@ -1,5 +1,7 @@
 "use client";
 
+
+import { txInputStyle, txLabelStyle } from "../../form-styles";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -141,25 +143,9 @@ export function EditTransactionForm({
     }
   }
 
-  const inputStyle: React.CSSProperties = {
-    width: "100%",
-    padding: "10px 14px",
-    borderRadius: "8px",
-    backgroundColor: "#ffffff",
-    border: "1px solid #cbd5e1",
-    color: "#090d16",
-    fontSize: "14px",
-    outline: "none",
-    boxSizing: "border-box",
-  };
+  const inputStyle = txInputStyle;
 
-  const labelStyle: React.CSSProperties = {
-    display: "block",
-    fontSize: "13px",
-    fontWeight: 600,
-    color: "#334155",
-    marginBottom: "6px",
-  };
+  const labelStyle = txLabelStyle;
 
   return (
     <div style={{ maxWidth: "560px" }} className="animate-fade-in mx-auto">

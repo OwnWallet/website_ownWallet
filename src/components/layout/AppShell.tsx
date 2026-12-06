@@ -236,11 +236,11 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
             <Link
               href="/import"
               className="hidden sm:inline-flex items-center justify-center gap-1.5 p-2 lg:px-3 lg:py-1.5 rounded-xl border border-border bg-card hover:bg-muted/70 text-slate-700 hover:text-foreground text-xs font-semibold shadow-2xs transition-all"
-              title="Import sao kê"
-              aria-label="Import sao kê"
+              title="Nhập sao kê"
+              aria-label="Nhập sao kê"
             >
               <FileUp size={15} className="text-orange-600" />
-              <span className="hidden lg:inline">Import</span>
+              <span className="hidden lg:inline">Nhập sao kê</span>
             </Link>
 
             {/* User Dropdown Menu */}
@@ -269,7 +269,7 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
                 <DropdownMenuItem className="p-0">
                   <Link href="/wallets" className="flex items-center gap-2 text-xs w-full px-2 py-1.5 cursor-pointer">
                     <Landmark size={14} className="text-muted-foreground" />
-                    <span>Quản lý Tài khoản</span>
+                    <span>Ví &amp; Tài khoản</span>
                   </Link>
                 </DropdownMenuItem>
 

@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/layout/PageHeader";
+import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatCurrency, serializeData } from "@/lib/utils";
@@ -10,6 +12,8 @@ import { HandCoins, TrendingDown, TrendingUp } from "lucide-react";
 
 
 import { getWallets } from "@/actions/wallets";
+
+export const metadata = { title: pageTitle("/debts") };
 
 export default async function DebtsPage() {
   const session = await auth();
@@ -52,21 +56,18 @@ export default async function DebtsPage() {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       {/* Page Header */}
-      <div className="page-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white shadow-sm">
-            <HandCoins size={20} />
-          </div>
-          <div>
-            <h1 className="page-header-title">Quản lý Nợ</h1>
-            <p className="page-header-subtitle">Theo dõi các khoản vay và cho vay</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <DebtCalculatorModal />
+      <PageHeader
+        icon={HandCoins}
+        title={pageTitle("/debts")}
+        subtitle={<>Theo dõi các khoản vay và cho vay</>}
+        iconClassName="bg-gradient-to-br from-amber-500 to-orange-600"
+        actions={
+          <>
+            <DebtCalculatorModal />
           <DebtSyncModal />
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Overview Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 stagger-children">

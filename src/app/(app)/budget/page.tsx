@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/layout/PageHeader";
+import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
@@ -14,6 +16,8 @@ interface BudgetPageProps {
     wallet?: string;
   }>;
 }
+
+export const metadata = { title: pageTitle("/budget") };
 
 export default async function BudgetPage({ searchParams }: BudgetPageProps) {
   const session = await auth();
@@ -71,19 +75,11 @@ export default async function BudgetPage({ searchParams }: BudgetPageProps) {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       {/* Page Header */}
-      <div className="page-header">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shadow-sm">
-            <Wallet size={20} />
-          </div>
-          <div>
-            <h1 className="page-header-title">Quản lý Ngân sách</h1>
-            <p className="page-header-subtitle">
-              Thiết lập hạn mức chi tiêu theo danh mục • Tự động kết chuyển số dư theo thời gian thực ({filterDate.label})
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        icon={Wallet}
+        title={pageTitle("/budget")}
+        subtitle={<>Thiết lập hạn mức chi tiêu theo danh mục • Tự động kết chuyển số dư theo thời gian thực ({filterDate.label})</>}
+      />
 
       {/* Automatic Real-time Rollover Banner */}
       <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 text-emerald-950 shadow-2xs">

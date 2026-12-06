@@ -9,56 +9,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { SidebarTimeFilter } from "./SidebarTimeFilter";
 import { SidebarWalletSelector, WalletItem } from "./SidebarWalletSelector";
 import { cn } from "@/lib/utils";
-import {
-  LayoutDashboard,
-  ArrowLeftRight,
-  BarChart3,
-  Wallet,
-  TrendingUp,
-  Banknote,
-  HandCoins,
-  Target,
-  Settings,
-  X,
-  FileUp,
-  Landmark,
-} from "lucide-react";
+import { NAV_GROUPS } from "@/lib/navigation";
+import { X } from "lucide-react";
 
-export const NAV_GROUPS = [
-  {
-    title: "Chung",
-    items: [
-      { href: "/dashboard", label: "Tổng quan", icon: LayoutDashboard },
-      { href: "/reports", label: "Báo cáo & AI", icon: BarChart3 },
-    ],
-  },
-  {
-    title: "Dòng tiền & Ngân sách",
-    items: [
-      { href: "/transactions", label: "Sổ giao dịch", icon: ArrowLeftRight },
-      { href: "/income", label: "Dòng tiền định kỳ", icon: Banknote },
-      { href: "/budget", label: "Ngân sách", icon: Wallet },
-      { href: "/import", label: "Import sao kê", icon: FileUp },
-    ],
-  },
-  {
-    title: "Tài sản & Công nợ",
-    items: [
-      { href: "/wallets", label: "Ví & Tài khoản", icon: Landmark },
-      { href: "/investments", label: "Đầu tư", icon: TrendingUp },
-      { href: "/debts", label: "Sổ nợ", icon: HandCoins },
-      { href: "/goals", label: "Mục tiêu & Tiết kiệm", icon: Target },
-    ],
-  },
-  {
-    title: "Hệ thống",
-    items: [
-      { href: "/settings", label: "Cài đặt", icon: Settings },
-    ],
-  },
-];
-
-export const NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
+export { NAV_GROUPS, NAV_ITEMS } from "@/lib/navigation";
 
 interface SidebarProps {
   isOpen?: boolean;
