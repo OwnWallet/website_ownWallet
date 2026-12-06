@@ -4,6 +4,8 @@ import Link from "next/link";
 import { getCashFlowData } from "@/actions/income";
 import { getCashFlowSources } from "@/actions/cash-flow";
 import { CashFlowManager } from "./cash-flow-manager";
+import { RecurringSuggestions, type RecurringItem } from "./recurring-suggestions";
+import { loadRecurringPatterns, buildRecurringItems } from "@/lib/recurring-db";
 import { formatCurrency, formatCurrencyCompact, formatMetric } from "@/lib/utils";
 import {
   Banknote,
@@ -31,6 +33,7 @@ export default async function CashFlowPage() {
 
   let data: Awaited<ReturnType<typeof getCashFlowData>>;
   let sourcesData: Awaited<ReturnType<typeof getCashFlowSources>>;
+  let recurringItems: RecurringItem[] = [];
 
   try {
     const [fetchedData, fetchedSources] = await Promise.all([
@@ -39,6 +42,17 @@ export default async function CashFlowPage() {
     ]);
     data = fetchedData;
     sourcesData = fetchedSources;
+
+    // Phát hiện khoản lặp lại là tính năng phụ — lỗi không làm hỏng trang
+    try {
+      const patterns = await loadRecurringPatterns(session.user.id);
+      const categoryNameById = new Map<string, string>(
+        (sourcesData.categories as any[]).map((c) => [c.id, c.name])
+      );
+      recurringItems = buildRecurringItems(patterns, sourcesData.sources as any[], categoryNameById);
+    } catch (err) {
+      console.error("Failed to detect recurring transactions:", err);
+    }
   } catch (error) {
     console.error("Failed to fetch cash flow data:", error);
     return (
@@ -146,6 +160,7 @@ export default async function CashFlowPage() {
       {/* KHỐI TRỌNG TÂM: QUẢN TRỊ DÒNG TIỀN TƯƠNG LAI (LƯƠNG, CỔ TỨC ĐẦU TƯ, THUÊ NHÀ) */}
       <div className="space-y-4">
         <CashFlowManager sourcesData={sourcesData} />
+        <RecurringSuggestions items={recurringItems} />
       </div>
 
       {/* KHỐI CẤP ĐỘ THANH KHOẢN VÀ CÂN BẰNG DÒNG TIỀN HÀNG THÁNG */}
