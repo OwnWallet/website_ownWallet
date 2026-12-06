@@ -171,3 +171,29 @@ export function separatorKeyAction(key: string, allowDecimals: boolean): "decima
   if (key === "," || key === "Decimal") return allowDecimals ? "decimal" : "ignore";
   return null;
 }
+
+/**
+ * Hiểu số tiền người dùng gõ trong ô tìm kiếm: "50.000", "50,000", "50000", "50k", "1,5tr", "2 triệu".
+ * Trả null nếu không phải số tiền.
+ */
+export function parseSearchAmount(query: string): number | null {
+  const q = query.trim().toLowerCase().replace(/\s+/g, "").replace(/đ|₫|vnd$/g, "");
+  const m = /^(\d+(?:[.,]\d+)*)(k|ng(?:h|hìn|hin)?|tr|triệu|trieu|m|tỷ|ty|b)?$/.exec(q);
+  if (!m) return null;
+  const unit = m[2] ?? "";
+  const multiplier =
+    unit === "k" || unit.startsWith("ng") ? 1_000
+    : unit === "tr" || unit === "triệu" || unit === "trieu" || unit === "m" ? 1_000_000
+    : unit === "tỷ" || unit === "ty" || unit === "b" ? 1_000_000_000
+    : 1;
+  let numStr = m[1];
+  if (multiplier === 1) {
+    // Không có đơn vị: "." và "," đều coi là phân cách hàng nghìn (VND không dùng số lẻ khi tìm kiếm)
+    numStr = numStr.replace(/[.,]/g, "");
+  } else {
+    // Có đơn vị: "1,5tr" / "1.5tr" là số thập phân
+    numStr = numStr.replace(",", ".");
+  }
+  const n = Number(numStr);
+  return Number.isFinite(n) ? Math.round(n * multiplier) : null;
+}

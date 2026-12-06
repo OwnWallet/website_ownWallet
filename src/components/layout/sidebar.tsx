@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useDialogA11y, useMediaQuery } from "@/hooks/use-dialog-a11y";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -86,16 +87,13 @@ export function Sidebar({
   const searchParams = useSearchParams();
   const searchStr = searchParams ? searchParams.toString() : "";
 
-  // Close mobile sidebar on Escape key
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && isOpen) {
-        onClose?.();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  // Mobile drawer: Esc để đóng, giữ Tab trong drawer, focus vào nút đóng khi mở và trả focus khi đóng.
+  // Khi đóng (dưới lg), drawer bị `inert` để các link ẩn không nằm trong thứ tự Tab.
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const asideRef = useRef<HTMLElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const isMobileDrawerOpen = Boolean(isOpen) && !isDesktop;
+  useDialogA11y(isMobileDrawerOpen, () => onClose?.(), { containerRef: asideRef, initialFocusRef: closeBtnRef });
 
   // Drag resizing logic on desktop
   useEffect(() => {
@@ -139,6 +137,11 @@ export function Sidebar({
 
       {/* Main Sidebar Element */}
       <aside
+        ref={asideRef}
+        id="app-sidebar"
+        aria-label="Điều hướng chính"
+        {...(isMobileDrawerOpen ? { role: "dialog", "aria-modal": true } : {})}
+        inert={!isDesktop && !isOpen}
         className={cn(
           "fixed top-0 left-0 bottom-0 h-dvh max-h-screen bg-slate-900/95 backdrop-blur-2xl border-r border-white/10 flex flex-col z-50 shadow-2xl overflow-hidden text-slate-200",
           // Mobile state: slide in/out
@@ -187,8 +190,10 @@ export function Sidebar({
           {/* Mobile close button */}
           {onClose && (
             <button
+              ref={closeBtnRef}
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 lg:hidden transition-colors cursor-pointer"
+              className="p-2.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 lg:hidden transition-colors cursor-pointer"
               aria-label="Đóng menu"
             >
               <X size={18} />

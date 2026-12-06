@@ -1,5 +1,7 @@
 "use client";
 
+
+import { DialogA11y } from "@/components/ui/dialog-a11y";
 import { useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Calculator, X, TrendingDown, Calendar, Percent, DollarSign, ChevronDown, ChevronUp, CheckCircle2 } from "lucide-react";
@@ -99,7 +101,8 @@ export function DebtCalculatorModal({ debt, trigger }: DebtCalculatorModalProps)
       {finalTrigger}
       {open &&
         createPortal(
-          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+          <DialogA11y onClose={handleClose}>
+<div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
             <div className="absolute inset-0" onClick={handleClose} aria-hidden />
             <div
               className="relative bg-card border border-border rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col animate-scale-in z-10"
@@ -376,7 +379,8 @@ export function DebtCalculatorModal({ debt, trigger }: DebtCalculatorModalProps)
                 </button>
               </div>
             </div>
-          </div>,
+          </div>
+</DialogA11y>,
           document.body
         )}
     </>

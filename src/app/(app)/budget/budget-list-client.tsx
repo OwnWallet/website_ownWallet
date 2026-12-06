@@ -224,7 +224,7 @@ export function BudgetListClient({
                             onClick={() => handleEditBudget(b)}
                             title="Điều chỉnh hạn mức"
                             aria-label={`Điều chỉnh hạn mức ${b.categoryName}`}
-                            className="p-1.5 rounded-lg text-muted-foreground hover:text-orange-600 hover:bg-orange-50 transition-colors cursor-pointer opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                            className="p-2 rounded-lg text-muted-foreground hover:text-orange-600 hover:bg-orange-50 transition-colors cursor-pointer opacity-100 [@media(hover:hover)_and_(min-width:40rem)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
                           >
                             <Edit2 size={14} />
                           </button>
@@ -233,7 +233,7 @@ export function BudgetListClient({
                             onClick={() => setDeleteSingleTarget(b)}
                             title="Xóa ngân sách"
                             aria-label={`Xóa ngân sách ${b.categoryName}`}
-                            className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                            className="p-2 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer opacity-100 [@media(hover:hover)_and_(min-width:40rem)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
                           >
                             <Trash2 size={15} />
                           </button>

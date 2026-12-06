@@ -1,5 +1,7 @@
 "use client";
 
+
+import { parseSearchAmount } from "@/lib/money";
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
@@ -194,7 +196,13 @@ export function TransactionList({
           const desc = (tx.note || tx.description || "").toLowerCase();
           const cat = (tx.category?.name || "").toLowerCase();
           const amtStr = String(Number(tx.amount));
-          if (!desc.includes(q) && !cat.includes(q) && !amtStr.includes(q)) return false;
+          // Số tiền: hiểu "50.000", "50k", "1,5tr"… (trước đây chỉ khớp chuỗi số thô như "50000")
+          const searchAmount = parseSearchAmount(search);
+          const digitsOnly = q.replace(/[.,\s]/g, "");
+          const amountMatch =
+            (searchAmount !== null && Number(tx.amount) === searchAmount) ||
+            (/^\d+$/.test(digitsOnly) && amtStr.includes(digitsOnly));
+          if (!desc.includes(q) && !cat.includes(q) && !amountMatch) return false;
         }
 
         // Time / Month filters (driven by Sidebar — chuẩn hóa theo múi giờ Việt Nam UTC+7)
@@ -561,8 +569,9 @@ export function TransactionList({
  <div className="relative flex-1 w-full">
  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
  <input
- type="text"
- placeholder="Tìm theo ghi chú, tên danh mục hoặc số tiền..."
+ type="search"
+ aria-label="Tìm giao dịch theo ghi chú, danh mục hoặc số tiền"
+ placeholder="Tìm theo ghi chú, tên danh mục hoặc số tiền (VD: 50.000, 50k)..."
  value={search}
  onChange={(e) => {
  setSearch(e.target.value);
@@ -572,8 +581,10 @@ export function TransactionList({
  />
  {search && (
  <button
+ type="button"
  onClick={() => setSearch("")}
- className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+ aria-label="Xóa tìm kiếm"
+ className="absolute right-1 top-1/2 -translate-y-1/2 p-2 text-muted-foreground hover:text-foreground cursor-pointer"
  >
  <X size={14} />
  </button>
@@ -955,7 +966,7 @@ export function TransactionList({
  <Link
  href={`/transactions/${tx.id}/edit`}
  title="Chỉnh sửa giao dịch"
- className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-elevated transition-colors"
+ className="p-2.5 sm:p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-elevated transition-colors"
  >
  <Edit2 size={14} />
  </Link>
@@ -967,7 +978,7 @@ export function TransactionList({
  })
  }
  title="Xóa giao dịch"
- className="p-1.5 rounded-md text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+ className="p-2.5 sm:p-1.5 rounded-md text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
  >
  <Trash2 size={14} />
  </button>
@@ -1140,7 +1151,7 @@ export function TransactionList({
               <Link
                 href={`/transactions/${tx.id}/edit`}
                 title="Chỉnh sửa"
-                className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-elevated transition-colors"
+                className="p-2.5 sm:p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-elevated transition-colors"
               >
                 <Edit2 size={13} />
               </Link>
@@ -1152,7 +1163,7 @@ export function TransactionList({
                   })
                 }
                 title="Xóa giao dịch"
-                className="p-1.5 rounded-md text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                className="p-2.5 sm:p-1.5 rounded-md text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
               >
                 <Trash2 size={13} />
               </button>
@@ -1184,8 +1195,9 @@ export function TransactionList({
  <div className="flex items-center gap-1.5">
  <button
  disabled={currentPage === 1}
+ aria-label="Trang trước"
  onClick={() => setPage((p) => Math.max(1, p - 1))}
- className="p-1.5 rounded-md bg-elevated border border-border text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+ className="p-2.5 sm:p-1.5 rounded-md bg-elevated border border-border text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
  >
  <ChevronLeft size={16} />
  </button>
@@ -1194,8 +1206,9 @@ export function TransactionList({
  </span>
  <button
  disabled={currentPage === totalPages}
+ aria-label="Trang sau"
  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
- className="p-1.5 rounded-md bg-elevated border border-border text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+ className="p-2.5 sm:p-1.5 rounded-md bg-elevated border border-border text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
  >
  <ChevronRight size={16} />
  </button>
