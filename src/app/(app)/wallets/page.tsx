@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
@@ -6,6 +7,7 @@ import { WalletsClient } from "./wallets-client";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
+  title: pageTitle("/wallets"),
   description: "Quản lý các tài khoản ngân hàng (TPBank, Techcombank...) và theo dõi số dư thực tế.",
 };
 

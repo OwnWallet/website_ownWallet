@@ -9,7 +9,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "OwnWallet",
+  title: { default: "OwnWallet", template: "%s · OwnWallet" },
   description:
     "Theo dõi thu chi, đầu tư, nợ và mục tiêu tài chính của bạn theo thời gian thực.",
   icons: {

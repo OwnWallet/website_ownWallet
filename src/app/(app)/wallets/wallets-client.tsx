@@ -1,5 +1,8 @@
 "use client";
 
+
+import { PageHeader } from "@/components/layout/PageHeader";
+import { pageTitle } from "@/lib/navigation";
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -279,19 +282,13 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
   return (
     <div className="space-y-6 animate-fade-in w-full">
       {/* ─── Header ────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2.5">
-            <Landmark className="text-orange-600" size={24} />
-            <span>Tài khoản & Ví tiền mặt</span>
-          </h1>
-          <p className="text-muted text-sm mt-1">
-            Quản lý tài khoản ngân hàng và ví tiền mặt, kiểm soát số dư thực tế trong ví
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {unassignedCount > 0 && (
+      <PageHeader
+        icon={Landmark}
+        title={pageTitle("/wallets")}
+        subtitle="Quản lý tài khoản ngân hàng, thẻ tín dụng và ví tiền mặt, kiểm soát số dư thực tế"
+        actions={
+          <>
+            {unassignedCount > 0 && (
             <button
               type="button"
               onClick={() => setIsReassignOpen(true)}
@@ -327,8 +324,9 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
           >
             <Plus size={16} /> Thêm tài khoản / ví mới
           </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* ─── KPI Overview (Separates Cash vs Bank) ─────────────── */}
       <div

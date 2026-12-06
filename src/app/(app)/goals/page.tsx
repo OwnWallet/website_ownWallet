@@ -1,9 +1,13 @@
+import { PageHeader } from "@/components/layout/PageHeader";
+import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getWallets } from "@/actions/wallets";
 import { formatCurrency, calcPercent, formatMetric, toDate, serializeData } from "@/lib/utils";
 import { Target, TrendingUp, PiggyBank } from "lucide-react";
 import { GoalsClient } from "./goals-client";
+
+export const metadata = { title: pageTitle("/goals") };
 
 export default async function GoalsPage() {
   const session = await auth();
@@ -44,17 +48,12 @@ export default async function GoalsPage() {
     return (
       <div className="space-y-6 animate-fade-in w-full">
         {/* Page Header */}
-        <div className="page-header">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-violet-600 flex items-center justify-center text-white shadow-sm">
-              <Target size={20} />
-            </div>
-            <div>
-              <h1 className="page-header-title">Mục tiêu & Tiết kiệm</h1>
-              <p className="page-header-subtitle">Lập kế hoạch tích lũy, trích tiền từ ví và theo dõi tiến độ hoàn thành các dự định</p>
-            </div>
-          </div>
-        </div>
+        <PageHeader
+        icon={Target}
+        title={pageTitle("/goals")}
+        subtitle={<>Lập kế hoạch tích lũy, trích tiền từ ví và theo dõi tiến độ hoàn thành các dự định</>}
+        iconClassName="bg-gradient-to-br from-purple-500 to-violet-600"
+      />
 
         {/* Overview Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 stagger-children">

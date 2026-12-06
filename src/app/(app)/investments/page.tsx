@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/layout/PageHeader";
+import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatCurrency, formatMetric, serializeData } from "@/lib/utils";
@@ -8,6 +10,8 @@ import { TrendingUp, Briefcase, BarChart3, Layers } from "lucide-react";
 
 
 import { getWallets } from "@/actions/wallets";
+
+export const metadata = { title: pageTitle("/investments") };
 
 export default async function InvestmentsPage() {
   const session = await auth();
@@ -42,17 +46,12 @@ export default async function InvestmentsPage() {
     return (
       <div className="space-y-6 animate-fade-in w-full">
         {/* Page Header */}
-        <div className="page-header">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-sm">
-              <TrendingUp size={20} />
-            </div>
-            <div>
-              <h1 className="page-header-title">Danh mục Đầu tư</h1>
-              <p className="page-header-subtitle">Theo dõi cổ phiếu, crypto, vàng và các tài sản sinh lời</p>
-            </div>
-          </div>
-        </div>
+        <PageHeader
+        icon={TrendingUp}
+        title={pageTitle("/investments")}
+        subtitle={<>Theo dõi cổ phiếu, crypto, vàng và các tài sản sinh lời</>}
+        iconClassName="bg-gradient-to-br from-blue-500 to-indigo-600"
+      />
 
         {/* Summary KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 stagger-children">

@@ -1,14 +1,16 @@
+import { PageHeader } from "@/components/layout/PageHeader";
+import { pageTitle } from "@/lib/navigation";
 import type { Metadata } from "next";
 import ImportUploadClient from "./ImportUploadClient";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { serializeData } from "@/lib/utils";
 import { getSystemSetting } from "@/lib/system-settings";
-import { Sparkles } from "lucide-react";
+import { FileUp } from "lucide-react";
 import { DEFAULT_GEMINI_MODEL, LOCAL_PARSER_MODEL } from "@/lib/ai/models";
 
 export const metadata: Metadata = {
-  title: "Import",
+  title: pageTitle("/import"),
   description:
     "Upload sao kê ngân hàng / thẻ tín dụng (PDF) hoặc bảng Excel/CSV để tự động phân tích và nhập giao dịch vào OwnWallet.",
 };
@@ -47,21 +49,12 @@ export default async function ImportPage() {
   return (
     <div className="animate-fade-in space-y-6 max-w-5xl mx-auto">
       {/* Page Header */}
-      <div className="page-header">
-        <div>
-          <div className="flex items-center gap-3 mb-1">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white shadow-sm">
-              <Sparkles size={20} />
-            </div>
-            <div>
-              <h1 className="page-header-title">Import Giao Dịch</h1>
-              <p className="page-header-subtitle">
-                Tự động trích xuất giao dịch từ sao kê ngân hàng hoặc bảng tính Excel/CSV
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        icon={FileUp}
+        title={pageTitle("/import")}
+        subtitle={<>Tự động trích xuất giao dịch từ sao kê ngân hàng hoặc bảng tính Excel/CSV</>}
+        iconClassName="bg-gradient-to-br from-amber-500 to-orange-600"
+      />
 
       <ImportUploadClient
         wallets={wallets}

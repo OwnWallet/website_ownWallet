@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/layout/PageHeader";
+import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
@@ -325,6 +327,8 @@ interface DashboardPageProps {
   }>;
 }
 
+export const metadata = { title: pageTitle("/dashboard") };
+
 export default async function DashboardPage({ searchParams }: DashboardPageProps) {
   const session = await auth();
   if (!session?.user?.id) return null;
@@ -441,17 +445,11 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   return (
     <div className="space-y-6">
       {/* Page header */}
-      <div className="page-header">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shadow-sm shrink-0">
-            <TrendingUp size={20} />
-          </div>
-          <div className="min-w-0">
-            <h1 className="page-header-title truncate">Tổng quan tài chính</h1>
-            <p className="page-header-subtitle truncate">{monthLabel}</p>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        icon={TrendingUp}
+        title={pageTitle("/dashboard")}
+        subtitle={monthLabel}
+      />
 
       {/* Active Account Filter Badge */}
       {activeWallet && (

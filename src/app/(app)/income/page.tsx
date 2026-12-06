@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/layout/PageHeader";
+import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -23,7 +25,7 @@ import {
 } from "lucide-react";
 
 export const metadata = {
-  title: "Quản trị Dòng tiền | OwnWallet",
+  title: pageTitle("/income"),
   description: "Dòng tiền tương lai (tiền lương, đầu tư sinh dòng tiền), vị thế tiền mặt & đệm an toàn tài chính",
 };
 
@@ -70,23 +72,14 @@ export default async function CashFlowPage() {
   return (
     <div className="space-y-7 animate-fade-in w-full pb-12">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
-            <Banknote size={22} />
-          </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
-              Quản trị Dòng tiền
-            </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-              Kế hoạch dòng tiền tương lai (lương, cổ tức đầu tư), thanh khoản & đệm sinh tồn tài chính
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <Link
+      <PageHeader
+        icon={Banknote}
+        title={pageTitle("/income")}
+        subtitle="Kế hoạch dòng tiền tương lai (lương, cổ tức đầu tư), thanh khoản & đệm sinh tồn tài chính"
+        iconClassName="bg-gradient-to-br from-emerald-500 to-teal-600"
+        actions={
+          <>
+            <Link
             href="/wallets"
             className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-border bg-card hover:bg-slate-100 dark:hover:bg-slate-800 text-foreground transition-all shadow-2xs flex items-center gap-1.5"
           >
@@ -107,8 +100,9 @@ export default async function CashFlowPage() {
             <Plus size={14} />
             <span>Ghi thu / chi</span>
           </Link>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Banner Vị Thế Tiền Mặt Ròng Sau Bù Trừ Nợ & Dòng Tiền Tương Lai */}
       <div className="rounded-2xl p-5 sm:p-6 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 text-white shadow-xl border border-slate-800 relative overflow-hidden">

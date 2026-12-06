@@ -433,8 +433,10 @@ select option {
   gap: 8px;
   padding: 8px 16px;
   border-radius: var(--radius);
-  background: linear-gradient(135deg, var(--brand), var(--brand-dark));
-  color: white;
+  /* Dùng chung token --primary với <Button> (ui/button.tsx) để chỉ còn MỘT màu cam chính.
+     --primary đã được làm đậm để chữ trắng đạt tương phản WCAG AA (cam #ea580c chỉ ~3.6:1). */
+  background: var(--primary);
+  color: var(--primary-foreground);
   font-weight: 600;
   font-size: 14px;
   border: 1px solid transparent;
@@ -445,7 +447,8 @@ select option {
   white-space: nowrap;
 }
 .btn-primary:hover {
-  opacity: 0.95;
+  background: color-mix(in oklch, var(--primary) 88%, black);
+  opacity: 1;
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(234, 88, 12, 0.35);
   color: white;

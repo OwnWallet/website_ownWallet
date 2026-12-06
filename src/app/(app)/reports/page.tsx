@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
@@ -16,6 +17,8 @@ interface ReportsPageProps {
     wallet?: string;
   }>;
 }
+
+export const metadata = { title: pageTitle("/reports") };
 
 export default async function ReportsPage({ searchParams }: ReportsPageProps) {
   const session = await auth();
