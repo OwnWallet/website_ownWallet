@@ -27,6 +27,12 @@ updates:
       # (có bước ký lại DB). Tạm bỏ qua đến khi có kế hoạch nâng cấp riêng — xem #46.
       - dependency-name: "prisma"
       - dependency-name: "@prisma/*"
+      # eslint-config-next (16.5) chỉ hỗ trợ TypeScript >=4.8.4 <6.1 → TS 7 làm npm install lỗi ERESOLVE (#58)
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # Kiểu của Node phải khớp phiên bản Node đang chạy (CI: Node 20) — nâng major cùng lúc với Node (#57)
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
