@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
+import { applyWalletScope, sumIncomeExpenseDb } from "@/lib/tx-aggregates";
 import { redirect } from "next/navigation";
 import { ReportClient } from "./report-client";
 import { getWallets } from "@/actions/wallets";
@@ -43,24 +44,32 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
   const endCurrentInstant = toInstant(endCurrent);
 
   try {
-    let txQuery = db.orm.public.Transaction
-      .where((t) => t.userId.eq(userId))
-      .where((t) => t.recordedAt.lte(endCurrentInstant));
+    // Chỉ tải giao dịch trong cửa sổ hiển thị: kỳ trước + kỳ này (+ 6 tháng xu hướng khi xem theo tháng).
+    // Lũy kế trước kỳ được cộng bằng SQL thay vì tải toàn bộ lịch sử.
+    const trendStart = isYearly
+      ? startPrevious
+      : getFilterDateRange(
+          new Date(Date.UTC(filterDate.year, (filterDate.month as number) - 1 - 5, 1)).getUTCMonth() + 1,
+          new Date(Date.UTC(filterDate.year, (filterDate.month as number) - 1 - 5, 1)).getUTCFullYear()
+        ).from;
+    const windowStart = new Date(Math.min(trendStart.getTime(), startPrevious.getTime(), startCurrent.getTime()));
+    const txQuery = applyWalletScope(
+      db.orm.public.Transaction
+        .where((t) => t.userId.eq(userId))
+        .where((t) => t.recordedAt.gte(toInstant(windowStart)))
+        .where((t) => t.recordedAt.lte(endCurrentInstant)),
+      walletId
+    );
+    const isAllWalletsScope = !walletId || walletId === "ALL";
 
-    if (walletId && walletId !== "ALL") {
-      if (walletId === "UNASSIGNED") {
-        txQuery = txQuery.where({ walletId: null });
-      } else {
-        txQuery = txQuery.where({ walletId });
-      }
-    }
-
-    const [categories, txs, wallets] = await Promise.all([
+    const [categories, txs, wallets, priorTotals] = await Promise.all([
       db.orm.public.Category
         .where((c) => c.userId.eq(userId))
         .all(),
       txQuery.all(),
       getWallets(),
+      // Khi xem tất cả ví, chuyển khoản nội bộ không tính (giống vòng lặp bên dưới)
+      sumIncomeExpenseDb(userId, { before: startCurrent, walletId, excludeTransfers: isAllWalletsScope }),
     ]);
 
     let currentIncome = 0;
@@ -107,11 +116,6 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
       const amt = Number(tx.amount);
       const isIncome = tx.type === "INCOME";
 
-      if (recMs < startCurrentMs) {
-        if (isIncome) allPriorIncome += amt;
-        else allPriorExpense += amt;
-      }
-
       // Current Period
       if (recMs >= startCurrentMs && recMs <= endCurrentMs) {
         if (isIncome) currentIncome += amt;
@@ -144,6 +148,9 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
         }
       }
     });
+
+    allPriorIncome = priorTotals.income;
+    allPriorExpense = priorTotals.expense;
 
     const initialWalletBalance = (wallets as any[]).reduce((sum, w) => {
       if (!walletId || walletId === "ALL") return sum + Number(w.balance ?? 0);

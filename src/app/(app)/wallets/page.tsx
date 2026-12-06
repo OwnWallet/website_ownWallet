@@ -14,17 +14,16 @@ export default async function WalletsPage() {
   if (!session?.user?.id) redirect("/login");
   const userId = session.user.id;
 
-  const [wallets, unassignedTxs] = await Promise.all([
+  const [wallets, unassignedCount] = await Promise.all([
     getWallets(),
-    db.orm.public.Transaction
-      .where({ userId, walletId: null })
-      .all(),
+    // Chỉ cần số lượng → COUNT trong DB thay vì tải toàn bộ giao dịch chưa gán ví
+    db.orm.public.Transaction.where({ userId, walletId: null }).aggregate((a) => ({ n: a.count() })),
   ]);
 
   return (
     <WalletsClient
       initialWallets={wallets}
-      unassignedCount={unassignedTxs.length}
+      unassignedCount={unassignedCount.n}
     />
   );
 }

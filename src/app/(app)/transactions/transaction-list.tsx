@@ -93,6 +93,8 @@ interface Props {
   initialMonth?: number | "ALL";
   initialYear?: number | "ALL";
   initialWallet?: string;
+  /** Tổng thu/chi lũy kế trước kỳ đang xem (tính bằng SQL trên server) — null khi xem toàn thời gian */
+  priorTotals?: { income: number; expense: number } | null;
 }
 
 export function TransactionList({
@@ -102,6 +104,7 @@ export function TransactionList({
   initialMonth,
   initialYear,
   initialWallet = "ALL",
+  priorTotals = null,
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
@@ -313,7 +316,8 @@ export function TransactionList({
     const { year: txY, month: txM } = getVNDateParts(tx.recordedAt);
     const amt = Number(tx.amount);
 
-    if (periodStartMs !== null && d.getTime() < periodStartMs) {
+    // Lũy kế trước kỳ: dùng tổng từ server nếu có (danh sách chỉ chứa kỳ này + kỳ trước)
+    if (!priorTotals && periodStartMs !== null && d.getTime() < periodStartMs) {
       if (tx.type === "INCOME") allPriorIncome += amt;
       else allPriorExpense += amt;
     }
@@ -336,6 +340,11 @@ export function TransactionList({
       }
     }
   });
+
+  if (priorTotals) {
+    allPriorIncome = priorTotals.income;
+    allPriorExpense = priorTotals.expense;
+  }
 
   const initialWalletBal = (_wallets || []).reduce((sum, w) => {
     if (!selectedWallet || selectedWallet === "ALL") return sum + Number(w.balance ?? 0);
