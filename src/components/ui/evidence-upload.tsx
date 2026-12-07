@@ -16,7 +16,7 @@ interface EvidenceUploadProps {
  * - Tối ưu hoá định dạng sang WebP (hoặc JPEG fallback)
  * - Hoàn toàn an toàn trên Vercel Serverless và không làm nặng database
  */
-async function compressImage(file: File, maxDim = 1200, quality = 0.82): Promise<string> {
+export async function compressImage(file: File, maxDim = 1200, quality = 0.82): Promise<string> {
   return new Promise((resolve, reject) => {
     // Nếu là file SVG hoặc GIF, giữ nguyên để không làm mất vector hoặc animation
     if (file.type === "image/svg+xml" || file.type === "image/gif") {

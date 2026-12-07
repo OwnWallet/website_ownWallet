@@ -129,12 +129,11 @@ export async function getCashFlowData(): Promise<CashFlowData> {
       nameLower.includes("saving") ||
       nameLower.includes("khẩn cấp");
 
-    if (bal > 0) {
-      if (isSavings) {
-        savingsCash = addMoney(savingsCash, bal);
-      } else {
-        instantCash = addMoney(instantCash, bal);
-      }
+    // Cộng cả số dư âm để tổng tiền khớp chính xác với tổng trên /wallets (BANK + CASH)
+    if (isSavings) {
+      savingsCash = addMoney(savingsCash, bal);
+    } else {
+      instantCash = addMoney(instantCash, bal);
     }
 
     return {
@@ -150,13 +149,15 @@ export async function getCashFlowData(): Promise<CashFlowData> {
     };
   });
 
-  const totalLiquidCash = Math.max(0, instantCash);
-  const totalSavingsAndEmergency = Math.max(0, savingsCash);
+  const totalLiquidCash = instantCash;
+  const totalSavingsAndEmergency = savingsCash;
   const totalAllCash = addMoney(totalLiquidCash, totalSavingsAndEmergency);
 
+  // Tỷ trọng chỉ tính trên các ví có số dư dương (không vẽ thanh độ rộng âm / vượt 100%)
+  const positiveCashTotal = sumMoney(rawWallets.map((w) => Math.max(0, w.balance)));
   const processedWallets: WalletCashItem[] = rawWallets.map((w) => ({
     ...w,
-    percentOfTotal: totalAllCash > 0 ? (Math.max(0, w.balance) / totalAllCash) * 100 : 0,
+    percentOfTotal: positiveCashTotal > 0 ? (Math.max(0, w.balance) / positiveCashTotal) * 100 : 0,
   })).sort((a, b) => b.balance - a.balance);
 
   // 2. Tính toán Nợ & Cho vay (Receivables vs Payables)
@@ -240,7 +241,8 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   const netMonthlyCashFlow = averageMonthlyIncome - monthlyBurnRate;
 
   // 6. Cash Runway (Số tháng tồn tại bằng tiền mặt)
-  const availableCashForRunway = totalLiquidCash + totalSavingsAndEmergency;
+  // Tiền âm không thể "tiêu" thêm → runway không âm
+  const availableCashForRunway = Math.max(0, totalAllCash);
   let runwayMonths = 0;
   if (monthlyBurnRate > 0) {
     runwayMonths = availableCashForRunway / monthlyBurnRate;

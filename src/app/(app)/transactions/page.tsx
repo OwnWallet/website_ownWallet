@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { serializeData, getVNDateParts, getFilterDateRange, toInstant } from "@/lib/utils";
-import { applyWalletScope, sumIncomeExpenseDb } from "@/lib/tx-aggregates";
+import { applyWalletScope, walletStatsDb, computeWalletScopeBalances, type WalletStat } from "@/lib/tx-aggregates";
 import { ArrowLeftRight } from "lucide-react";
 import { TransactionList } from "./transaction-list";
 
@@ -59,7 +59,7 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
   let transactions: any[] = [];
   let categories: any[] = [];
   let wallets: any[] = [];
-  let priorTotals: { income: number; expense: number } | null = null;
+  let scopeBalances: { opening: number; closing: number; creditDebt: number; scopeKind: string } | null = null;
   let loadError = false;
   const ALL_TIME_LIMIT = 2000;
 
@@ -85,7 +85,7 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
       );
     }
 
-    const [txs, cats, rawWallets, prior] = await Promise.all([
+    const [txs, cats, rawWallets, statsAtOpen, statsAtClose] = await Promise.all([
       txQuery
         .include("category", (cat: any) => cat)
         .include("wallet", (w: any) => w)
@@ -100,11 +100,20 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
         .where((w) => w.userId.eq(userId))
         .orderBy((w) => w.createdAt.asc())
         .all(),
-      period ? sumIncomeExpenseDb(userId, { before: period.from, walletId: initialWallet }) : Promise.resolve(null),
+      // Số dư đầu kỳ / cuối kỳ theo ví (cùng công thức với /wallets). Toàn thời gian: đầu kỳ = số dư ban đầu.
+      period ? walletStatsDb(userId, { before: period.from }) : Promise.resolve(new Map<string, WalletStat>()),
+      walletStatsDb(userId, period ? { upTo: period.to } : {}),
     ]);
 
+    const opening = computeWalletScopeBalances(rawWallets as any[], statsAtOpen, initialWallet);
+    const closing = computeWalletScopeBalances(rawWallets as any[], statsAtClose, initialWallet);
     transactions = serializeData(txs);
-    priorTotals = prior;
+    scopeBalances = {
+      opening: opening.scopeBalance,
+      closing: closing.scopeBalance,
+      creditDebt: closing.scopeKind === "CREDIT" ? 0 : closing.creditDebt,
+      scopeKind: closing.scopeKind,
+    };
     categories = serializeData(cats);
     wallets = serializeData(rawWallets);
   } catch (err) {
@@ -138,7 +147,7 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
         initialMonth={initialMonth}
         initialYear={initialYear}
         initialWallet={initialWallet}
-        priorTotals={priorTotals}
+        scopeBalances={scopeBalances}
       />
     </div>
   );

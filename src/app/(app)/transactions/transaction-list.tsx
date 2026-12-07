@@ -3,7 +3,7 @@
 
 
 import { EmptyState } from "@/components/ui/empty-state";
-import { parseSearchAmount } from "@/lib/money";
+import { parseSearchAmount, toCents, fromCents, subMoney } from "@/lib/money";
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
@@ -97,8 +97,8 @@ interface Props {
   initialMonth?: number | "ALL";
   initialYear?: number | "ALL";
   initialWallet?: string;
-  /** Tổng thu/chi lũy kế trước kỳ đang xem (tính bằng SQL trên server) — null khi xem toàn thời gian */
-  priorTotals?: { income: number; expense: number } | null;
+  /** Số dư đầu kỳ / cuối kỳ theo phạm vi ví (tính bằng SQL trên server, cùng công thức với /wallets) */
+  scopeBalances?: { opening: number; closing: number; creditDebt: number; scopeKind: string } | null;
 }
 
 export function TransactionList({
@@ -108,7 +108,7 @@ export function TransactionList({
   initialMonth,
   initialYear,
   initialWallet = "ALL",
-  priorTotals = null,
+  scopeBalances = null,
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
@@ -257,10 +257,11 @@ export function TransactionList({
 
 
  // Overall Financial Summary for current filter (with automatic previous month carry-over)
+ // Mọi phép cộng dồn tính bằng xu (số nguyên) để không lệch do dấu phẩy động.
  const summary = useMemo(() => {
- let income = 0;
- let expense = 0;
- const daysWithExpense = new Set<string>();
+  let incomeC = 0;
+  let expenseC = 0;
+  const daysWithExpense = new Set<string>();
 
   const isAllWallets = !selectedWallet || selectedWallet === "ALL";
   const isSearchingTransfer = search.toLowerCase().includes("chuyển") || search.toLowerCase().includes("transfer");
@@ -269,27 +270,25 @@ export function TransactionList({
     const isInternalTransfer = isAllWallets && !isSearchingTransfer && isTransfer(tx);
     if (isInternalTransfer) return;
 
-    const amt = Number(tx.amount);
+    const amt = toCents(String(tx.amount));
     const { year: y, month: m, day } = getVNDateParts(tx.recordedAt);
     const dayKey = `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
     if (tx.type === "INCOME") {
-      income += amt;
+      incomeC += amt;
     } else {
-      expense += amt;
+      expenseC += amt;
       daysWithExpense.add(dayKey);
     }
   });
 
-  const net = income - expense;
+  const income = fromCents(incomeC);
+  const expense = fromCents(expenseC);
+  const net = fromCents(incomeC - expenseC);
 
-  // Tính số dư kỳ trước và tổng lũy kế thực tế của Ví (không bị méo khi lọc theo Danh mục / Loại / Tìm kiếm)
-  let prevIncome = 0;
-  let prevExpense = 0;
-  let allPriorIncome = 0;
-  let allPriorExpense = 0;
-  let walletPeriodIncome = 0;
-  let walletPeriodExpense = 0;
+  // Thu/chi kỳ trước (để so sánh) — theo ví đang chọn, bỏ chuyển khoản nội bộ khi xem tất cả ví
+  let prevIncomeC = 0;
+  let prevExpenseC = 0;
 
   const hasSpecificYear = typeof selectedYear === "number";
   const hasSpecificMonth = typeof selectedMonth === "number";
@@ -307,67 +306,41 @@ export function TransactionList({
       : selectedYear - 1
     : null;
 
-  const periodStartMs = hasSpecificYear
-    ? new Date(
-        `${selectedYear}-${String(hasSpecificMonth ? selectedMonth : 1).padStart(2, "0")}-01T00:00:00.000+07:00`
-      ).getTime()
-    : null;
-
-  initialTransactions.forEach((tx) => {
-    if (selectedWallet !== "ALL") {
-      if (selectedWallet === "UNASSIGNED") {
-        if (tx.walletId) return;
-      } else if (tx.walletId !== selectedWallet) {
-        return;
+  if (hasSpecificYear && prevYearNum !== null) {
+    initialTransactions.forEach((tx) => {
+      if (selectedWallet !== "ALL") {
+        if (selectedWallet === "UNASSIGNED") {
+          if (tx.walletId) return;
+        } else if (tx.walletId !== selectedWallet) {
+          return;
+        }
       }
-    }
-
-    const d = toDate(tx.recordedAt);
-    const { year: txY, month: txM } = getVNDateParts(tx.recordedAt);
-    const amt = Number(tx.amount);
-
-    // Lũy kế trước kỳ: dùng tổng từ server nếu có (danh sách chỉ chứa kỳ này + kỳ trước)
-    if (!priorTotals && periodStartMs !== null && d.getTime() < periodStartMs) {
-      if (tx.type === "INCOME") allPriorIncome += amt;
-      else allPriorExpense += amt;
-    }
-
-    const isInCurrPeriod =
-      (selectedYear === "ALL" || txY === selectedYear) &&
-      (selectedMonth === "ALL" || txM === selectedMonth);
-    if (isInCurrPeriod) {
-      if (tx.type === "INCOME") walletPeriodIncome += amt;
-      else walletPeriodExpense += amt;
-    }
-
-    if (hasSpecificYear && prevYearNum !== null) {
+      if (isAllWallets && isTransfer(tx)) return;
+      const { year: txY, month: txM } = getVNDateParts(tx.recordedAt);
       const isInPrevPeriod = hasSpecificMonth
         ? txY === prevYearNum && txM === prevMonthNum
         : txY === prevYearNum;
-      if (isInPrevPeriod) {
-        if (tx.type === "INCOME") prevIncome += amt;
-        else prevExpense += amt;
-      }
-    }
-  });
-
-  if (priorTotals) {
-    allPriorIncome = priorTotals.income;
-    allPriorExpense = priorTotals.expense;
+      if (!isInPrevPeriod) return;
+      if (tx.type === "INCOME") prevIncomeC += toCents(String(tx.amount));
+      else prevExpenseC += toCents(String(tx.amount));
+    });
   }
 
-  const initialWalletBal = (_wallets || []).reduce((sum, w) => {
-    if (!selectedWallet || selectedWallet === "ALL") return sum + Number(w.balance ?? 0);
-    if (selectedWallet === "UNASSIGNED") return 0;
-    return w.id === selectedWallet ? sum + Number(w.balance ?? 0) : sum;
-  }, 0);
+  // Số dư đầu kỳ / cuối kỳ do server tính bằng cùng công thức với /wallets:
+  // chỉ tài khoản BANK + CASH khi xem tất cả; dư nợ thẻ tín dụng và giao dịch chưa gán ví tách riêng.
+  // Không phụ thuộc bộ lọc phụ (loại / danh mục / tìm kiếm) nên luôn khớp với số dư thật của ví.
+  const openingCumulativeBalance = scopeBalances?.opening ?? 0;
+  const closingCumulativeBalance = scopeBalances?.closing ?? 0;
+  const balanceChange = subMoney(closingCumulativeBalance, openingCumulativeBalance);
+  const creditDebt = scopeBalances?.creditDebt ?? 0;
+  const balanceLabel =
+    scopeBalances?.scopeKind === "CREDIT"
+      ? "Số dư thẻ"
+      : scopeBalances?.scopeKind === "UNASSIGNED"
+      ? "Chưa gán ví"
+      : "Số dư tài khoản";
 
-  const prevNet = prevIncome - prevExpense;
-  const openingCumulativeBalance = initialWalletBal + (allPriorIncome - allPriorExpense);
-  const isSubFiltered = selectedType !== "ALL" || selectedCategory !== "ALL" || search.trim() !== "";
-  const closingCumulativeBalance = isSubFiltered
-    ? openingCumulativeBalance + (walletPeriodIncome - walletPeriodExpense)
-    : openingCumulativeBalance + net;
+  const prevNet = fromCents(prevIncomeC - prevExpenseC);
 
  const prevLabel = hasSpecificMonth
    ? `T${prevMonthNum}`
@@ -390,6 +363,9 @@ export function TransactionList({
  prevNet,
  openingCumulativeBalance,
  closingCumulativeBalance,
+ balanceChange,
+ balanceLabel,
+ creditDebt,
  prevLabel,
  currLabel,
  activeDaysCount,
@@ -398,10 +374,8 @@ export function TransactionList({
  }, [
    filtered,
    initialTransactions,
-   _wallets,
+   scopeBalances,
    selectedWallet,
-   selectedType,
-   selectedCategory,
    search,
    selectedMonth,
    selectedYear,
@@ -521,7 +495,7 @@ export function TransactionList({
         <div className="card p-4 sm:p-5 flex flex-col justify-between border-amber-500/20 bg-amber-500/5">
           <div className="flex items-center justify-between text-muted">
             <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
-              Số dư lũy kế ({summary.currLabel})
+              {summary.balanceLabel} ({summary.currLabel})
             </span>
             <div className="w-9 h-9 rounded-xl bg-amber-500/15 flex items-center justify-center text-amber-600 shadow-2xs">
               <CreditCard size={18} />
@@ -537,8 +511,13 @@ export function TransactionList({
               {formatCurrency(summary.closingCumulativeBalance)}
             </p>
             <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1 break-words">
-              Đầu kỳ: {summary.openingCumulativeBalance >= 0 ? "+" : "-"}{formatCurrencyCompact(Math.abs(summary.openingCumulativeBalance))} · Trong kỳ: {summary.net >= 0 ? "+" : "-"}{formatCurrencyCompact(Math.abs(summary.net))}
+              Đầu kỳ: {summary.openingCumulativeBalance >= 0 ? "+" : "-"}{formatCurrencyCompact(Math.abs(summary.openingCumulativeBalance))} · Trong kỳ: {summary.balanceChange >= 0 ? "+" : "-"}{formatCurrencyCompact(Math.abs(summary.balanceChange))}
             </p>
+            {summary.creditDebt > 0 && (
+              <p className="text-xs text-indigo-700 font-semibold mt-0.5">
+                Dư nợ thẻ tín dụng (tính riêng): {formatCurrencyCompact(summary.creditDebt)}
+              </p>
+            )}
           </div>
         </div>
 

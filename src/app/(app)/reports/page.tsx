@@ -2,7 +2,8 @@ import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
-import { applyWalletScope, sumIncomeExpenseDb } from "@/lib/tx-aggregates";
+import { applyWalletScope, walletStatsDb, computeWalletScopeBalances } from "@/lib/tx-aggregates";
+import { toCents, fromCents } from "@/lib/money";
 import { redirect } from "next/navigation";
 import { ReportClient } from "./report-client";
 import { getWallets } from "@/actions/wallets";
@@ -63,28 +64,26 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
         .where((t) => t.recordedAt.lte(endCurrentInstant)),
       walletId
     );
-    const isAllWalletsScope = !walletId || walletId === "ALL";
-
-    const [categories, txs, wallets, priorTotals] = await Promise.all([
+    const [categories, txs, wallets, statsAtOpen, statsAtClose] = await Promise.all([
       db.orm.public.Category
         .where((c) => c.userId.eq(userId))
         .all(),
       txQuery.all(),
       getWallets(),
-      // Khi xem tất cả ví, chuyển khoản nội bộ không tính (giống vòng lặp bên dưới)
-      sumIncomeExpenseDb(userId, { before: startCurrent, walletId, excludeTransfers: isAllWalletsScope }),
+      // Số dư theo ví đầu kỳ / cuối kỳ (cùng công thức với /wallets)
+      walletStatsDb(userId, { before: startCurrent }),
+      walletStatsDb(userId, { upTo: endCurrent }),
     ]);
 
-    let currentIncome = 0;
-    let currentExpense = 0;
-    let lastIncome = 0;
-    let lastExpense = 0;
-    let allPriorIncome = 0;
-    let allPriorExpense = 0;
+    // Mọi phép cộng dồn tính bằng xu (số nguyên) để không lệch do dấu phẩy động
+    let currentIncomeC = 0;
+    let currentExpenseC = 0;
+    let lastIncomeC = 0;
+    let lastExpenseC = 0;
 
-    const categorySpentMap = new Map<string, number>();
+    const categorySpentMap = new Map<string, number>(); // xu
 
-    // Trend map
+    // Trend map (xu)
     const monthlyMap: Record<string, { month: string; income: number; expense: number }> = {};
     if (isYearly) {
       for (let i = 1; i <= 12; i++) {
@@ -116,14 +115,14 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
       const recDate = toDate(tx.recordedAt);
       const recMs = recDate.getTime();
       const { year: txY, month: txM } = getVNDateParts(tx.recordedAt);
-      const amt = Number(tx.amount);
+      const amt = toCents(tx.amount);
       const isIncome = tx.type === "INCOME";
 
       // Current Period
       if (recMs >= startCurrentMs && recMs <= endCurrentMs) {
-        if (isIncome) currentIncome += amt;
+        if (isIncome) currentIncomeC += amt;
         else {
-          currentExpense += amt;
+          currentExpenseC += amt;
           categorySpentMap.set(tx.categoryId, (categorySpentMap.get(tx.categoryId) || 0) + amt);
         }
 
@@ -138,8 +137,8 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
 
       // Previous Period
       if (recMs >= startPrevMs && recMs <= endPrevMs) {
-        if (isIncome) lastIncome += amt;
-        else lastExpense += amt;
+        if (isIncome) lastIncomeC += amt;
+        else lastExpenseC += amt;
       }
 
       // Trend for monthly view
@@ -152,17 +151,16 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
       }
     });
 
-    allPriorIncome = priorTotals.income;
-    allPriorExpense = priorTotals.expense;
+    const currentIncome = fromCents(currentIncomeC);
+    const currentExpense = fromCents(currentExpenseC);
+    const lastIncome = fromCents(lastIncomeC);
+    const lastExpense = fromCents(lastExpenseC);
 
-    const initialWalletBalance = (wallets as any[]).reduce((sum, w) => {
-      if (!walletId || walletId === "ALL") return sum + Number(w.balance ?? 0);
-      if (walletId === "UNASSIGNED") return 0;
-      return w.id === walletId ? sum + Number(w.balance ?? 0) : sum;
-    }, 0);
-
-    const openingCumulativeBalance = initialWalletBalance + (allPriorIncome - allPriorExpense);
-    const closingCumulativeBalance = openingCumulativeBalance + (currentIncome - currentExpense);
+    // Số dư đầu/cuối kỳ: chỉ tài khoản BANK + CASH khi xem tất cả; thẻ tín dụng và giao dịch chưa gán ví tách riêng
+    const openingScope = computeWalletScopeBalances(wallets as any[], statsAtOpen, walletId);
+    const closingScope = computeWalletScopeBalances(wallets as any[], statsAtClose, walletId);
+    const openingCumulativeBalance = openingScope.scopeBalance;
+    const closingCumulativeBalance = closingScope.scopeBalance;
 
     const catMap = new Map(categories.map((c: any) => [c.id, c]));
     const categorySpending = Array.from(categorySpentMap.entries())
@@ -170,14 +168,18 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
         const cat = catMap.get(catId);
         return {
           name: cat?.name || "Khác",
-          value: total,
+          value: fromCents(total),
           color: cat?.color || "#ea580c",
           icon: cat?.icon || "📁",
         };
       })
       .sort((a, b) => b.value - a.value);
 
-    const monthlyTrend = Object.values(monthlyMap);
+    const monthlyTrend = Object.values(monthlyMap).map((m) => ({
+      ...m,
+      income: fromCents(m.income),
+      expense: fromCents(m.expense),
+    }));
 
     // Tổng hợp chi tiêu theo Tag chi tiết trong kỳ
     const currentPeriodExpenses = txs
@@ -206,6 +208,8 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
         lastMonthExpense={lastExpense}
         openingCumulativeBalance={openingCumulativeBalance}
         closingCumulativeBalance={closingCumulativeBalance}
+        creditCardDebt={closingScope.scopeKind === "CREDIT" ? 0 : closingScope.creditDebt}
+        balanceScopeKind={closingScope.scopeKind}
         categorySpending={categorySpending}
         tagSpending={tagSpending}
         monthlyTrend={monthlyTrend}

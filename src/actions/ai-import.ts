@@ -10,6 +10,7 @@ import { collectCorrections } from "@/lib/category-rules";
 import { upsertCategoryRules, reinforceCategoryRules } from "@/lib/category-rules-db";
 import { TRANSFER_CATEGORY_NAME, TRANSFER_PREFIX } from "@/lib/finance";
 import { getOrCreateTransferCategory } from "@/lib/transfer-category";
+import { formatTransactionNote } from "@/lib/constants";
 
 export interface ImportResult {
   success: boolean;
@@ -182,15 +183,22 @@ export async function confirmAiImport(
     if (!catId) {
       throw new Error(`Không tìm thấy category: ${t.categoryName}`);
     }
-    const note = (t.note ?? "").trim();
+    const rawNote = (t.note ?? "").trim();
+    const description =
+      t.isTransfer && !rawNote.startsWith(TRANSFER_PREFIX) ? `${TRANSFER_PREFIX} ${rawNote}`.trim() : rawNote;
+    // Tag chi tiết lưu chuẩn "[Tag: ...]" (sau [TRANSFER] nếu là chuyển khoản); bỏ ngoặc vuông để không vỡ định dạng
+    const tag = (t.tag ?? "").replace(/[[\]]/g, "").trim();
+    const note = tag ? formatTransactionNote({ tag, description }) ?? "" : description;
     return {
       amount: String(t.amount),
       type: t.type,
-      note: t.isTransfer && !note.startsWith(TRANSFER_PREFIX) ? `${TRANSFER_PREFIX} ${note}`.trim() : note,
+      note,
       recordedAt: toInstant(t.recordedAt),
       categoryId: catId,
       walletId: validatedWalletId,
       userId,
+      // Ảnh hóa đơn chỉ gắn vào vế chính (vế đối ứng của chuyển khoản không nhân đôi ảnh)
+      evidenceUrl: t.evidenceUrl || null,
     };
   });
 
@@ -231,15 +239,21 @@ export async function confirmAiImport(
         continue;
       }
       const baseNote = (t.note ?? "").trim().replace(/^\[TRANSFER\]\s*/, "");
+      const mirrorTag = (t.tag ?? "").replace(/[[\]]/g, "").trim();
       const direction = mirrorType === "INCOME" ? `Nhận từ ${sourceWalletName}` : `Chuyển sang ${sourceWalletName}`;
       mirrorData.push({
         amount: String(t.amount),
         type: mirrorType,
-        note: `${TRANSFER_PREFIX} ${direction}${baseNote ? ` - ${baseNote}` : ""}`,
+        note:
+          formatTransactionNote({
+            tag: mirrorTag,
+            description: `${TRANSFER_PREFIX} ${direction}${baseNote ? ` - ${baseNote}` : ""}`,
+          }) ?? TRANSFER_PREFIX,
         recordedAt: toInstant(t.recordedAt),
         categoryId: categoryMap.get(TRANSFER_CATEGORY_NAME.toLowerCase())!,
         walletId: cpId,
         userId,
+        evidenceUrl: null,
       });
     }
   }

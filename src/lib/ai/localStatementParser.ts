@@ -12,6 +12,7 @@ import {
   type PdfPositionedItem,
 } from "@/lib/ai/pdfTextExtractor";
 import { ParsedTransactionSchema, type ParsedTransaction } from "@/schemas/ai-import";
+import { suggestStatementTag } from "@/lib/constants";
 
 export interface LocalParseResult {
   transactions: ParsedTransaction[];
@@ -1088,6 +1089,7 @@ function parseTechcombankPositionedItems(
       note: fullNote,
       recordedAt: tx.recordedAt,
       confidence,
+      tag: suggestStatementTag(fullNote, categoryName),
     });
 
     if (validated.success) {
@@ -1329,6 +1331,7 @@ export function parseTpBankPdfLocally(
       note: fullNote,
       recordedAt: item.recordedAt,
       confidence,
+      tag: suggestStatementTag(fullNote, categoryName),
     };
 
     const validated = ParsedTransactionSchema.safeParse(candidate);
@@ -1405,6 +1408,7 @@ function parseGenericTextPdfLocally(
       note,
       recordedAt: isoDate,
       confidence,
+      tag: suggestStatementTag(note, categoryName),
     });
 
     if (validated.success) {
@@ -1568,6 +1572,7 @@ export function parseExcelOrCsvLocally(
           note,
           recordedAt: isoDate,
           confidence,
+          tag: suggestStatementTag(note, categoryName),
         });
 
         if (validated.success) {

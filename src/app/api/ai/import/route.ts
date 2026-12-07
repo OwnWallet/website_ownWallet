@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { applyCategoryRules } from "@/lib/category-rules";
 import { getCategoryRules } from "@/lib/category-rules-db";
 import { applyHistorySuggestions } from "@/lib/history-classifier";
+import { suggestStatementTag } from "@/lib/constants";
 import { loadHistoryModel } from "@/lib/history-model-db";
 import { rateLimit, formatRetryAfter } from "@/lib/rate-limit";
 
@@ -125,8 +126,14 @@ export async function POST(request: NextRequest) {
       categoryNameById
     );
 
+    // ── Tag chi tiết mặc định (sau khi quy tắc / lịch sử có thể đã đổi danh mục) — không cần AI ──
+    const taggedTransactions = historyTransactions.map((t) => ({
+      ...t,
+      tag: (t.tag ?? "").trim() || suggestStatementTag(t.note, t.categoryName),
+    }));
+
     // ── Đối chiếu với database để phát hiện trùng lặp ──
-    const reconciledTransactions = await reconcileTransactionsWithDb(historyTransactions, userId);
+    const reconciledTransactions = await reconcileTransactionsWithDb(taggedTransactions, userId);
 
     const duplicateCount = reconciledTransactions.filter(
       (t) => t.duplicateInfo?.isDuplicate
