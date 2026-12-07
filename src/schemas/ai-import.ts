@@ -37,6 +37,9 @@ export const ParsedTransactionSchema = z.object({
   ruleKeyword: z.string().optional(),
   // Danh mục được gợi ý ban đầu — dùng để biết người dùng có sửa hay không (học quy tắc)
   suggestedCategoryName: z.string().optional(),
+  // Tag chi tiết gợi ý tự động từ nội dung / danh mục (VD "Grab", "Cà phê")
+  // Chấp nhận mọi giá trị (AI có thể trả null / chuỗi dài) — chuẩn hóa về chuỗi ≤ 60 ký tự để không loại bỏ cả dòng
+  tag: z.preprocess((v) => (typeof v === "string" ? v.trim().slice(0, 60) : ""), z.string()),
 });
 
 export type ParsedTransaction = z.infer<typeof ParsedTransactionSchema>;
@@ -47,6 +50,23 @@ export type ParsedTransaction = z.infer<typeof ParsedTransactionSchema>;
 
 // Giới hạn kích thước payload xác nhận import (chặn lạm dụng / rác dữ liệu)
 export const MAX_CONFIRM_IMPORT_ROWS = 2000;
+
+/** Kích thước tối đa (ký tự) của 1 ảnh hóa đơn dạng data URL đính kèm khi import (~1,1 MB ảnh) */
+export const MAX_IMPORT_EVIDENCE_LENGTH = 1_500_000;
+
+/**
+ * Chỉ nhận ảnh raster dạng data URL base64 (ảnh được nén ngay trên trình duyệt).
+ * Chặn SVG (có thể chứa script) và mọi URL/đường dẫn khác — kể cả /api/uploads/...,
+ * vì route đó cấp quyền xem tệp cho bất kỳ ai có giao dịch trỏ tới tên tệp.
+ */
+const IMPORT_EVIDENCE_DATA_URL = /^data:image\/(?:jpeg|jpg|png|webp|gif|heic|heif);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export const ImportEvidenceUrlSchema = z
+  .string()
+  .max(MAX_IMPORT_EVIDENCE_LENGTH, "Ảnh hóa đơn quá lớn")
+  .regex(IMPORT_EVIDENCE_DATA_URL, "Ảnh hóa đơn không hợp lệ")
+  .nullable()
+  .optional();
 
 export const ConfirmImportSchema = z.object({
   walletId: z.string().max(64).optional().nullable(),
@@ -67,6 +87,10 @@ export const ConfirmImportSchema = z.object({
         isTransfer: z.boolean().optional().default(false),
         // Tài khoản phía bên kia của chuyển khoản (VD thẻ tín dụng được trả nợ) — tạo thêm vế ngược chiều
         counterpartWalletId: z.string().max(64).optional().nullable(),
+        // Tag chi tiết — lưu chuẩn hóa thành "[Tag: ...]" trong ghi chú
+        tag: z.string().trim().max(60).optional().default(""),
+        // 1 ảnh hóa đơn / biên lai đính kèm cho dòng giao dịch
+        evidenceUrl: ImportEvidenceUrlSchema,
       })
     )
     .min(1, "Phải có ít nhất 1 giao dịch")

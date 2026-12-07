@@ -15,6 +15,14 @@ import {
   type WalletKind,
 } from "@/lib/credit-card";
 import { TRANSFER_CATEGORY_NAME } from "@/lib/finance";
+import { suggestStatementTag } from "@/lib/constants";
+import { RowTagCell, RowEvidenceCell, cleanTag } from "./ImportRowExtras";
+
+/**
+ * Tổng dung lượng ảnh hóa đơn (ký tự data URL) tối đa trong một lần xác nhận —
+ * dưới giới hạn body ~4,5 MB của Vercel cho Server Action.
+ */
+const MAX_TOTAL_EVIDENCE_CHARS = 4_000_000;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -31,6 +39,12 @@ interface ReviewRow extends ParsedTransaction {
   _counterpartWalletId: string;
   /** Người dùng đã tự chọn tài khoản đối ứng — không tự gợi ý lại */
   _counterpartManual: boolean;
+  /** Tag chi tiết (lưu thành "[Tag: ...]" trong ghi chú) */
+  _tag: string;
+  /** Người dùng đã tự sửa tag — không tự gợi ý lại khi đổi danh mục */
+  _tagManual: boolean;
+  /** 1 ảnh hóa đơn / biên lai (data URL đã nén) */
+  _evidenceUrl: string | null;
 }
 
 /** Dòng chưa có gợi ý chuyển khoản / tài khoản đối ứng. */
@@ -194,6 +208,10 @@ export default function ImportReview({
           _selected: !t.duplicateInfo?.isDuplicate,
           _transferManual: false,
           _counterpartManual: false,
+          // Phiên cũ lưu trong sessionStorage có thể chưa có trường tag → tự gợi ý lại
+          _tag: (t.tag ?? "").trim() || suggestStatementTag(t.note, t.categoryName),
+          _tagManual: false,
+          _evidenceUrl: null,
         },
         selectedWalletId,
         selectedKind
@@ -222,6 +240,31 @@ export default function ImportReview({
   );
 
   const transferCount = rows.filter((r) => r._selected && r._isTransfer).length;
+
+  // ── Tag chi tiết & ảnh hóa đơn ──
+  const setRowTag = (id: string, tag: string) =>
+    setRows((prev) => prev.map((r) => (r._id === id ? { ...r, _tag: cleanTag(tag), _tagManual: true } : r)));
+
+  const setRowEvidence = (id: string, url: string | null) =>
+    setRows((prev) => prev.map((r) => (r._id === id ? { ...r, _evidenceUrl: url } : r)));
+
+  // Đổi danh mục → gợi ý lại tag nếu người dùng chưa tự sửa
+  const updateRowCategory = (id: string, categoryName: string) =>
+    setRows((prev) =>
+      prev.map((r) =>
+        r._id === id
+          ? { ...r, categoryName, _tag: r._tagManual ? r._tag : suggestStatementTag(r.note, categoryName) }
+          : r
+      )
+    );
+
+  const [bulkTag, setBulkTag] = useState("");
+  const applyBulkTag = (tag: string) => {
+    const clean = cleanTag(tag);
+    setRows((prev) => prev.map((r) => (r._selected ? { ...r, _tag: clean, _tagManual: true } : r)));
+  };
+  const taggedCount = rows.filter((r) => r._selected && r._tag).length;
+  const evidenceCount = rows.filter((r) => r._selected && r._evidenceUrl).length;
 
   const [filterMode, setFilterMode] = useState<"all" | "valid" | "duplicate">("all");
 
@@ -298,6 +341,7 @@ export default function ImportReview({
               ...r,
               type: newType as "INCOME" | "EXPENSE",
               categoryName: "",
+              _tag: r._tagManual ? r._tag : suggestStatementTag(r.note, ""),
               _isTransfer: r._transferManual ? r._isTransfer : suggestCardPaymentTransfer(selectedKind, newType, r.note),
               _counterpartWalletId: r._counterpartManual
                 ? r._counterpartWalletId
@@ -312,11 +356,20 @@ export default function ImportReview({
     const selected = rows.filter((r) => r._selected);
     if (selected.length === 0) return;
 
+    const totalEvidenceChars = selected.reduce((sum, r) => sum + (r._evidenceUrl?.length ?? 0), 0);
+    if (totalEvidenceChars > MAX_TOTAL_EVIDENCE_CHARS) {
+      setImportResult({
+        success: false,
+        error: `Tổng dung lượng ảnh hóa đơn quá lớn (${evidenceCount} ảnh). Hãy bớt ảnh hoặc chia thành nhiều lần import.`,
+      });
+      return;
+    }
+
     startTransition(async () => {
       const result = await confirmAiImport({
         walletId: selectedWalletId || null,
         transactions: selected.map(
-          ({ amount, type, categoryName, note, recordedAt, suggestedCategoryName, ruleKeyword, _isTransfer, _counterpartWalletId }) => ({
+          ({ amount, type, categoryName, note, recordedAt, suggestedCategoryName, ruleKeyword, _isTransfer, _counterpartWalletId, _tag, _evidenceUrl }) => ({
             amount,
             type,
             categoryName: _isTransfer ? TRANSFER_CATEGORY_NAME : categoryName,
@@ -329,6 +382,8 @@ export default function ImportReview({
               _isTransfer && _counterpartWalletId && _counterpartWalletId !== selectedWalletId
                 ? _counterpartWalletId
                 : null,
+            tag: _tag,
+            evidenceUrl: _evidenceUrl,
           })
         ),
       });
@@ -579,6 +634,48 @@ export default function ImportReview({
         <div className="error-banner">⚠️ {importResult.error}</div>
       )}
 
+      {/* ── Gán Tag hàng loạt ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl border border-orange-200/80 bg-orange-50/60 text-xs">
+        <div className="text-orange-900">
+          <span className="font-bold">🏷️ Tag chi tiết và ảnh hóa đơn:</span> {taggedCount}/{selectedCount} dòng đã có tag
+          {evidenceCount > 0 ? ` · ${evidenceCount} ảnh đính kèm` : ""}. Bấm vào ô Tag để chọn gợi ý hoặc tự nhập; ô Ảnh để thêm 1 ảnh hóa đơn cho mỗi dòng.
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <input
+            id="bulk-tag-input"
+            type="text"
+            value={bulkTag}
+            maxLength={60}
+            onChange={(e) => setBulkTag(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && cleanTag(bulkTag)) {
+                e.preventDefault();
+                applyBulkTag(bulkTag);
+              }
+            }}
+            placeholder="Tag cho các dòng đã chọn"
+            className="w-44 rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 outline-none focus:border-orange-400"
+          />
+          <button
+            type="button"
+            onClick={() => applyBulkTag(bulkTag)}
+            disabled={!cleanTag(bulkTag) || selectedCount === 0}
+            className="px-2.5 py-1.5 rounded-lg bg-orange-600 text-white font-semibold hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          >
+            Gán cho {selectedCount} dòng
+          </button>
+          <button
+            type="button"
+            onClick={() => applyBulkTag("")}
+            disabled={taggedCount === 0}
+            className="px-2.5 py-1.5 rounded-lg border border-orange-200 bg-white text-orange-800 font-semibold hover:bg-orange-100/60 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            title="Xóa tag của các dòng đã chọn"
+          >
+            Xóa tag
+          </button>
+        </div>
+      </div>
+
       {/* ── Table ── */}
       <div className="review-table-wrapper">
         <table className="review-table">
@@ -598,6 +695,8 @@ export default function ImportReview({
               <th>Loại</th>
               <th>Số tiền</th>
               <th>Danh mục</th>
+              <th>Tag chi tiết</th>
+              <th>Ảnh hóa đơn</th>
               <th>Ghi chú & Trạng thái đối chiếu</th>
               <th>Tin cậy</th>
             </tr>
@@ -698,9 +797,7 @@ export default function ImportReview({
                         <select
                           id={`row-cat-${row._id}`}
                           value={row.categoryName}
-                          onChange={(e) =>
-                            updateRow(row._id, "categoryName", e.target.value)
-                          }
+                          onChange={(e) => updateRowCategory(row._id, e.target.value)}
                           className="cat-input"
                         >
                           <option value="">-- Chọn danh mục --</option>
@@ -753,6 +850,26 @@ export default function ImportReview({
                         </button>
                       </>
                     )}
+                  </td>
+
+                  {/* Tag chi tiết */}
+                  <td className="min-w-[120px]">
+                    <RowTagCell
+                      id={row._id}
+                      tag={row._tag}
+                      categoryName={row._isTransfer ? "" : row.categoryName}
+                      onChange={(tag) => setRowTag(row._id, tag)}
+                    />
+                  </td>
+
+                  {/* Ảnh hóa đơn (1 ảnh / dòng) */}
+                  <td className="min-w-[96px]">
+                    <RowEvidenceCell
+                      id={row._id}
+                      value={row._evidenceUrl}
+                      title={`${formatDate(row.recordedAt)} · ${formatCurrency(row.amount)}${row.note ? ` · ${row.note}` : ""}`}
+                      onChange={(url) => setRowEvidence(row._id, url)}
+                    />
                   </td>
 
                   {/* Note & Duplicate Info */}

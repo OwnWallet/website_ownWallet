@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { useTransition, useEffect } from "react";
+import { useTransition, useEffect, useSyncExternalStore } from "react";
 import {
   CreditCard,
   Landmark,
@@ -42,6 +42,8 @@ interface Props {
   onClose?: () => void;
 }
 
+const noopSubscribe = () => () => {};
+
 function getSavedWalletCookie(): string | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie.match(new RegExp("(^| )ownwallet_selected_wallet=([^;]+)"));
@@ -55,7 +57,9 @@ export function SidebarWalletSelector({ wallets = [], isCollapsed = false, onClo
   const [isPending, startTransition] = useTransition();
 
   const urlWallet = searchParams ? searchParams.get("wallet") : null;
-  const savedCookieWallet = getSavedWalletCookie();
+  // Server snapshot là null để HTML lúc hydrate khớp với server (server không đọc được document.cookie);
+  // sau khi hydrate client mới đọc cookie. Đọc lại mỗi lần render — điều hướng re-render qua useSearchParams.
+  const savedCookieWallet = useSyncExternalStore(noopSubscribe, getSavedWalletCookie, () => null);
   const selectedWalletId = urlWallet || savedCookieWallet || "ALL";
 
   useEffect(() => {

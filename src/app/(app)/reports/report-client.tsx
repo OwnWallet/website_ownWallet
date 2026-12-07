@@ -9,6 +9,7 @@ import { CategoryPieChart } from "@/components/ui/CategoryPieChart";
 import { MonthComparisonChart } from "@/components/ui/MonthComparisonChart";
 import { formatCurrency, formatMetric } from "@/lib/utils";
 import { pctChange } from "@/lib/finance";
+import { subMoney } from "@/lib/money";
 import {
   exportTransactionsCSV,
   generateAiFinancialReport,
@@ -50,6 +51,10 @@ interface Props {
   lastMonthExpense: number;
   openingCumulativeBalance: number;
   closingCumulativeBalance: number;
+  /** Dư nợ thẻ tín dụng cuối kỳ — hiển thị riêng, không gộp vào số dư tài khoản */
+  creditCardDebt?: number;
+  /** Phạm vi số dư: ALL/BANK/CASH = tài khoản tiền, CREDIT = thẻ, UNASSIGNED = chưa gán ví */
+  balanceScopeKind?: "ALL" | "UNASSIGNED" | "BANK" | "CASH" | "CREDIT" | "NONE";
   categorySpending: CategorySpend[];
   tagSpending?: TagSpendingItem[];
   monthlyTrend: MonthItem[];
@@ -66,6 +71,8 @@ export function ReportClient({
   lastMonthExpense,
   openingCumulativeBalance,
   closingCumulativeBalance,
+  creditCardDebt = 0,
+  balanceScopeKind = "ALL",
   categorySpending,
   tagSpending = [],
   monthlyTrend,
@@ -78,8 +85,11 @@ export function ReportClient({
   const [aiAdvice, setAiAdvice] = useState<AiFinancialAdvice | null>(null);
   const [breakdownView, setBreakdownView] = useState<"category" | "tag">("category");
 
-  const netCurrent = currentMonthIncome - currentMonthExpense;
-  const netLast = lastMonthIncome - lastMonthExpense;
+  const netLast = subMoney(lastMonthIncome, lastMonthExpense);
+  // Biến động số dư trong kỳ = cuối kỳ − đầu kỳ (khác thu − chi khi có chi tiêu bằng thẻ tín dụng / chuyển khoản)
+  const balanceChange = subMoney(closingCumulativeBalance, openingCumulativeBalance);
+  const balanceLabel =
+    balanceScopeKind === "CREDIT" ? "Số dư thẻ" : balanceScopeKind === "UNASSIGNED" ? "Chưa gán ví" : "Số dư tài khoản";
 
   const prevMonthNum =
     !isYearly && typeof _currentMonth === "number"
@@ -332,7 +342,7 @@ export function ReportClient({
         {/* Cumulative Closing Balance Card */}
         <div className="card p-5 border-border-strong bg-elevated/40 space-y-2">
           <div className="flex justify-between items-center text-xs text-muted">
-            <span className="font-semibold text-foreground">Số dư lũy kế ({currShortLabel})</span>
+            <span className="font-semibold text-foreground">{balanceLabel} ({currShortLabel})</span>
             <span className="p-1 rounded-md bg-elevated text-primary">
               <BarChart3 size={14} />
             </span>
@@ -354,12 +364,17 @@ export function ReportClient({
             </span>
             <span>·</span>
             <span>
-              {currShortLabel}:{" "}
-              <strong className={netCurrent >= 0 ? "text-emerald-600" : "text-rose-600"}>
-                {netCurrent > 0 ? "+" : ""}{formatCurrency(netCurrent)}
+              Biến động {currShortLabel}:{" "}
+              <strong className={balanceChange >= 0 ? "text-emerald-600" : "text-rose-600"}>
+                {balanceChange > 0 ? "+" : ""}{formatCurrency(balanceChange)}
               </strong>
             </span>
           </div>
+          {creditCardDebt > 0 && (
+            <p className="text-[11px] text-indigo-700 font-semibold">
+              Dư nợ thẻ tín dụng (tính riêng): {formatCurrency(creditCardDebt)}
+            </p>
+          )}
           <p className="text-[11px] text-amber-800/90 font-semibold">
             Riêng biến động {prevShortLabel}: {netLast > 0 ? "+" : ""}{formatCurrency(netLast)}
           </p>

@@ -25,6 +25,13 @@ const contentSecurityPolicy = [
 const nextConfig: NextConfig = {
   ...(isVercel ? {} : { output: "standalone" }),
   allowedDevOrigins: ["127.0.0.1", "localhost"],
+  experimental: {
+    serverActions: {
+      // Xác nhận import sao kê có thể kèm ảnh hóa đơn (data URL đã nén) cho nhiều dòng trong một lần gửi.
+      // Lưu ý: Vercel vẫn giới hạn body ~4,5 MB — giao diện import tự chặn trước ngưỡng đó.
+      bodySizeLimit: "10mb",
+    },
+  },
   async headers() {
     return [
       {

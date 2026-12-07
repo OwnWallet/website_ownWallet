@@ -491,6 +491,60 @@ export function extractTagFromNote(note?: string | null, categoryName?: string |
 }
 
 /**
+ * Từ khóa thường gặp trong nội dung sao kê ngân hàng Việt Nam → Tag chi tiết.
+ * Từ khóa viết ở dạng đã chuẩn hóa (không dấu, chữ thường); thứ tự quan trọng: cụ thể trước, chung sau.
+ */
+const STATEMENT_TAG_KEYWORDS: [string[], string][] = [
+  [["grabfood", "grab food", "shopeefood", "shopee food", "baemin", "befood", "be food"], "Giao đồ ăn"],
+  [["grabcar", "grabbike", "grab car", "grab bike", "grab"], "Grab"],
+  [["xanh sm", "xanhsm"], "Xanh SM"],
+  [["shopeepay", "shopee"], "Shopee"],
+  [["lazada"], "Lazada"],
+  [["tiki"], "Tiki"],
+  [["highlands", "starbucks", "phuc long", "coffee house", "katinat", "cong caphe", "ca phe", "cafe", "coffee"], "Cà phê"],
+  [["gong cha", "gongcha", "tocotoco", "koi the", "tra sua"], "Trà sữa"],
+  [["petrolimex", "pvoil", "do xang", "xang dau", "tien xang"], "Đổ xăng"],
+  [["evn", "tien dien"], "Tiền điện"],
+  [["tien nuoc", "cap nuoc"], "Tiền nước"],
+  [["netflix"], "Netflix"],
+  [["spotify"], "Spotify"],
+  [["icloud"], "iCloud"],
+  [["circle k", "circlek", "gs25", "familymart", "family mart", "7 eleven", "winmart", "bach hoa xanh", "coopmart", "co op mart", "lotte mart", "aeon", "emart", "sieu thi"], "Siêu thị"],
+  [["cgv", "lotte cinema", "bhd star", "galaxy cinema"], "Xem phim"],
+  [["nap tien dien thoai", "nap dt", "topup"], "Nạp tiền điện thoại"],
+  [["phi rut tien"], "Phí rút tiền"],
+  [["lai tien gui", "lai tiet kiem"], "Lãi tiết kiệm"],
+  [["hoan tien", "cashback", "refund"], "Hoàn tiền"],
+];
+
+/**
+ * Gợi ý Tag chi tiết cho một dòng giao dịch đọc từ sao kê (không cần AI):
+ *  1. Tag tường minh "[Tag: ...]" trong ghi chú (VD file xuất từ chính OwnWallet).
+ *  2. Từ khóa phổ biến trong nội dung chuyển khoản / quẹt thẻ (Grab, Xanh SM, Shopee, cà phê, đổ xăng...).
+ *  3. Tag của danh mục hiện tại xuất hiện nguyên văn trong nội dung.
+ * Trả về "" nếu không có gợi ý. Bỏ qua dạng ngoặc vuông tùy ý (mã tham chiếu ngân hàng) để tránh tag rác.
+ */
+export function suggestStatementTag(note?: string | null, categoryName?: string | null): string {
+  if (!note) return "";
+  const explicit = note.match(/\[Tag:\s*([^\]]+)\]/i);
+  if (explicit) return explicit[1].trim().slice(0, 60);
+
+  const normNote = " " + normalizeKey(note) + " ";
+  for (const [keywords, tag] of STATEMENT_TAG_KEYWORDS) {
+    if (keywords.some((k) => normNote.includes(" " + k + " "))) return tag;
+  }
+
+  const candidateTags = categoryName ? getCategoryTags(categoryName) : [];
+  for (const tag of candidateTags) {
+    const normTag = normalizeKey(tag);
+    // Tag quá ngắn (VD "Be", "4G") dễ khớp nhầm với chữ thường trong nội dung
+    if (normTag.length < 3) continue;
+    if (normNote.includes(" " + normTag + " ")) return tag;
+  }
+  return "";
+}
+
+/**
  * Lấy toàn bộ danh sách tag chi tiết (deduplicated) trong hệ thống
  */
 export function getAllTags(): string[] {

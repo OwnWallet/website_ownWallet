@@ -9,8 +9,8 @@ import { formatCurrency, formatCurrencyCompact, formatDateTime, calcPercent, for
 import { BUDGET_WARNING_THRESHOLD } from "@/lib/constants";
 import { isTransfer, percentOf } from "@/lib/finance";
 import { getWalletKind } from "@/lib/credit-card";
-import { addMoney, subMoney, fromCents } from "@/lib/money";
-import { applyWalletScope, sumIncomeExpenseDb, walletStatsDb } from "@/lib/tx-aggregates";
+import { addMoney, subMoney } from "@/lib/money";
+import { applyWalletScope, walletStatsDb, computeWalletScopeBalances } from "@/lib/tx-aggregates";
 import { TrendingUp, TrendingDown, Wallet, AlertTriangle, ArrowUpRight, ArrowDownLeft, CreditCard, Repeat } from "lucide-react";
 import Link from "next/link";
 import { DashboardChart } from "@/components/ui/DashboardChart";
@@ -70,7 +70,7 @@ async function getDashboardData(
       goals,
       realWallets,
       allPriorAndCurrentTxs,
-      priorTotals,
+      walletStatsAtOpen,
       walletStatsAtClose,
     ] = await Promise.all([
       db.orm.public.Investment
@@ -95,9 +95,9 @@ async function getDashboardData(
         .include("wallet", (w) => w)
         .orderBy((t) => t.recordedAt.asc())
         .all(),
-      // Tổng thu/chi lũy kế TRƯỚC kỳ đang xem (gồm cả chuyển khoản — chúng làm thay đổi số dư ví)
-      sumIncomeExpenseDb(userId, { before: from, walletId }),
-      // Biến động theo ví đến cuối kỳ (để tính dư nợ thẻ tín dụng tại thời điểm cuối kỳ)
+      // Biến động theo ví TRƯỚC kỳ đang xem (số dư đầu kỳ, gồm cả chuyển khoản)
+      walletStatsDb(userId, { before: from }),
+      // Biến động theo ví đến cuối kỳ (số dư cuối kỳ và dư nợ thẻ tín dụng tại cuối kỳ)
       walletStatsDb(userId, { upTo: to }),
     ]);
 
@@ -131,14 +131,9 @@ async function getDashboardData(
       }
     });
 
-    // Tính số dư kỳ trước (ví dụ: Tháng 9/2026) và tổng lũy kế trước kỳ đang xem
+    // Tính thu/chi kỳ trước (ví dụ: Tháng 9/2026)
     let prevPeriodIncome = 0;
     let prevPeriodExpense = 0;
-    let allPriorIncome = 0;
-    let allPriorExpense = 0;
-
-    allPriorIncome = priorTotals.income;
-    allPriorExpense = priorTotals.expense;
     for (const t of allPriorAndCurrentTxs as any[]) {
       const recMs = toDate(t.recordedAt).getTime();
       const amt = Number(t.amount);
@@ -151,14 +146,14 @@ async function getDashboardData(
       }
     }
 
-    const initialWalletBalance = (realWallets as any[]).reduce((sum, w) => {
-      if (!walletId || walletId === "ALL") return addMoney(sum, w.balance ?? 0);
-      if (walletId === "UNASSIGNED") return 0;
-      return w.id === walletId ? addMoney(sum, w.balance ?? 0) : sum;
-    }, 0);
-
     const prevMonthNet = subMoney(prevPeriodIncome, prevPeriodExpense);
-    const openingCumulativeBalance = addMoney(initialWalletBalance, subMoney(allPriorIncome, allPriorExpense));
+
+    // Số dư đầu kỳ / cuối kỳ theo phạm vi ví — cùng công thức với /wallets (chỉ BANK + CASH),
+    // dư nợ thẻ tín dụng và giao dịch chưa gán ví tách riêng.
+    const openingScope = computeWalletScopeBalances(realWallets as any[], walletStatsAtOpen, walletId);
+    const closingScope = computeWalletScopeBalances(realWallets as any[], walletStatsAtClose, walletId);
+    const openingCumulativeBalance = openingScope.scopeBalance;
+    const closingCumulativeBalance = closingScope.scopeBalance;
 
     const investPnL = investments.reduce((sum: number, inv: any) => {
       if (inv.currentPrice) {
@@ -229,26 +224,11 @@ async function getDashboardData(
       }
     }
 
-    // Total wallet balance (thẻ tín dụng là khoản nợ, không phải tiền đang có)
-    const totalWalletBalance = (realWallets as any[]).reduce((sum, w) => {
-      if (getWalletKind(w) === "CREDIT") return sum;
-      return addMoney(sum, w.currentBalance ?? w.balance ?? 0);
-    }, 0);
-
-    // Dư nợ thẻ tín dụng tính đến cuối kỳ đang xem (theo cùng phạm vi ví với số dư lũy kế).
-    // Số dư âm của thẻ đã nằm trong số dư lũy kế; tách ra để Sức khỏe tài chính coi đó là nợ.
-    const creditWallets = (realWallets as any[]).filter(
-      (w) => getWalletKind(w) === "CREDIT" && (isAllWallets || w.id === walletId)
-    );
-    const creditBalanceAtClose = new Map<string, number>(
-      creditWallets.map((w) => {
-        const s = walletStatsAtClose.get(w.id);
-        const movement = s ? fromCents(s.income - s.expense + s.transferIn - s.transferOut) : 0;
-        return [w.id, addMoney(Number(w.balance ?? 0), movement)];
-      })
-    );
-    let creditCardDebt = 0;
-    for (const b of creditBalanceAtClose.values()) creditCardDebt = addMoney(creditCardDebt, Math.max(0, -b));
+    // Tổng tiền các tài khoản BANK + CASH (cuối kỳ, theo phạm vi) — thẻ tín dụng là khoản nợ, không phải tiền đang có
+    const totalWalletBalance = closingScope.walletTotal;
+    // Dư nợ thẻ tín dụng tính đến cuối kỳ đang xem, tách riêng khỏi tổng tiền ví
+    const creditCardDebt = closingScope.creditDebt;
+    const scopeKind = closingScope.scopeKind;
 
     // Budget health for score
     const budgetHealth = budgetsWithSpend.map((b: any) => ({
@@ -296,6 +276,8 @@ async function getDashboardData(
       expense,
       prevMonthNet,
       openingCumulativeBalance,
+      closingCumulativeBalance,
+      scopeKind,
       investPnL,
       debts: serializeData(plainDebts),
       budgetsWithSpend: serializeData(budgetsWithSpend),
@@ -349,6 +331,8 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     income,
     expense,
     openingCumulativeBalance,
+    closingCumulativeBalance,
+    scopeKind,
     investPnL,
     debts,
     budgetsWithSpend,
@@ -361,6 +345,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     totalOutstandingDebt,
     totalReceivableDebt,
     totalInvestmentValue,
+    totalWalletBalance,
     creditCardDebt,
     budgetHealth,
   } = await getDashboardData(
@@ -371,9 +356,13 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     filterDate.year,
     selectedWalletId
   );
-  const netBalance = subMoney(income, expense);
-  // Tự động cộng dồn lũy kế toàn phần đến cuối kỳ đang xem (khớp 100% với tổng số dư Ví)
-  const closingCumulativeBalance = addMoney(openingCumulativeBalance, netBalance);
+  // Biến động số dư trong kỳ = cuối kỳ − đầu kỳ (gồm chuyển khoản giữa ví và chi tiêu bằng thẻ không làm giảm tiền ví)
+  const balanceChange = subMoney(closingCumulativeBalance, openingCumulativeBalance);
+  const balanceLabel =
+    scopeKind === "CREDIT" ? "Số dư thẻ" : scopeKind === "UNASSIGNED" ? "Chưa gán ví" : "Số dư tài khoản";
+  // Dư nợ thẻ hiển thị riêng (không gộp vào số dư ví); khi đang lọc 1 thẻ thì số dư thẻ đã là con số chính
+  const creditDebtNote =
+    creditCardDebt > 0 && scopeKind !== "CREDIT" ? ` · Dư nợ thẻ: ${formatCurrencyCompact(creditCardDebt)}` : "";
 
   const upcomingRecurringItems = upcomingRecurring(await recurringPromise).slice(0, 4);
 
@@ -419,7 +408,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       desc: filterDate.label,
     },
     {
-      label: `Số dư lũy kế (${currShortLabel})`,
+      label: `${balanceLabel} (${currShortLabel})`,
       value: closingCumulativeBalance,
       color: closingCumulativeBalance >= 0 ? "text-amber-700" : "text-rose-700",
       iconColor: closingCumulativeBalance >= 0 ? "text-amber-600" : "text-rose-600",
@@ -427,7 +416,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       bgCard: closingCumulativeBalance >= 0 ? "bg-amber-50/60 border-amber-200/80" : "bg-rose-50/60 border-rose-200/80",
       icon: Wallet,
       prefix: closingCumulativeBalance >= 0 ? "+" : "-",
-      desc: `Đầu kỳ: ${openingCumulativeBalance >= 0 ? "+" : "-"}${formatCurrencyCompact(Math.abs(openingCumulativeBalance))} · Trong kỳ: ${netBalance >= 0 ? "+" : "-"}${formatCurrencyCompact(Math.abs(netBalance))}`,
+      desc: `Đầu kỳ: ${openingCumulativeBalance >= 0 ? "+" : "-"}${formatCurrencyCompact(Math.abs(openingCumulativeBalance))} · Trong kỳ: ${balanceChange >= 0 ? "+" : "-"}${formatCurrencyCompact(Math.abs(balanceChange))}${creditDebtNote}`,
     },
     {
       label: "Lợi nhuận ĐT",
@@ -628,7 +617,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
             expense={expense}
             totalDebt={addMoney(totalOutstandingDebt, creditCardDebt)}
             totalReceivable={totalReceivableDebt}
-            totalWalletBalance={addMoney(closingCumulativeBalance, creditCardDebt)}
+            totalWalletBalance={totalWalletBalance}
             creditCardDebt={creditCardDebt}
             totalInvestmentValue={totalInvestmentValue}
             budgets={budgetHealth}
