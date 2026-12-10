@@ -105,7 +105,7 @@ export default function RegisterPage() {
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-[var(--border-strong)]" />
             </div>
-            <span className="relative px-3 bg-[var(--background-elevated)] text-xs text-[var(--foreground-subtle)] uppercase tracking-wider font-medium">
+            <span className="relative px-3 bg-card text-xs text-[var(--foreground-subtle)] uppercase tracking-wider font-medium">
               hoặc điền thông tin
             </span>
           </div>

@@ -1,7 +1,7 @@
 "use client";
 
 
-import { txInputStyle, txLabelStyle } from "../form-styles";
+import { txInputStyle, txAmountInputStyle, txLabelStyle } from "../form-styles";
 import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -210,11 +210,11 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
 
       <form onSubmit={handleSubmit(onSubmit)}>
         <div
+          className="p-4 sm:p-6"
           style={{
             backgroundColor: "var(--background-card)",
             border: "1px solid var(--border-strong)",
             borderRadius: "12px",
-            padding: "24px",
             display: "flex",
             flexDirection: "column",
             gap: "18px",
@@ -298,7 +298,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
               showQuickButtons
               showWordsPreview
               style={{
-                ...inputStyle,
+                ...txAmountInputStyle,
                 fontSize: "22px",
                 fontWeight: 700,
                 borderColor: errors.amount ? "var(--color-danger)" : "var(--border-strong)",
@@ -322,7 +322,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
                 {...register("walletId")}
                 style={{
                   ...inputStyle,
-                  borderColor: errors.walletId ? "var(--color-danger)" : "#cbd5e1",
+                  borderColor: errors.walletId ? "var(--color-danger)" : "var(--border-input)",
                 }}
               >
                 <option value="" style={{ color: "#64748b" }}>-- Không gắn ví (Tiền ngoài sổ) --</option>
@@ -345,9 +345,9 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
               {...register("categoryId")}
               style={{
                 ...inputStyle,
-                color: selectedCatId ? "#090d16" : "#64748b",
+                color: selectedCatId ? "var(--foreground)" : "#64748b",
                 fontWeight: selectedCatId ? 600 : 400,
-                borderColor: errors.categoryId ? "var(--color-danger)" : "#cbd5e1",
+                borderColor: errors.categoryId ? "var(--color-danger)" : "var(--border-input)",
               }}
             >
               <option value="" style={{ color: "#64748b" }}>-- Chọn danh mục --</option>
@@ -530,6 +530,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
                   shouldValidate: true,
                 })
               }
+              className="min-w-0 max-w-full"
               style={{ ...inputStyle }}
             />
             {errors.recordedAt && (
@@ -541,7 +542,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
 
           {/* Tag chi tiết (Tách riêng khỏi Mô tả) */}
           <div>
-            <div className="flex items-center justify-between mb-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
               <label
                 htmlFor="tx-new-tag"
                 style={{

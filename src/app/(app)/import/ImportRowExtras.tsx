@@ -74,7 +74,7 @@ export function RowTagCell({
   }
 
   return (
-    <div className="min-w-[170px] max-w-[220px] space-y-1.5">
+    <div className="w-[190px] max-w-full space-y-1.5">
       <input
         id={`row-tag-${id}`}
         type="text"

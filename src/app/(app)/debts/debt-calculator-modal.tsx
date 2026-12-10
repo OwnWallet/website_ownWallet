@@ -6,6 +6,7 @@ import { useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Calculator, X, TrendingDown, Calendar, Percent, DollarSign, ChevronDown, ChevronUp, CheckCircle2 } from "lucide-react";
 import { formatCurrency, formatCurrencyCompact } from "@/lib/utils";
+import { FitAmount } from "@/components/ui/fit-amount";
 import { parseDebtMetadata, calculateDebtAmortization } from "@/lib/debt-schedule";
 
 const emptySubscribe = () => () => {};
@@ -102,23 +103,23 @@ export function DebtCalculatorModal({ debt, trigger }: DebtCalculatorModalProps)
       {open &&
         createPortal(
           <DialogA11y onClose={handleClose}>
-<div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+<div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-backdrop-in">
             <div className="absolute inset-0" onClick={handleClose} aria-hidden />
             <div
-              className="relative bg-card border border-border rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col animate-scale-in z-10"
+              className="relative bg-card border border-border rounded-2xl shadow-2xl w-full max-w-xl max-h-[90dvh] flex flex-col animate-scale-in z-10"
               role="dialog"
               aria-modal="true"
               aria-labelledby="calc-title"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
-              <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
-                <div className="flex items-center gap-3">
+              <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-border shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-violet-100 dark:bg-violet-950/50 flex items-center justify-center shrink-0">
                     <Calculator size={16} className="text-violet-600 dark:text-violet-400" />
                   </div>
-                  <div>
-                    <h2 id="calc-title" className="font-bold text-base text-foreground">
+                  <div className="min-w-0">
+                    <h2 id="calc-title" className="font-bold text-base text-foreground break-words">
                       {debt
                         ? isOwe
                           ? `Lịch trả nợ: ${debt.person}`
@@ -138,7 +139,7 @@ export function DebtCalculatorModal({ debt, trigger }: DebtCalculatorModalProps)
                   type="button"
                   onClick={handleClose}
                   aria-label="Đóng"
-                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="shrink-0 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -246,46 +247,46 @@ export function DebtCalculatorModal({ debt, trigger }: DebtCalculatorModalProps)
                 {/* Summary cards */}
                 {principalNum > 0 && rows.length > 0 && (
                   <>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                      <div className="rounded-xl bg-violet-50/80 dark:bg-violet-950/30 border border-violet-200/60 p-3 text-center">
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      <div className="rounded-xl bg-violet-50/80 dark:bg-violet-950/30 border border-violet-200/60 p-3 text-center min-w-0">
                         <p className="text-[10px] text-muted-foreground uppercase tracking-wider">
                           {isOwe ? "Cần trả/tháng" : "Thu về/tháng"}
                         </p>
                         <p className="text-sm font-black text-violet-700 dark:text-violet-400 mt-1">
-                          {formatCurrencyCompact(monthlyPayment)}
+                          <FitAmount>{formatCurrencyCompact(monthlyPayment)}</FitAmount>
                         </p>
                         {type === "linear" && <p className="text-[9px] text-muted-foreground">(tháng đầu)</p>}
                       </div>
-                      <div className="rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/60 p-3 text-center">
+                      <div className="rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/60 p-3 text-center min-w-0">
                         <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Lãi tháng đầu</p>
                         <p className="text-sm font-black text-rose-700 dark:text-rose-400 mt-1">
-                          {formatCurrencyCompact(firstInterest)}
+                          <FitAmount>{formatCurrencyCompact(firstInterest)}</FitAmount>
                         </p>
                       </div>
-                      <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/60 p-3 text-center">
+                      <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/60 p-3 text-center min-w-0">
                         <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Tổng tiền lãi</p>
                         <p className="text-sm font-black text-amber-700 dark:text-amber-400 mt-1">
-                          {formatCurrencyCompact(totalInterest)}
+                          <FitAmount>{formatCurrencyCompact(totalInterest)}</FitAmount>
                         </p>
                       </div>
-                      <div className="rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200/60 p-3 text-center">
+                      <div className="rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200/60 p-3 text-center min-w-0">
                         <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Tổng thanh toán</p>
                         <p className="text-sm font-black text-foreground mt-1">
-                          {formatCurrencyCompact(totalPayment)}
+                          <FitAmount>{formatCurrencyCompact(totalPayment)}</FitAmount>
                         </p>
                       </div>
                     </div>
 
                     {/* Progress tracking if in debt mode */}
                     {isDebtMode && paidNum > 0 && (
-                      <div className="p-3 bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 rounded-xl text-xs flex items-center justify-between">
-                        <div className="flex items-center gap-2">
+                      <div className="p-3 bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 rounded-xl text-xs flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
                           <span>
                             Đã thanh toán: <strong>{formatCurrency(paidNum)}</strong> (đạt ~{paidRowsCount}/{monthsNum} kỳ)
                           </span>
                         </div>
-                        <span className="font-bold text-emerald-700">
+                        <span className="font-bold text-emerald-700 whitespace-nowrap">
                           Còn lại: {formatCurrency(Math.max(0, principalNum - paidNum))}
                         </span>
                       </div>
@@ -309,15 +310,15 @@ export function DebtCalculatorModal({ debt, trigger }: DebtCalculatorModalProps)
 
                     {showTable && (
                       <div className="overflow-auto max-h-64 rounded-xl border border-border">
-                        <table className="w-full text-xs border-collapse">
+                        <table className="w-full min-w-[540px] text-xs border-collapse whitespace-nowrap">
                           <thead>
-                            <tr className="bg-slate-50 dark:bg-slate-900 border-b border-border sticky top-0">
-                              <th className="px-3 py-2 text-left font-bold text-muted-foreground">Kỳ</th>
-                              <th className="px-3 py-2 text-right font-bold text-muted-foreground">Tiền gốc</th>
-                              <th className="px-3 py-2 text-right font-bold text-rose-600">Lãi</th>
-                              <th className="px-3 py-2 text-right font-bold text-violet-700 dark:text-violet-400">Số tiền trả</th>
-                              <th className="px-3 py-2 text-right font-bold text-muted-foreground">Dư nợ còn</th>
-                              {isDebtMode && <th className="px-2 py-2 text-center font-bold text-muted-foreground">TT</th>}
+                            <tr className="bg-slate-50 dark:bg-slate-900 border-b border-border">
+                              <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-left font-bold text-muted-foreground">Kỳ</th>
+                              <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-right font-bold text-muted-foreground">Tiền gốc</th>
+                              <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-right font-bold text-rose-600">Lãi</th>
+                              <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-right font-bold text-violet-700 dark:text-violet-400">Số tiền trả</th>
+                              <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-right font-bold text-muted-foreground">Dư nợ còn</th>
+                              {isDebtMode && <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 px-2 py-2 text-center font-bold text-muted-foreground">TT</th>}
                             </tr>
                           </thead>
                           <tbody>

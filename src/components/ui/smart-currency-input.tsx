@@ -282,8 +282,10 @@ export const SmartCurrencyInput = forwardRef<HTMLInputElement, SmartCurrencyInpu
             onChange={handleChange}
             onPaste={handlePaste}
             className={cn(
-              "w-full rounded-lg border border-input bg-transparent px-3 py-2 pr-9 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
-              className
+              "w-full rounded-lg border border-input bg-transparent px-3 py-2 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
+              className,
+              // Đặt sau className để px-*/form-input truyền vào không đè mất chỗ cho ký hiệu tiền tệ
+              currencySymbol && "pr-9"
             )}
             {...restProps}
           />

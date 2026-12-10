@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { formatCurrency } from "@/lib/utils";
 
@@ -24,6 +25,8 @@ function CustomTooltip({ active, payload, label }: any) {
 }
 
 export function IncomeAreaChart({ data }: { data: MonthData[] }) {
+  // ID gradient duy nhất cho mỗi instance (tránh trùng khi render nhiều biểu đồ); bỏ ký tự đặc biệt để dùng trong url(#...)
+  const gradientId = `incomeGradient-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   if (!data || data.every((d) => d.amount === 0)) {
     return (
       <div className="h-[200px] flex items-center justify-center text-muted-foreground text-sm border border-dashed border-border rounded-xl">
@@ -33,11 +36,11 @@ export function IncomeAreaChart({ data }: { data: MonthData[] }) {
   }
 
   return (
-    <div className="h-[200px] w-full">
+    <div className="h-[200px] w-full min-w-0">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 5, right: 5, left: -15, bottom: 0 }}>
+        <AreaChart data={data} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
           <defs>
-            <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor="#059669" stopOpacity={0.3} />
               <stop offset="95%" stopColor="#059669" stopOpacity={0.02} />
             </linearGradient>
@@ -48,6 +51,7 @@ export function IncomeAreaChart({ data }: { data: MonthData[] }) {
             axisLine={false}
             tickLine={false}
             tick={{ fill: "#64748b", fontSize: 11 }}
+            interval="preserveStartEnd"
             dy={6}
           />
           <YAxis
@@ -68,7 +72,7 @@ export function IncomeAreaChart({ data }: { data: MonthData[] }) {
             dataKey="amount"
             stroke="#059669"
             strokeWidth={2.5}
-            fill="url(#incomeGradient)"
+            fill={`url(#${gradientId})`}
             dot={{ fill: "#059669", strokeWidth: 2, r: 3 }}
             activeDot={{ r: 5, fill: "#059669" }}
           />

@@ -26,8 +26,8 @@ function ScoreGauge({ score }: { score: number }) {
     score >= 75 ? "Xuất sắc" : score >= 50 ? "Tốt" : score >= 30 ? "Cần cải thiện" : "Rủi ro";
 
   return (
-    <div className="flex flex-col items-center gap-2">
-      <div className="relative w-32 h-32">
+    <div className="flex flex-col items-center gap-2 shrink-0">
+      <div className="relative w-32 h-32 shrink-0">
         <svg className="w-32 h-32 -rotate-90" viewBox="0 0 120 120">
           {/* Track */}
           <circle cx="60" cy="60" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="10" />
@@ -45,7 +45,7 @@ function ScoreGauge({ score }: { score: number }) {
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-3xl font-black tabular-nums" style={{ color }}>
+          <span className="text-2xl font-black tabular-nums leading-none" style={{ color }}>
             {formatMetric(score)}
           </span>
           <span className="text-xs text-muted-foreground font-semibold">/100</span>
@@ -76,11 +76,11 @@ function MetricBar({ label, value, max, color, description, icon }: MetricBarPro
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
-        <div className="flex items-center gap-1.5">
-          <span className="text-muted-foreground">{icon}</span>
-          <span className="font-semibold text-foreground">{label}</span>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-muted-foreground shrink-0">{icon}</span>
+          <span className="font-semibold text-foreground truncate">{label}</span>
         </div>
-        <span className="font-bold tabular-nums" style={{ color }}>
+        <span className="font-bold tabular-nums shrink-0" style={{ color }}>
           {formatMetric(value)}%
         </span>
       </div>
@@ -147,22 +147,22 @@ export function FinancialHealthScore({
   const netWorth = totalWalletBalance + totalInvestmentValue + totalReceivable - totalDebt;
 
   return (
-    <div className="space-y-5">
+    <div className="@container space-y-5">
       {/* Score gauge + net worth */}
-      <div className="flex flex-col sm:flex-row items-center gap-5">
-        <div className="flex flex-col items-center">
+      <div className="flex flex-col @md:flex-row items-center gap-5">
+        <div className="flex flex-col items-center shrink-0">
           <ScoreGauge score={metrics.total} />
           <p className="text-xs text-muted-foreground mt-1.5 text-center font-medium">Chỉ số Sức khỏe Tài chính</p>
         </div>
 
-        <div className="flex-1 grid grid-cols-1 gap-3 w-full">
+        <div className="flex-1 min-w-0 grid grid-cols-1 gap-3 w-full">
           {/* Net worth card */}
-          <div className={`rounded-xl p-3.5 border ${netWorth >= 0 ? "bg-emerald-50/60 border-emerald-200/60" : "bg-rose-50/60 border-rose-200/60"}`}>
+          <div className={`min-w-0 rounded-xl p-3.5 border ${netWorth >= 0 ? "bg-emerald-50/60 border-emerald-200/60" : "bg-rose-50/60 border-rose-200/60"}`}>
             <p className="text-xs text-muted-foreground font-bold uppercase tracking-wider">Tài sản ròng</p>
             <p className={`text-xl sm:text-2xl font-black mt-0.5 tabular-nums ${netWorth >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
               {netWorth >= 0 ? "+" : ""}{formatCurrencyCompact(netWorth)}
             </p>
-            <p className="text-xs text-slate-600 mt-1 font-medium">
+            <p className="text-xs text-slate-600 mt-1 font-medium break-words">
               Ví: {formatCurrencyCompact(totalWalletBalance)} + ĐT: {formatCurrencyCompact(totalInvestmentValue)}
               {totalReceivable > 0 ? ` + Phải thu: ${formatCurrencyCompact(totalReceivable)}` : ""} − Nợ: {formatCurrencyCompact(totalDebt)}
               {creditCardDebt > 0 ? ` (gồm thẻ TD: ${formatCurrencyCompact(creditCardDebt)})` : ""}
@@ -170,7 +170,7 @@ export function FinancialHealthScore({
           </div>
 
           {/* Runway */}
-          <div className="rounded-xl p-3.5 border bg-slate-50/60 border-slate-200/60">
+          <div className="min-w-0 rounded-xl p-3.5 border bg-slate-50/60 border-slate-200/60">
             <p className="text-xs text-muted-foreground font-bold uppercase tracking-wider">Dự phòng khẩn cấp</p>
             <p className={`text-xl sm:text-2xl font-black mt-0.5 tabular-nums`} style={{ color: metrics.runwayColor }}>
               {formatMetric(metrics.runwayMonths)} tháng

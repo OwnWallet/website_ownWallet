@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { InvestmentListClient } from "./investment-list-client";
 import { AddInvestmentForm } from "./add-investment-form";
 import { TrendingUp, Briefcase, BarChart3, Layers } from "lucide-react";
+import { FitAmount } from "@/components/ui/fit-amount";
 
 
 import { getWallets } from "@/actions/wallets";
@@ -54,7 +55,7 @@ export default async function InvestmentsPage() {
       />
 
         {/* Summary KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 stagger-children">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 stagger-children">
           <div className="kpi-card" style={{ "--kpi-accent": "#2563eb" } as React.CSSProperties}>
             <div className="kpi-card-header">
               <div className="kpi-card-icon bg-blue-100 text-blue-600">
@@ -62,7 +63,7 @@ export default async function InvestmentsPage() {
               </div>
               <span className="kpi-card-label text-blue-700">Tổng vốn đầu tư</span>
             </div>
-            <p className="kpi-card-value text-foreground">{formatCurrency(totalInvested)}</p>
+            <p className="kpi-card-value text-foreground"><FitAmount>{formatCurrency(totalInvested)}</FitAmount></p>
             <p className="kpi-card-sub">Tổng vốn bỏ ra</p>
           </div>
 
@@ -73,7 +74,7 @@ export default async function InvestmentsPage() {
               </div>
               <span className="kpi-card-label text-violet-700">Giá trị hiện tại</span>
             </div>
-            <p className="kpi-card-value text-foreground">{formatCurrency(totalCurrentValue)}</p>
+            <p className="kpi-card-value text-foreground"><FitAmount>{formatCurrency(totalCurrentValue)}</FitAmount></p>
             <p className="kpi-card-sub">Giá trị thị trường</p>
           </div>
 
@@ -85,8 +86,10 @@ export default async function InvestmentsPage() {
               <span className={`kpi-card-label ${isProfit ? "text-emerald-700" : "text-rose-700"}`}>Tổng P&L</span>
             </div>
             <p className={`kpi-card-value ${isProfit ? "text-emerald-600" : "text-rose-600"}`}>
-              {totalPnL > 0 ? "+" : ""}
-              {formatCurrency(totalPnL)}
+              <FitAmount>
+                {totalPnL > 0 ? "+" : ""}
+                {formatCurrency(totalPnL)}
+              </FitAmount>
             </p>
             <p className="kpi-card-sub">{formatMetric(totalPnLPercent)}% {isProfit ? "lợi nhuận" : "lỗ"}</p>
           </div>

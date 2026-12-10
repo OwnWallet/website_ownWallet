@@ -42,7 +42,9 @@ function libpqEnv(connectionString) {
     PGDATABASE: decodeURIComponent(u.pathname.replace(/^\//, "")) || "postgres",
   };
   const sslmode = u.searchParams.get("sslmode");
-  if (sslmode) env.PGSSLMODE = sslmode;
+  // node-pg cần "verify-full" để khỏi cảnh báo, nhưng với libpq (pg_dump) chế độ đó
+  // đòi file root cert → dùng "require" như trước.
+  if (sslmode) env.PGSSLMODE = sslmode === "verify-full" ? "require" : sslmode;
   return env;
 }
 

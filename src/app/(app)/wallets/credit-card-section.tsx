@@ -180,22 +180,22 @@ function CreditCardItem({
   const badge = dueLabel(s);
 
   return (
-    <div className="card overflow-hidden border border-border/80 shadow-xs hover:shadow-md transition-all flex flex-col">
+    <div className="card p-0 overflow-hidden border border-border/80 shadow-xs hover:shadow-md transition-all flex flex-col">
       {/* Card face */}
       <div className="p-5 bg-gradient-to-br from-indigo-800 via-slate-900 to-zinc-950 text-white relative overflow-hidden rounded-t-xl min-h-[170px] flex flex-col justify-between">
         <div className="absolute -right-8 -bottom-8 w-36 h-36 rounded-full bg-white/5 pointer-events-none" />
         <div className="absolute right-12 -top-8 w-24 h-24 rounded-full bg-white/5 pointer-events-none" />
 
-        <div className="flex items-center justify-between z-10">
-          <div className="flex items-center gap-2">
-            <CreditCard size={20} className="text-white/90" />
-            <span className="font-extrabold tracking-tight text-sm uppercase">{card.bankName || "Thẻ tín dụng"}</span>
+        <div className="flex items-center justify-between gap-2 z-10">
+          <div className="flex items-center gap-2 min-w-0">
+            <CreditCard size={20} className="text-white/90 shrink-0" />
+            <span className="font-extrabold tracking-tight text-sm uppercase truncate">{card.bankName || "Thẻ tín dụng"}</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-indigo-400/30 border border-indigo-200/30">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="shrink-0 text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-indigo-400/30 border border-indigo-200/30">
               Credit
             </span>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-white/15 text-white border-white/20 truncate max-w-[120px]">
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-white/15 text-white border-white/20 min-w-0 truncate max-w-[120px]" title={card.name}>
               {card.name}
             </span>
           </div>
@@ -229,7 +229,7 @@ function CreditCardItem({
       <div className="p-4 bg-card flex-1 flex flex-col gap-3">
         {/* Utilization */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
             <span className="text-muted-foreground font-medium">
               Khả dụng:{" "}
               <span className={cn("font-bold", credit.availableCredit < 0 ? "text-rose-600" : "text-foreground")}>
@@ -251,11 +251,11 @@ function CreditCardItem({
         {/* Statement */}
         <div className="rounded-xl border border-border bg-muted/30 p-3 space-y-2 text-xs">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-foreground flex items-center gap-1.5">
-              <CalendarClock size={13} className="text-indigo-600" />
+            <span className="font-semibold text-foreground flex items-center gap-1.5 min-w-0">
+              <CalendarClock size={13} className="text-indigo-600 shrink-0" />
               Sao kê {formatDate(s.lastStatementDate)}
             </span>
-            <span className={cn("px-2 py-0.5 rounded-full border text-[10px] font-bold", badge.cls)}>{badge.text}</span>
+            <span className={cn("shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full border text-[10px] font-bold", badge.cls)}>{badge.text}</span>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -312,7 +312,7 @@ function CreditCardItem({
         <div className="flex items-center justify-between pt-1 gap-2 mt-auto">
           <Link
             href={`/transactions?wallet=${card.id}`}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-primary-focus transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-orange-700 transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
           >
             <span>Lọc giao dịch ({card.txCount})</span>
             <ArrowRight size={13} />
@@ -321,7 +321,7 @@ function CreditCardItem({
             <button
               type="button"
               onClick={onEdit}
-              className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors cursor-pointer"
+              className="p-2 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
               title="Chỉnh sửa thẻ"
             >
               <Edit2 size={13} />
@@ -329,7 +329,7 @@ function CreditCardItem({
             <button
               type="button"
               onClick={onDelete}
-              className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+              className="p-2 rounded-lg border border-border text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/50"
               title="Xóa thẻ"
             >
               <Trash2 size={13} />
@@ -356,9 +356,9 @@ function PayCardDialog({
     <Dialog open={!!card} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <WalletIcon size={18} className="text-indigo-600" />
-            <span>Thanh toán thẻ {card?.name}</span>
+          <DialogTitle className="flex items-center gap-2 pr-8">
+            <WalletIcon size={18} className="text-indigo-600 shrink-0" />
+            <span className="min-w-0 truncate">Thanh toán thẻ {card?.name}</span>
           </DialogTitle>
           <DialogDescription>
             Trả nợ thẻ từ tài khoản ngân hàng hoặc ví tiền mặt. Khoản này được ghi như chuyển khoản nội bộ nên không bị tính trùng vào chi tiêu.
@@ -407,7 +407,7 @@ function PayCardForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 py-2">
+    <form onSubmit={handleSubmit} className="space-y-4 pt-2">
       <input type="hidden" name="toWalletId" value={card.id} />
 
       <div className="grid grid-cols-2 gap-2 text-xs">
@@ -445,9 +445,9 @@ function PayCardForm({
       )}
 
       <div>
-        <div className="flex items-center justify-between mb-1">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
           <label className="text-xs font-semibold text-foreground">Số tiền thanh toán (₫) *</label>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {credit.statement.remainingDue > 0 && (
               <button
                 type="button"
@@ -478,7 +478,7 @@ function PayCardForm({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
         <div>
           <label className="text-xs font-semibold text-foreground block mb-1">Phí (₫)</label>
           <SmartCurrencyInput name="fee" defaultValue={0} className="form-input" />
@@ -530,11 +530,11 @@ const MONTH_OPTIONS = [3, 6, 9, 12, 18, 24, 36];
 function InstallmentDialog({ card, onClose }: { card: CardWallet | null; onClose: () => void }) {
   return (
     <Dialog open={!!card} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Layers size={18} className="text-violet-600" />
-            <span>Trả góp qua thẻ {card?.name}</span>
+          <DialogTitle className="flex items-center gap-2 pr-8">
+            <Layers size={18} className="text-violet-600 shrink-0" />
+            <span className="min-w-0 truncate">Trả góp qua thẻ {card?.name}</span>
           </DialogTitle>
           <DialogDescription>
             Chuyển đổi giao dịch lớn thành trả góp nhiều kỳ. Mỗi kỳ sao kê chỉ tính phần trả góp đến hạn vào số tiền phải thanh toán.
@@ -695,7 +695,7 @@ function InstallmentPanel({ card }: { card: CardWallet }) {
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(r.id)}
-                          className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                          className="p-2 rounded-lg border border-border text-muted-foreground hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/50"
                           title="Xóa khoản trả góp (kèm giao dịch phí)"
                         >
                           <Trash2 size={12} />
@@ -708,7 +708,7 @@ function InstallmentPanel({ card }: { card: CardWallet }) {
                         style={{ width: `${Math.min(100, pct)}%` }}
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px]">
                       <span className="text-muted-foreground">
                         {formatCurrency(p.monthlyAmount)}/kỳ · đã vào sao kê {p.paidMonths}/{r.months} kỳ
                       </span>
@@ -766,7 +766,7 @@ function InstallmentPanel({ card }: { card: CardWallet }) {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                 <div>
                   <label className="text-xs font-semibold text-foreground block mb-1">Số tiền gốc (₫) *</label>
                   <SmartCurrencyInput
@@ -794,7 +794,7 @@ function InstallmentPanel({ card }: { card: CardWallet }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                 <div>
                   <label className="text-xs font-semibold text-foreground block mb-1">Phí chuyển đổi / lãi (₫)</label>
                   <SmartCurrencyInput

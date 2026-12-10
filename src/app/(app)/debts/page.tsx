@@ -8,6 +8,7 @@ import { DebtListClient } from "./debt-list-client";
 import { DebtSyncModal } from "./debt-sync-modal";
 import { DebtCalculatorModal } from "./debt-calculator-modal";
 import { HandCoins, TrendingDown, TrendingUp } from "lucide-react";
+import { FitAmount } from "@/components/ui/fit-amount";
 
 
 
@@ -78,7 +79,7 @@ export default async function DebtsPage() {
             </div>
             <span className="kpi-card-label text-rose-700">Tổng nợ phải trả</span>
           </div>
-          <p className="kpi-card-value text-rose-600">{formatCurrency(totalOwe)}</p>
+          <p className="kpi-card-value text-rose-600"><FitAmount>{formatCurrency(totalOwe)}</FitAmount></p>
           <p className="kpi-card-sub">{openOwes.length} khoản nợ đang mở</p>
         </div>
 
@@ -89,7 +90,7 @@ export default async function DebtsPage() {
             </div>
             <span className="kpi-card-label text-emerald-700">Tổng nợ phải thu</span>
           </div>
-          <p className="kpi-card-value text-emerald-600">{formatCurrency(totalOwed)}</p>
+          <p className="kpi-card-value text-emerald-600"><FitAmount>{formatCurrency(totalOwed)}</FitAmount></p>
           <p className="kpi-card-sub">{openOweds.length} khoản đang chờ thu</p>
         </div>
       </div>

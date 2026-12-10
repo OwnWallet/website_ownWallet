@@ -19,13 +19,14 @@ interface SpendingPieChartProps {
 const RADIAN = Math.PI / 180;
 
 function CustomLabel({ cx, cy, midAngle, innerRadius, outerRadius, percent }: any) {
-  if (percent < 0.05) return null;
+  // Chỉ vẽ % trên lát cắt đủ lớn (>= 12%) để chữ không tràn khỏi vành 35px / đè lát bên cạnh
+  if (percent < 0.12) return null;
   const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
   const x = cx + radius * Math.cos(-midAngle * RADIAN);
   const y = cy + radius * Math.sin(-midAngle * RADIAN);
   return (
     <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={800}>
-      {`${formatMetric(percent * 100)}%`}
+      {`${Math.round(percent * 100)}%`}
     </text>
   );
 }
@@ -58,8 +59,8 @@ export function SpendingPieChart({ data, totalExpense }: SpendingPieChartProps) 
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="h-[220px] w-full">
+    <div className="flex flex-col gap-3 min-w-0">
+      <div className="h-[220px] w-full min-w-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
@@ -83,7 +84,7 @@ export function SpendingPieChart({ data, totalExpense }: SpendingPieChartProps) 
       </div>
 
       {/* Legend list */}
-      <div className="space-y-2 max-h-[160px] overflow-y-auto">
+      <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1.5">
         {sorted.map((item) => {
           const pct = totalExpense > 0 ? formatMetric((item.value / totalExpense) * 100) : "0";
           return (

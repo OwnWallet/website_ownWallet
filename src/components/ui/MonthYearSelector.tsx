@@ -61,7 +61,7 @@ export function MonthYearSelector({
   return (
     <div className={`flex flex-wrap items-center justify-between gap-3 bg-card border border-border/80 p-3 rounded-xl shadow-2xs ${className}`}>
       {/* Month Navigation & Selector */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {/* Prev Button */}
         <button
           onClick={handlePrev}

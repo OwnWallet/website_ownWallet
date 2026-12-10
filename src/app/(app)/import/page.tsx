@@ -47,7 +47,7 @@ export default async function ImportPage() {
   }
 
   return (
-    <div className="animate-fade-in space-y-6 max-w-5xl mx-auto">
+    <div className="animate-fade-in space-y-6 min-w-0">
       {/* Page Header */}
       <PageHeader
         icon={FileUp}

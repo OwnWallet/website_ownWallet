@@ -2,7 +2,7 @@
 
 
 import { DialogA11y } from "@/components/ui/dialog-a11y";
-import { useState, useTransition, useSyncExternalStore } from "react";
+import { useEffect, useState, useTransition, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
   Banknote,
@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
 import { formatCurrency, formatDate, toDate, toVNDateInputValue } from "@/lib/utils";
+import { FitAmount } from "@/components/ui/fit-amount";
 import {
   createCashFlowSource,
   updateCashFlowSource,
@@ -156,6 +157,17 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
   const [isPending, startTransition] = useTransition();
   const mounted = useMounted();
 
+  // Khóa cuộn trang nền khi một trong hai modal tự viết đang mở
+  const isAnyModalOpen = isFormOpen || collectTarget !== null;
+  useEffect(() => {
+    if (!isAnyModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isAnyModalOpen]);
+
   // Form state
   const [formIsBill, setFormIsBill] = useState(false);
   const [formName, setFormName] = useState("");
@@ -237,20 +249,20 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
   return (
     <div className="space-y-6">
       {/* 4 Thẻ KPI Dòng Tiền Sẽ Có (Expected Cash Inflows) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* KPI 1: Tổng dòng tiền dự kiến tháng này */}
-        <div className="p-4 sm:p-5 rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent relative overflow-hidden group hover:border-emerald-500/60 transition-all shadow-xs">
-          <div className="flex items-center justify-between mb-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-              <Calendar size={14} className="text-emerald-500" />
+        <div className="p-4 sm:p-5 min-w-0 rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent relative overflow-hidden group hover:border-emerald-500/60 transition-all shadow-xs">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 min-w-0">
+              <Calendar size={14} className="text-emerald-500 shrink-0" />
               Dự kiến về trong tháng này
             </span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+            <span className="shrink-0 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
               Tháng {new Date().getMonth() + 1}
             </span>
           </div>
-          <p className="text-2xl font-black text-foreground tracking-tight">
-            +{formatCurrency(summary.totalExpectedThisMonth)}
+          <p className="text-2xl font-black text-foreground tracking-tight min-w-0">
+            <FitAmount>+{formatCurrency(summary.totalExpectedThisMonth)}</FitAmount>
           </p>
           <p className="text-xs text-muted-foreground mt-2">
             Từ {summary.activeCount} nguồn dòng tiền đang bật
@@ -258,16 +270,16 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
         </div>
 
         {/* KPI 2: Dòng tiền từ Lương */}
-        <div className="p-4 sm:p-5 rounded-2xl border border-border bg-card shadow-xs group hover:border-emerald-500/30 transition-all">
-          <div className="flex items-center justify-between mb-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Briefcase size={14} className="text-emerald-600" />
+        <div className="p-4 sm:p-5 min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-xs group hover:border-emerald-500/30 transition-all">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 min-w-0">
+              <Briefcase size={14} className="text-emerald-600 shrink-0" />
               Lương & Thu nhập chính
             </span>
-            <span className="text-[10px] font-semibold text-muted-foreground">/ tháng</span>
+            <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold text-muted-foreground">/ tháng</span>
           </div>
-          <p className="text-2xl font-black text-foreground tracking-tight">
-            +{formatCurrency(summary.totalMonthlySalary)}
+          <p className="text-2xl font-black text-foreground tracking-tight min-w-0">
+            <FitAmount>+{formatCurrency(summary.totalMonthlySalary)}</FitAmount>
           </p>
           <p className="text-xs text-muted-foreground mt-2">
             Định kỳ hàng tháng ổn định
@@ -275,16 +287,16 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
         </div>
 
         {/* KPI 3: Dòng tiền từ Đầu tư sinh lời (Cổ tức, Lợi nhuận) */}
-        <div className="p-4 sm:p-5 rounded-2xl border border-border bg-card shadow-xs group hover:border-purple-500/30 transition-all">
-          <div className="flex items-center justify-between mb-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <TrendingUp size={14} className="text-purple-600" />
+        <div className="p-4 sm:p-5 min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-xs group hover:border-purple-500/30 transition-all">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 min-w-0">
+              <TrendingUp size={14} className="text-purple-600 shrink-0" />
               Dòng tiền từ Đầu tư
             </span>
-            <span className="text-[10px] font-semibold text-muted-foreground">/ tháng</span>
+            <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold text-muted-foreground">/ tháng</span>
           </div>
-          <p className="text-2xl font-black text-purple-600 dark:text-purple-400 tracking-tight">
-            +{formatCurrency(summary.totalMonthlyInvestmentYield)}
+          <p className="text-2xl font-black text-purple-600 dark:text-purple-400 tracking-tight min-w-0">
+            <FitAmount>+{formatCurrency(summary.totalMonthlyInvestmentYield)}</FitAmount>
           </p>
           <p className="text-xs text-muted-foreground mt-2">
             Cổ tức, trái phiếu & tài sản sinh lời
@@ -292,16 +304,16 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
         </div>
 
         {/* KPI 4: Cho thuê & Kinh doanh phụ */}
-        <div className="p-4 sm:p-5 rounded-2xl border border-border bg-card shadow-xs group hover:border-blue-500/30 transition-all">
-          <div className="flex items-center justify-between mb-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Building size={14} className="text-blue-600" />
+        <div className="p-4 sm:p-5 min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-xs group hover:border-blue-500/30 transition-all">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 min-w-0">
+              <Building size={14} className="text-blue-600 shrink-0" />
               Cho thuê & Kinh doanh
             </span>
-            <span className="text-[10px] font-semibold text-muted-foreground">/ tháng</span>
+            <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold text-muted-foreground">/ tháng</span>
           </div>
-          <p className="text-2xl font-black text-blue-600 dark:text-blue-400 tracking-tight">
-            +{formatCurrency(summary.totalMonthlyRental + summary.totalMonthlyOther)}
+          <p className="text-2xl font-black text-blue-600 dark:text-blue-400 tracking-tight min-w-0">
+            <FitAmount>+{formatCurrency(summary.totalMonthlyRental + summary.totalMonthlyOther)}</FitAmount>
           </p>
           <p className="text-xs text-muted-foreground mt-2">
             Thu nhập thụ động từ tài sản
@@ -314,7 +326,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border pb-3">
           <div>
             <h3 className="font-bold text-base sm:text-lg text-foreground flex items-center gap-2">
-              <Clock size={18} className="text-emerald-500" />
+              <Clock size={18} className="text-emerald-500 shrink-0" />
               <span>Lịch Dòng Tiền & Hóa Đơn Sắp Tới (30 Ngày)</span>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -356,7 +368,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
             {upcomingInflows.map((item) => {
               const conf = item.isBill ? TYPE_CONFIG.BILL : TYPE_CONFIG[item.type] || TYPE_CONFIG.OTHER;
               const IconComp = conf.icon;
@@ -391,23 +403,23 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               return (
                 <div
                   key={item.id}
-                  className="p-4 rounded-xl border border-border/80 bg-card hover:border-emerald-500/40 hover:shadow-xs transition-all flex flex-col justify-between gap-3 relative group"
+                  className="p-4 min-w-0 rounded-xl border border-border/80 bg-card hover:border-emerald-500/40 hover:shadow-xs transition-all flex flex-col justify-between gap-3 relative group"
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
-                        className="text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1.5"
+                        className="text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1.5 whitespace-nowrap"
                         style={{
                           backgroundColor: conf.bg,
                           color: conf.color,
                           border: `1px solid ${conf.border}`,
                         }}
                       >
-                        <IconComp size={12} />
+                        <IconComp size={12} className="shrink-0" />
                         <span>{conf.label}</span>
                       </span>
 
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full ${badgeColor}`}>
+                      <span className={`whitespace-nowrap text-[10px] px-2 py-0.5 rounded-full ${badgeColor}`}>
                         {badgeText}
                       </span>
                     </div>
@@ -432,12 +444,12 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                   </div>
 
                   <div className="pt-2.5 border-t border-border/60 flex items-center justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-[10px] text-muted-foreground block">
                         {item.isBill ? "Số tiền hóa đơn:" : "Số tiền dự kiến:"}
                       </span>
                       <strong
-                        className={`font-extrabold text-sm ${
+                        className={`font-extrabold text-sm whitespace-nowrap ${
                           item.isBill ? "text-rose-600" : "text-emerald-600"
                         }`}
                       >
@@ -449,7 +461,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                     <button
                       type="button"
                       onClick={() => openCollectModal(item)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold text-white transition-all shadow-2xs flex items-center gap-1 active:scale-95 cursor-pointer ${
+                      className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold text-white transition-all shadow-2xs flex items-center gap-1 active:scale-95 cursor-pointer ${
                         item.isBill
                           ? "bg-rose-600 hover:bg-rose-700"
                           : "bg-emerald-600 hover:bg-emerald-700"
@@ -476,7 +488,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border pb-3">
           <div>
             <h3 className="font-bold text-base sm:text-lg text-foreground flex items-center gap-2">
-              <Banknote size={18} className="text-primary" />
+              <Banknote size={18} className="text-primary shrink-0" />
               <span>Danh Mục Dòng Tiền & Hóa Đơn Định Kỳ ({sources.length})</span>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -652,7 +664,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                         {source.isBill ? "Chi phí mỗi kỳ:" : "Số tiền dự kiến:"}
                       </span>
                       <strong
-                        className={`text-sm sm:text-base font-extrabold ${
+                        className={`text-sm sm:text-base font-extrabold whitespace-nowrap ${
                           source.isBill ? "text-rose-600" : "text-emerald-600"
                         }`}
                       >
@@ -718,16 +730,16 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
       {/* MODAL THÊM / SỬA NGUỒN DÒNG TIỀN HOẶC HÓA ĐƠN ĐỊNH KỲ */}
       {mounted && isFormOpen && typeof document !== "undefined" && createPortal(
         <DialogA11y onClose={() => setIsFormOpen(false)}>
-<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-backdrop-in">
           <div
-            className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto animate-scale-in"
+            className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain animate-scale-in"
             role="dialog"
             aria-modal="true"
           >
-            <div className="flex justify-between items-center border-b border-border pb-3">
-              <div>
+            <div className="flex justify-between items-center gap-2 border-b border-border pb-3">
+              <div className="min-w-0">
                 <h3 className="font-bold text-base sm:text-lg text-foreground flex items-center gap-2">
-                  <Banknote size={18} className="text-primary" />
+                  <Banknote size={18} className="text-primary shrink-0" />
                   <span>
                     {editingSource
                       ? "Chỉnh sửa lịch định kỳ"
@@ -743,7 +755,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               <button
                 type="button"
                 onClick={() => setIsFormOpen(false)}
-                className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 ✕
               </button>
@@ -946,7 +958,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               </div>
 
               {/* Ngày nhận / thanh toán */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-border">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-border">
                 {formFrequency === "MONTHLY" && (
                   <div>
                     <label className="block text-xs font-semibold text-muted-foreground mb-1">
@@ -1074,14 +1086,14 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
       {/* MODAL 1-CLICK: GHI NHẬN TIỀN VỀ HOẶC THANH TOÁN HÓA ĐƠN */}
       {mounted && collectTarget && typeof document !== "undefined" && createPortal(
         <DialogA11y onClose={() => setCollectTarget(null)}>
-<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-backdrop-in">
           <div
-            className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-scale-in"
+            className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain animate-scale-in"
             role="dialog"
             aria-modal="true"
           >
-            <div className="flex justify-between items-start border-b border-border pb-3">
-              <div>
+            <div className="flex justify-between items-start gap-2 border-b border-border pb-3">
+              <div className="min-w-0">
                 <h3 className="font-bold text-base sm:text-lg text-foreground flex items-center gap-2">
                   <span>{collectTarget.isBill ? "🧾" : "🎉"}</span>
                   <span>
@@ -1099,7 +1111,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               <button
                 type="button"
                 onClick={() => setCollectTarget(null)}
-                className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 ✕
               </button>

@@ -69,12 +69,12 @@ export function AddInvestmentForm({ wallets = [] }: { wallets?: any[] }) {
         ))}
       </datalist>
 
-      <div className="flex justify-between items-center mb-5 pb-3 border-b border-border">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-sm">
+      <div className="flex justify-between items-center gap-3 mb-5 pb-3 border-b border-border">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 shrink-0 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-sm">
             📈
           </div>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-lg font-bold text-foreground">Thêm tài sản đầu tư mới</h2>
             <p className="text-xs text-muted-foreground">Theo dõi danh mục đa dạng: cổ phiếu, crypto, vàng, quỹ...</p>
           </div>
@@ -83,7 +83,9 @@ export function AddInvestmentForm({ wallets = [] }: { wallets?: any[] }) {
           type="button"
           disabled={isBusy}
           onClick={() => setIsOpen(false)}
-          className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+          aria-label="Đóng biểu mẫu thêm tài sản"
+          title="Đóng"
+          className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
         >
           ✕
         </button>
@@ -112,7 +114,7 @@ export function AddInvestmentForm({ wallets = [] }: { wallets?: any[] }) {
             setLoading(false);
           }
         }}
-        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start"
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-end"
       >
         {/* Asset Type */}
         <div>
@@ -207,6 +209,7 @@ export function AddInvestmentForm({ wallets = [] }: { wallets?: any[] }) {
             disabled={isBusy}
             placeholder="VD: 120,000"
             showQuickButtons={false}
+            className="w-full bg-background rounded-xl px-3.5 py-2.5 text-foreground font-medium text-sm focus:outline-none border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
           />
         </div>
 
@@ -220,6 +223,7 @@ export function AddInvestmentForm({ wallets = [] }: { wallets?: any[] }) {
             disabled={isBusy}
             placeholder="VD: 150,000"
             showQuickButtons={false}
+            className="w-full bg-background rounded-xl px-3.5 py-2.5 text-foreground font-medium text-sm focus:outline-none border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
           />
         </div>
 
@@ -260,7 +264,7 @@ export function AddInvestmentForm({ wallets = [] }: { wallets?: any[] }) {
         )}
 
         {/* Note / Strategy */}
-        <div className={wallets.length > 0 ? "md:col-span-2" : "md:col-span-2 lg:col-span-4"}>
+        <div className={wallets.length > 0 ? "md:col-span-2" : "md:col-span-2 xl:col-span-4"}>
           <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
             Ghi chú chiến lược (Tùy chọn)
           </label>
@@ -273,7 +277,7 @@ export function AddInvestmentForm({ wallets = [] }: { wallets?: any[] }) {
           />
         </div>
 
-        <div className="md:col-span-2 lg:col-span-4 flex justify-end gap-3 mt-3 pt-3 border-t border-border">
+        <div className="md:col-span-2 xl:col-span-4 flex flex-wrap justify-end gap-3 mt-3 pt-3 border-t border-border">
           <button
             type="button"
             disabled={isBusy}

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils";
 import { getDebtLogs, splitDebtByLog } from "@/actions/debts";
 import { toast } from "sonner";
+import { DialogA11y } from "@/components/ui/dialog-a11y";
 
 type DebtLogWithTx = {
   id: string;
@@ -146,13 +147,7 @@ export function DebtLogModal({
     return () => { document.body.style.overflow = prev; };
   }, [open]);
 
-  // ESC to close
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") handleClose(); };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [open]);
+  // ESC to close + focus trap: handled by <DialogA11y> below
 
   const remaining = debtAmount !== undefined && debtPaidAmount !== undefined
     ? Math.max(0, debtAmount - debtPaidAmount)
@@ -180,36 +175,37 @@ export function DebtLogModal({
     <>
       {trigger}
       {createPortal(
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+        <DialogA11y onClose={handleClose}>
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-backdrop-in">
           {/* Backdrop click to close */}
           <div className="absolute inset-0" onClick={handleClose} aria-hidden />
 
           {/* Modal panel */}
           <div
-            className="relative bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col animate-scale-in z-10"
+            className="relative bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg max-h-[85dvh] flex flex-col overflow-hidden animate-scale-in z-10"
             role="dialog"
             aria-modal="true"
             aria-labelledby="debt-log-title"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
-              <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-border shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
                   <History size={16} className="text-primary" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h2 id="debt-log-title" className="font-bold text-base text-foreground">
                     Lịch sử khoản nợ
                   </h2>
-                  <p className="text-xs text-muted-foreground">{debtPerson}</p>
+                  <p className="text-xs text-muted-foreground break-words">{debtPerson}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={handleClose}
                 aria-label="Đóng"
-                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-muted-foreground hover:text-foreground cursor-pointer"
+                className="shrink-0 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -217,9 +213,9 @@ export function DebtLogModal({
 
             {/* Summary strip */}
             {(debtAmount !== undefined || totalPaid > 0) && (
-              <div className="flex items-center gap-3 px-5 py-2.5 bg-slate-50 dark:bg-slate-800/40 border-b border-border/60 text-xs shrink-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 bg-slate-50 dark:bg-slate-800/40 border-b border-border/60 text-xs shrink-0">
                 {debtAmount !== undefined && (
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 whitespace-nowrap">
                     <span className="text-muted-foreground">Tổng nợ:</span>
                     <span className="font-bold text-foreground">{formatCurrency(debtAmount)}</span>
                   </div>
@@ -227,7 +223,7 @@ export function DebtLogModal({
                 {totalPaid > 0 && (
                   <>
                     <span className="text-border">·</span>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 whitespace-nowrap">
                       <span className="text-muted-foreground">Đã trả:</span>
                       <span className="font-bold text-emerald-600">{formatCurrency(totalPaid)}</span>
                     </div>
@@ -236,7 +232,7 @@ export function DebtLogModal({
                 {remaining !== null && remaining > 0 && (
                   <>
                     <span className="text-border">·</span>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 whitespace-nowrap">
                       <span className="text-muted-foreground">Còn lại:</span>
                       <span className="font-bold text-rose-600">{formatCurrency(remaining)}</span>
                     </div>
@@ -284,8 +280,8 @@ export function DebtLogModal({
                           className={`rounded-xl border p-3.5 space-y-2.5 ${cfg.cardClass}`}
                         >
                           {/* Top: badge + amount */}
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2 flex-wrap">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="flex items-center gap-2 flex-wrap min-w-0">
                               <span className="text-base leading-none">{cfg.icon}</span>
                               <span
                                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider ${cfg.badgeClass}`}
@@ -312,7 +308,7 @@ export function DebtLogModal({
 
                           {/* Description box */}
                           <div className="text-xs text-foreground bg-white/70 dark:bg-slate-900/60 rounded-xl p-3 border border-border/70 space-y-1">
-                            <div className="flex items-center justify-between text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
                               <span className="flex items-center gap-1 text-primary">
                                 <span>📝</span>
                                 <span>Mô tả chi tiết</span>
@@ -321,7 +317,7 @@ export function DebtLogModal({
                                 {formatDateTime(log.recordedAt || log.createdAt)}
                               </span>
                             </div>
-                            <p className="text-xs leading-relaxed text-foreground font-medium pt-0.5">
+                            <p className="text-xs leading-relaxed text-foreground font-medium pt-0.5 break-words">
                               {log.note
                                 ? log.note.replace(/\[SCHEDULE:.*?\]/g, "").trim()
                                 : log.type === "PAYMENT"
@@ -337,7 +333,7 @@ export function DebtLogModal({
                           {/* Linked transaction card */}
                           {log.txId && (
                             <div className="rounded-lg border border-border/70 bg-white/60 dark:bg-slate-900/40 overflow-hidden">
-                              <div className="flex items-center justify-between px-3 py-2 gap-2">
+                              <div className="flex flex-wrap items-center justify-between px-3 py-2 gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
                                   <Link2 size={11} className="text-muted-foreground shrink-0" />
                                   {log.tx ? (
@@ -393,7 +389,7 @@ export function DebtLogModal({
 
                           {/* TOPUP Split button */}
                           {log.type === "TOPUP" && (
-                            <div className="flex items-center justify-between pt-1 border-t border-border/50">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/50">
                               <span className="text-[10px] text-muted-foreground italic">
                                 Khoản tiền đã gộp thêm
                               </span>
@@ -430,7 +426,7 @@ export function DebtLogModal({
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-3 border-t border-border shrink-0 flex items-center justify-between">
+            <div className="px-5 py-3 border-t border-border shrink-0 flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-muted-foreground">
                 {logs.length} sự kiện được ghi nhận
               </p>
@@ -443,7 +439,8 @@ export function DebtLogModal({
               </button>
             </div>
           </div>
-        </div>,
+        </div>
+        </DialogA11y>,
         document.body
       )}
     </>

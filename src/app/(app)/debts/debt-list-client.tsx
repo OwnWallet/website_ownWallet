@@ -93,10 +93,10 @@ function DebtPanel({
   return (
     <div className="flex flex-col bg-card/60 rounded-2xl border border-border/80 p-3 sm:p-4 shadow-2xs">
       {/* Sticky Panel Header inside Column */}
-      <div className="sticky top-0 z-10 bg-card/95 backdrop-blur-xs pb-3 mb-2 border-b border-border flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="sticky top-16 z-10 bg-card/95 backdrop-blur-xs pb-3 mb-2 border-b border-border flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <div
-            className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+            className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center ${
               isOwe ? "bg-rose-100 text-rose-600" : "bg-emerald-100 text-emerald-600"
             }`}
           >
@@ -403,7 +403,7 @@ export function DebtListClient({ owes, oweds, wallets = [] }: DebtListClientProp
               <TrendingDown size={14} className="text-rose-600" />
               <span>Tôi nợ</span>
               <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                   activeTab === "OWE" ? "bg-rose-100 text-rose-700 font-extrabold" : "bg-slate-200 text-slate-600"
                 }`}
               >
@@ -423,7 +423,7 @@ export function DebtListClient({ owes, oweds, wallets = [] }: DebtListClientProp
               <TrendingUp size={14} className="text-emerald-600" />
               <span>Người nợ tôi</span>
               <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                   activeTab === "OWED"
                     ? "bg-emerald-100 text-emerald-700 font-extrabold"
                     : "bg-slate-200 text-slate-600"
@@ -603,7 +603,7 @@ export function DebtListClient({ owes, oweds, wallets = [] }: DebtListClientProp
         </div>
       ) : (
         // Split 2-Column Mode
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
           <DebtPanel
             type="OWE"
             list={filteredOwes}

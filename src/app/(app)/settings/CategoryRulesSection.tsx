@@ -40,7 +40,7 @@ export function CategoryRulesSection() {
   return (
     <section className="space-y-3">
       <div className="flex items-center gap-2">
-        <Pin size={18} className="text-primary" />
+        <Pin size={18} className="text-primary shrink-0" />
         <h2 className="text-lg font-bold">Quy tắc phân loại (tự học khi Import)</h2>
       </div>
 
@@ -64,7 +64,7 @@ export function CategoryRulesSection() {
             {rules.map((rule) => (
               <li key={rule.id} className="flex items-center justify-between gap-3 px-3 py-2 text-xs bg-card">
                 <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                  <code className="font-mono font-semibold text-foreground bg-muted/60 px-1.5 py-0.5 rounded">
+                  <code className="font-mono font-semibold text-foreground bg-muted/60 px-1.5 py-0.5 rounded break-all">
                     {rule.keyword}
                   </code>
                   <span className="text-muted-foreground">→</span>

@@ -9,6 +9,7 @@ import { CashFlowManager } from "./cash-flow-manager";
 import { RecurringSuggestions, type RecurringItem } from "./recurring-suggestions";
 import { loadRecurringPatterns, buildRecurringItems } from "@/lib/recurring-db";
 import { formatCurrency, formatCurrencyCompact, formatMetric } from "@/lib/utils";
+import { FitAmount } from "@/components/ui/fit-amount";
 import {
   Banknote,
   Wallet,
@@ -107,15 +108,15 @@ export default async function CashFlowPage() {
       {/* Banner Vị Thế Tiền Mặt Ròng Sau Bù Trừ Nợ & Dòng Tiền Tương Lai */}
       <div className="rounded-2xl p-5 sm:p-6 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 text-white shadow-xl border border-slate-800 relative overflow-hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                 Net Cash Position
               </span>
               <span className="text-xs text-slate-400">Vị thế tiền mặt thực tế sau bù trừ</span>
             </div>
-            <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white pt-1">
-              {formatCurrency(data.netAvailableCash)}
+            <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white pt-1 min-w-0">
+              <FitAmount>{formatCurrency(data.netAvailableCash)}</FitAmount>
             </h2>
             <p className="text-xs text-slate-400 max-w-xl leading-relaxed">
               Tổng tiền mặt thực sự thuộc về bạn sau khi tính các khoản người khác nợ sắp thu về và trừ đi các nghĩa vụ nợ phải thanh toán.
@@ -160,75 +161,75 @@ export default async function CashFlowPage() {
       {/* KHỐI CẤP ĐỘ THANH KHOẢN VÀ CÂN BẰNG DÒNG TIỀN HÀNG THÁNG */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
         {/* Cột 1: 4 Cấp độ Thanh khoản Tài chính */}
-        <div className="p-5 rounded-2xl border border-border bg-card shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-border pb-3">
-            <div>
+        <div className="p-5 rounded-2xl border border-border bg-card shadow-xs space-y-4 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+            <div className="min-w-0">
               <h3 className="font-bold text-base text-foreground flex items-center gap-2">
-                <Layers size={18} className="text-teal-600" />
+                <Layers size={18} className="text-teal-600 shrink-0" />
                 <span>4 Cấp độ Thanh khoản Tài sản</span>
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Đánh giá mức độ chuyển đổi thành tiền mặt của toàn bộ tài sản
               </p>
             </div>
-            <span className="text-xs font-extrabold text-foreground">
+            <span className="text-xs font-extrabold text-foreground shrink-0 whitespace-nowrap">
               Tổng: {formatCurrencyCompact(data.liquidityTiers.totalWealth)}
             </span>
           </div>
 
           <div className="space-y-3">
             {/* Cấp 1 */}
-            <div className="p-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/40 dark:bg-emerald-950/20 flex items-center justify-between">
-              <div className="space-y-0.5">
+            <div className="p-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/40 dark:bg-emerald-950/20 flex items-center justify-between gap-2">
+              <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span className="w-2 h-2 shrink-0 rounded-full bg-emerald-500"></span>
                   <p className="text-xs font-bold text-foreground">Cấp 1 · Tiền mặt tức thời</p>
                 </div>
                 <p className="text-[11px] text-muted-foreground">Ví tiền, tài khoản thanh toán ({data.wallets.filter((w) => w.tier === "INSTANT").length} tài khoản)</p>
               </div>
-              <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
+              <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
                 {formatCurrency(data.liquidityTiers.tier1Instant)}
               </p>
             </div>
 
             {/* Cấp 2 */}
-            <div className="p-3.5 rounded-xl border border-purple-200/80 bg-purple-50/40 dark:bg-purple-950/20 flex items-center justify-between">
-              <div className="space-y-0.5">
+            <div className="p-3.5 rounded-xl border border-purple-200/80 bg-purple-50/40 dark:bg-purple-950/20 flex items-center justify-between gap-2">
+              <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-purple-500"></span>
+                  <span className="w-2 h-2 shrink-0 rounded-full bg-purple-500"></span>
                   <p className="text-xs font-bold text-foreground">Cấp 2 · Tiền gửi & Quỹ dự phòng</p>
                 </div>
                 <p className="text-[11px] text-muted-foreground">Tiết kiệm có kỳ hạn, quỹ khẩn cấp sinh tồn</p>
               </div>
-              <p className="text-sm font-bold text-purple-700 dark:text-purple-300">
+              <p className="text-sm font-bold text-purple-700 dark:text-purple-300 shrink-0 whitespace-nowrap">
                 {formatCurrency(data.liquidityTiers.tier2Savings)}
               </p>
             </div>
 
             {/* Cấp 3 */}
-            <div className="p-3.5 rounded-xl border border-blue-200/80 bg-blue-50/40 dark:bg-blue-950/20 flex items-center justify-between">
-              <div className="space-y-0.5">
+            <div className="p-3.5 rounded-xl border border-blue-200/80 bg-blue-50/40 dark:bg-blue-950/20 flex items-center justify-between gap-2">
+              <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                  <span className="w-2 h-2 shrink-0 rounded-full bg-blue-500"></span>
                   <p className="text-xs font-bold text-foreground">Cấp 3 · Cho vay sắp thu hồi</p>
                 </div>
                 <p className="text-[11px] text-muted-foreground">Khoản người khác nợ (Thu hồi theo sổ nợ)</p>
               </div>
-              <p className="text-sm font-bold text-blue-700 dark:text-blue-300">
+              <p className="text-sm font-bold text-blue-700 dark:text-blue-300 shrink-0 whitespace-nowrap">
                 {formatCurrency(data.liquidityTiers.tier3Receivables)}
               </p>
             </div>
 
             {/* Cấp 4 */}
-            <div className="p-3.5 rounded-xl border border-amber-200/80 bg-amber-50/40 dark:bg-amber-950/20 flex items-center justify-between">
-              <div className="space-y-0.5">
+            <div className="p-3.5 rounded-xl border border-amber-200/80 bg-amber-50/40 dark:bg-amber-950/20 flex items-center justify-between gap-2">
+              <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                  <span className="w-2 h-2 shrink-0 rounded-full bg-amber-500"></span>
                   <p className="text-xs font-bold text-foreground">Cấp 4 · Tài sản đầu tư sinh lời</p>
                 </div>
                 <p className="text-[11px] text-muted-foreground">Cổ phiếu, vàng, crypto ({sourcesData.investments.length} danh mục)</p>
               </div>
-              <p className="text-sm font-bold text-amber-700 dark:text-amber-300">
+              <p className="text-sm font-bold text-amber-700 dark:text-amber-300 shrink-0 whitespace-nowrap">
                 {formatCurrency(data.liquidityTiers.tier4Investments)}
               </p>
             </div>
@@ -237,7 +238,7 @@ export default async function CashFlowPage() {
           {/* Phân bổ tỷ trọng tiền mặt tinh gọn (không lặp lại thẻ ngân hàng) */}
           {data.wallets.length > 0 && (
             <div className="pt-2 border-t border-border space-y-2">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-muted-foreground font-medium">Tỷ trọng tiền mặt giữa các ví:</span>
                 <Link href="/wallets" className="text-primary font-bold hover:underline flex items-center gap-1">
                   <span>Quản lý ví</span>
@@ -251,7 +252,7 @@ export default async function CashFlowPage() {
                     key={w.id}
                     title={`${w.name}: ${formatCurrency(w.balance)} (${formatMetric(w.percentOfTotal)}%)`}
                     style={{
-                      width: `${w.percentOfTotal}%`,
+                      width: `${Math.max(0, w.percentOfTotal)}%`,
                       backgroundColor: w.color,
                     }}
                     className="h-full transition-all duration-500 hover:opacity-85"
@@ -273,12 +274,12 @@ export default async function CashFlowPage() {
         </div>
 
         {/* Cột 2: Cân bằng Dòng tiền Hàng tháng & Gợi ý Thông Minh */}
-        <div className="space-y-6">
+        <div className="space-y-6 min-w-0">
           <div className="p-5 rounded-2xl border border-border bg-card shadow-xs space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div>
+            <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+              <div className="min-w-0">
                 <h3 className="font-bold text-base text-foreground flex items-center gap-2">
-                  <Receipt size={18} className="text-orange-500" />
+                  <Receipt size={18} className="text-orange-500 shrink-0" />
                   <span>Cân bằng Dòng tiền Hàng tháng</span>
                 </h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
@@ -287,32 +288,32 @@ export default async function CashFlowPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 space-y-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-xl min-w-0 overflow-hidden bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 space-y-1">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                  <ArrowDownRight size={14} />
+                  <ArrowDownRight size={14} className="shrink-0" />
                   <span>Dòng tiền vào TB</span>
                 </div>
-                <p className="text-lg font-black text-foreground">
-                  +{formatCurrency(data.averageMonthlyIncome)}
+                <p className="text-lg font-black text-foreground min-w-0">
+                  <FitAmount>+{formatCurrency(data.averageMonthlyIncome)}</FitAmount>
                 </p>
                 <p className="text-[10px] text-muted-foreground">Thực tế 3 tháng gần nhất</p>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/80 space-y-1">
+              <div className="p-3.5 rounded-xl min-w-0 overflow-hidden bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/80 space-y-1">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-rose-700 dark:text-rose-300">
-                  <ArrowUpRight size={14} />
+                  <ArrowUpRight size={14} className="shrink-0" />
                   <span>Mức chi tiêu TB</span>
                 </div>
-                <p className="text-lg font-black text-foreground">
-                  −{formatCurrency(data.monthlyBurnRate)}
+                <p className="text-lg font-black text-foreground min-w-0">
+                  <FitAmount>−{formatCurrency(data.monthlyBurnRate)}</FitAmount>
                 </p>
                 <p className="text-[10px] text-muted-foreground">Tốc độ tiêu tiền hàng tháng</p>
               </div>
             </div>
 
             <div className="p-4 rounded-xl border border-border bg-slate-50/50 dark:bg-slate-900/40 space-y-2.5">
-              <div className="flex justify-between items-center text-xs">
+              <div className="flex flex-wrap justify-between items-center gap-x-2 gap-y-0.5 text-xs">
                 <span className="text-muted-foreground">Dòng tiền dôi dư ròng (Net FCF):</span>
                 <strong
                   className={`font-black text-sm ${
@@ -324,7 +325,7 @@ export default async function CashFlowPage() {
                 </strong>
               </div>
 
-              <div className="flex justify-between items-center text-xs">
+              <div className="flex flex-wrap justify-between items-center gap-x-2 gap-y-0.5 text-xs">
                 <span className="text-muted-foreground">Cash Runway sinh tồn:</span>
                 <span className="font-bold text-foreground">
                   {data.runwayMonths >= 99 ? "Vô hạn" : `${formatMetric(data.runwayMonths)} tháng`} ({data.runwayStatus.label})
@@ -336,7 +337,7 @@ export default async function CashFlowPage() {
           {/* Gợi ý Tối ưu hóa Dòng tiền */}
           <div className="p-5 rounded-2xl border border-border bg-card shadow-xs space-y-3">
             <div className="flex items-center gap-2 border-b border-border pb-3">
-              <Lightbulb size={18} className="text-amber-500" />
+              <Lightbulb size={18} className="text-amber-500 shrink-0" />
               <h3 className="font-bold text-base text-foreground">Gợi ý Tối ưu Dòng tiền</h3>
             </div>
 
