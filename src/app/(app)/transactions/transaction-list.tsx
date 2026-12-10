@@ -450,14 +450,14 @@ export function TransactionList({
  return (
  <div className="space-y-6">
  {/* ─── 1. TOP SUMMARY KPI CARDS ────────────────────────────────── */}
- <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+ <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4">
         {/* Thu nhập */}
-        <div className="card p-4 sm:p-5 flex flex-col justify-between border-emerald-500/20 bg-emerald-500/5">
-          <div className="flex items-center justify-between text-muted">
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+        <div className="card p-4 sm:p-5 flex flex-col justify-between min-w-0 overflow-hidden border-emerald-500/20 bg-emerald-500/5">
+          <div className="flex items-center justify-between gap-2 text-muted">
+            <span className="min-w-0 text-xs font-bold uppercase tracking-wider text-emerald-700">
               Tổng thu nhập
             </span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 flex items-center justify-center text-emerald-600 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 flex items-center justify-center shrink-0 text-emerald-600 shadow-2xs">
               <TrendingUp size={18} />
             </div>
           </div>
@@ -472,12 +472,12 @@ export function TransactionList({
         </div>
 
         {/* Chi tiêu */}
-        <div className="card p-4 sm:p-5 flex flex-col justify-between border-rose-500/20 bg-rose-500/5">
-          <div className="flex items-center justify-between text-muted">
-            <span className="text-xs font-bold uppercase tracking-wider text-rose-700">
+        <div className="card p-4 sm:p-5 flex flex-col justify-between min-w-0 overflow-hidden border-rose-500/20 bg-rose-500/5">
+          <div className="flex items-center justify-between gap-2 text-muted">
+            <span className="min-w-0 text-xs font-bold uppercase tracking-wider text-rose-700">
               Tổng chi tiêu
             </span>
-            <div className="w-9 h-9 rounded-xl bg-rose-500/15 flex items-center justify-center text-rose-600 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-rose-500/15 flex items-center justify-center shrink-0 text-rose-600 shadow-2xs">
               <TrendingDown size={18} />
             </div>
           </div>
@@ -492,29 +492,31 @@ export function TransactionList({
         </div>
 
         {/* Số dư lũy kế (Đầu kỳ + Ròng kỳ này) */}
-        <div className="card p-4 sm:p-5 flex flex-col justify-between border-amber-500/20 bg-amber-500/5">
-          <div className="flex items-center justify-between text-muted">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
+        <div className="card p-4 sm:p-5 flex flex-col justify-between min-w-0 overflow-hidden border-amber-500/20 bg-amber-500/5">
+          <div className="flex items-center justify-between gap-2 text-muted">
+            <span className="min-w-0 text-xs font-bold uppercase tracking-wider text-amber-700">
               {summary.balanceLabel} ({summary.currLabel})
             </span>
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 flex items-center justify-center text-amber-600 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 flex items-center justify-center shrink-0 text-amber-600 shadow-2xs">
               <CreditCard size={18} />
             </div>
           </div>
           <div className="mt-3">
             <p
-              className={`text-xl sm:text-2xl xl:text-3xl font-black truncate tabular-nums tracking-tight ${
+              className={`text-xl sm:text-2xl xl:text-3xl font-black min-w-0 tabular-nums tracking-tight ${
                 summary.closingCumulativeBalance >= 0 ? "text-amber-700" : "text-rose-700"
               }`}
             >
-              {summary.closingCumulativeBalance > 0 ? "+" : ""}
-              {formatCurrency(summary.closingCumulativeBalance)}
+              <FitAmount>
+                {summary.closingCumulativeBalance > 0 ? "+" : ""}
+                {formatCurrency(summary.closingCumulativeBalance)}
+              </FitAmount>
             </p>
             <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1 break-words">
               Đầu kỳ: {summary.openingCumulativeBalance >= 0 ? "+" : "-"}{formatCurrencyCompact(Math.abs(summary.openingCumulativeBalance))} · Trong kỳ: {summary.balanceChange >= 0 ? "+" : "-"}{formatCurrencyCompact(Math.abs(summary.balanceChange))}
             </p>
             {summary.creditDebt > 0 && (
-              <p className="text-xs text-indigo-700 font-semibold mt-0.5">
+              <p className="text-xs text-indigo-700 font-semibold mt-0.5 break-words">
                 Dư nợ thẻ tín dụng (tính riêng): {formatCurrencyCompact(summary.creditDebt)}
               </p>
             )}
@@ -522,12 +524,12 @@ export function TransactionList({
         </div>
 
         {/* TB Chi tiêu / Ngày */}
-        <div className="card p-4 sm:p-5 flex flex-col justify-between border-primary/20 bg-primary/5">
-          <div className="flex items-center justify-between text-muted">
-            <span className="text-xs font-bold uppercase tracking-wider text-primary">
+        <div className="card p-4 sm:p-5 flex flex-col justify-between min-w-0 overflow-hidden border-primary/20 bg-primary/5">
+          <div className="flex items-center justify-between gap-2 text-muted">
+            <span className="min-w-0 text-xs font-bold uppercase tracking-wider text-primary">
               TB Chi tiêu / Ngày
             </span>
-            <div className="w-9 h-9 rounded-xl bg-primary/15 flex items-center justify-center text-primary shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-primary/15 flex items-center justify-center shrink-0 text-primary shadow-2xs">
               <Clock size={18} />
             </div>
           </div>
@@ -545,9 +547,9 @@ export function TransactionList({
       {/* ─── 2. TABLE CONTROLS ─────────────────── */}
       <div className="card p-4 border-border/80 shadow-xs bg-card">
         {/* Search, Type, Category, Sort, and View Mode */}
-        <div className="flex flex-col md:flex-row gap-3 items-center justify-between">
+        <div className="flex flex-wrap items-center gap-2.5">
  {/* Search Bar */}
- <div className="relative flex-1 w-full">
+ <div className="relative flex-1 min-w-[200px]">
  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
  <input
  type="search"
@@ -601,7 +603,7 @@ export function TransactionList({
  </div>
 
  {/* Category Filter */}
- <div className="w-full md:w-auto shrink-0">
+ <div className="w-full sm:w-auto shrink-0">
  <StyledSelect
  value={selectedCategory}
  onChange={(val) => {
@@ -615,13 +617,13 @@ export function TransactionList({
  label: `${c.icon || "📂"} ${c.name} (${c.type === "INCOME" ? "Thu" : "Chi"})`,
  })),
  ]}
- className="w-full md:w-56"
+ className="w-full sm:w-56"
  />
  </div>
 
  {/* Sorting Dropdown */}
- <div className="flex items-center gap-1.5 w-full md:w-auto shrink-0">
- <span className="text-xs text-muted-foreground flex items-center gap-1">
+ <div className="flex items-center gap-1.5 w-full sm:w-auto shrink-0">
+ <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0 whitespace-nowrap">
  <ArrowUpDown size={13} /> Sắp xếp:
  </span>
  <StyledSelect
@@ -633,7 +635,7 @@ export function TransactionList({
  { value: "amount-desc", label: "Số tiền: Lớn nhất trước" },
  { value: "amount-asc", label: "Số tiền: Nhỏ nhất trước" },
  ]}
- className="w-48"
+ className="flex-1 sm:flex-none w-full sm:w-44"
  />
  </div>
 
@@ -723,12 +725,12 @@ export function TransactionList({
  {paginatedDays.map((group) => (
  <div
  key={group.dateKey}
- className="card overflow-hidden border border-border/90 shadow-xs hover:border-primary/40 transition-colors"
+ className="card p-0 overflow-hidden border border-border/90 shadow-xs hover:border-primary/40 transition-colors"
  >
  {/* Day Header with Daily Spending & Income Total */}
  <div className="px-4 py-3 bg-slate-50/90 border-b border-border/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
  {/* Left: Date info */}
- <div className="flex items-center gap-2.5">
+ <div className="flex items-center gap-2.5 min-w-0">
  <input
  type="checkbox"
  className="w-4 h-4 rounded border-border-strong text-primary focus:ring-primary/30 cursor-pointer accent-primary shrink-0"
@@ -737,7 +739,7 @@ export function TransactionList({
  title="Chọn tất cả giao dịch trong ngày này"
  />
  <div
- className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold ${
+ className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold ${
  group.dayHeader.isToday
  ? "bg-primary text-primary-foreground ring-2 ring-primary/30"
  : "bg-slate-200 text-foreground"
@@ -745,8 +747,8 @@ export function TransactionList({
  >
  {group.dateObj.getDate()}
  </div>
- <div>
- <div className="flex items-center gap-2">
+ <div className="min-w-0">
+ <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
  <span className="text-sm font-bold text-foreground">
  {group.dayHeader.title}
  </span>
@@ -766,14 +768,14 @@ export function TransactionList({
  </div>
 
  {/* Right: Daily Totals (Highlighted) */}
- <div className="flex items-center gap-3 sm:gap-4 self-end sm:self-center">
+ <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-4 self-end sm:self-center">
  {/* Daily Expense Total */}
  {group.totalExpense > 0 && (
  <div className="text-right">
  <span className="text-[10px] uppercase font-bold text-muted-foreground block">
  Tổng tiền chi trong ngày
  </span>
- <span className="text-sm md:text-base font-extrabold text-rose-600 ">
+ <span className="text-sm md:text-base font-extrabold text-rose-600 tabular-nums whitespace-nowrap">
  -{formatCurrency(group.totalExpense)}
  </span>
  </div>
@@ -785,7 +787,7 @@ export function TransactionList({
  <span className="text-[10px] uppercase font-bold text-muted-foreground block">
  Tổng tiền thu trong ngày
  </span>
- <span className="text-sm md:text-base font-extrabold text-emerald-600 ">
+ <span className="text-sm md:text-base font-extrabold text-emerald-600 tabular-nums whitespace-nowrap">
  +{formatCurrency(group.totalIncome)}
  </span>
  </div>
@@ -798,12 +800,12 @@ export function TransactionList({
  {group.items.map((tx) => (
  <div
  key={tx.id}
- className={`p-3.5 sm:px-4 flex items-center justify-between gap-3 transition-colors group ${
+ className={`p-3.5 sm:px-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-2 transition-colors group ${
  selectedIds.has(tx.id) ? "bg-primary/5 hover:bg-primary/10" : "hover:bg-slate-50/70"
  }`}
  >
  {/* Left: Checkbox + Icon + Description + Category + Time */}
- <div className="flex items-center gap-3 min-w-0 flex-1">
+ <div className="flex items-center gap-3 min-w-0 flex-1 basis-[220px] sm:basis-auto">
  <input
  type="checkbox"
  className="w-4 h-4 rounded border-border-strong text-primary focus:ring-primary/30 cursor-pointer accent-primary shrink-0"
@@ -943,11 +945,11 @@ export function TransactionList({
  </div>
 
  {/* Right: Amount & Actions */}
- <div className="flex items-center gap-3 shrink-0">
+ <div className="flex items-center gap-3 shrink-0 ml-auto">
  {/* Amount */}
  <div className="text-right">
  <span
- className={`text-sm md:text-base font-extrabold ${
+ className={`text-sm md:text-base font-extrabold tabular-nums whitespace-nowrap ${
  tx.type === "INCOME" ? "text-emerald-600" : "text-rose-600"
  }`}
  >
@@ -988,6 +990,8 @@ export function TransactionList({
   ) : (
   /* ─── VIEW 2: FLAT TABLE VIEW ──────────────────────────────── */
   <div className="bg-card border border-border rounded-xl overflow-hidden shadow-xs">
+   <div className="overflow-x-auto">
+   <div className="min-w-[780px]">
     {/* Table Header */}
     <div className="grid grid-cols-12 px-4 py-3 border-b border-border bg-slate-50 text-xs font-bold text-muted-foreground uppercase tracking-wider items-center">
       <div className="col-span-1 flex items-center">
@@ -999,10 +1003,10 @@ export function TransactionList({
           title="Chọn tất cả giao dịch"
         />
       </div>
-      <span className="col-span-4 md:col-span-4">Giao dịch / Ghi chú</span>
-      <span className="col-span-3 md:col-span-3">Danh mục</span>
-      <span className="hidden md:block md:col-span-2">Ngày & Giờ</span>
-      <span className="col-span-4 md:col-span-2 text-right">Số tiền & Thao tác</span>
+      <span className="col-span-3">Giao dịch / Ghi chú</span>
+      <span className="col-span-3">Danh mục</span>
+      <span className="col-span-2">Ngày & Giờ</span>
+      <span className="col-span-3 text-right">Số tiền & Thao tác</span>
     </div>
 
     {/* Table Rows */}
@@ -1025,7 +1029,7 @@ export function TransactionList({
           </div>
 
           {/* Transaction Name & Icon */}
-          <div className="col-span-4 md:col-span-4 flex items-center gap-3 min-w-0 pr-2">
+          <div className="col-span-3 flex items-center gap-3 min-w-0 pr-2">
             <div
               className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0 border border-border/60"
               style={{ backgroundColor: `${tx.category?.color || "#ea580c"}20` }}
@@ -1036,14 +1040,11 @@ export function TransactionList({
               <p className="font-bold text-foreground truncate">
                 {parseTransactionNote(tx.note || tx.description, tx.category?.name).description || tx.category?.name || "Giao dịch"}
               </p>
-              <p className="text-xs text-muted-foreground truncate md:hidden">
-                {formatDate(tx.recordedAt)} · {formatTime(tx.recordedAt)}
-              </p>
             </div>
           </div>
 
           {/* Category & Wallet Pill */}
-          <div className="col-span-3 md:col-span-3 flex flex-wrap items-center gap-1.5">
+          <div className="col-span-3 min-w-0 flex flex-wrap items-center gap-1.5 pr-2">
             <span
               className="inline-block text-xs px-2.5 py-0.5 rounded-full font-semibold truncate max-w-full"
               style={{
@@ -1118,21 +1119,21 @@ export function TransactionList({
           </div>
 
           {/* Date & Time (Desktop) */}
-          <div className="hidden md:block md:col-span-2 text-xs text-muted-foreground">
+          <div className="col-span-2 text-xs text-muted-foreground">
             <span className="font-medium text-foreground block">{formatDate(tx.recordedAt)}</span>
             <span>{formatTime(tx.recordedAt)}</span>
           </div>
 
           {/* Amount & Actions */}
-          <div className="col-span-4 md:col-span-2 flex items-center justify-end gap-2">
-            <div className="flex items-center gap-1">
+          <div className="col-span-3 flex items-center justify-end gap-2 min-w-0">
+            <div className="flex items-center gap-1 min-w-0">
               {tx.type === "INCOME" ? (
                 <ArrowUpRight size={15} className="text-emerald-600 shrink-0" />
               ) : (
                 <ArrowDownLeft size={15} className="text-rose-600 shrink-0" />
               )}
               <span
-                className={`font-extrabold text-xs sm:text-sm md:text-base ${
+                className={`font-extrabold text-sm md:text-base tabular-nums whitespace-nowrap ${
                   tx.type === "INCOME" ? "text-emerald-600" : "text-rose-600"
                 }`}
               >
@@ -1142,7 +1143,7 @@ export function TransactionList({
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               <Link
                 href={`/transactions/${tx.id}/edit`}
                 title="Chỉnh sửa"
@@ -1167,12 +1168,14 @@ export function TransactionList({
         </div>
       ))}
     </div>
+   </div>
+   </div>
   </div>
  )}
 
  {/* ─── 4. PAGINATION CONTROLS ─────────────────────────────────── */}
  {totalPages > 1 && (
- <div className="card p-3.5 border-border flex items-center justify-between text-xs text-muted-foreground bg-card">
+ <div className="card p-3.5 border-border flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground bg-card">
  <span>
  {viewMode === "grouped" ? (
  <>
@@ -1192,18 +1195,18 @@ export function TransactionList({
  disabled={currentPage === 1}
  aria-label="Trang trước"
  onClick={() => setPage((p) => Math.max(1, p - 1))}
- className="p-2.5 sm:p-1.5 rounded-md bg-elevated border border-border text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+ className="p-2.5 sm:p-1.5 rounded-md bg-elevated border border-border text-foreground enabled:hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
  >
  <ChevronLeft size={16} />
  </button>
- <span className="px-3 py-1 font-bold text-foreground bg-primary/10 rounded-md border border-primary/20">
+ <span className="px-3 py-1 font-bold text-foreground bg-primary/10 rounded-md border border-primary/20 whitespace-nowrap">
  Trang {currentPage} / {totalPages}
  </span>
  <button
  disabled={currentPage === totalPages}
  aria-label="Trang sau"
  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
- className="p-2.5 sm:p-1.5 rounded-md bg-elevated border border-border text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+ className="p-2.5 sm:p-1.5 rounded-md bg-elevated border border-border text-foreground enabled:hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
  >
  <ChevronRight size={16} />
  </button>

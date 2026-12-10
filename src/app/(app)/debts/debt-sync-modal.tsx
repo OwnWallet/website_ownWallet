@@ -390,19 +390,19 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
 
       {mounted && isOpen && typeof document !== "undefined" && createPortal(
         <DialogA11y onClose={() => setIsOpen(false)}>
-<div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-fade-in">
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-backdrop-in">
           <div
-            className="bg-card border border-border shadow-2xl rounded-2xl max-w-3xl w-full flex flex-col max-h-[92vh] overflow-hidden animate-scale-in text-foreground"
+            className="bg-card border border-border shadow-2xl rounded-2xl max-w-3xl w-full flex flex-col max-h-[92dvh] overflow-hidden animate-scale-in text-foreground"
             role="dialog"
             aria-modal="true"
           >
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 border-b border-border flex items-start justify-between bg-card shrink-0">
-              <div className="flex items-center gap-3">
+            <div className="p-4 sm:p-5 border-b border-border flex items-start justify-between gap-2 bg-card shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0 border border-amber-500/25">
                   <RefreshCw size={20} className={loading ? "animate-spin" : ""} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="font-bold text-base sm:text-lg text-foreground flex items-center gap-2">
                     <span>Đồng bộ giao dịch Vay & Cho vay</span>
                   </h3>
@@ -415,7 +415,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                 type="button"
                 disabled={submitting}
                 onClick={() => setIsOpen(false)}
-                className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 aria-label="Đóng"
               >
                 <X size={18} />
@@ -523,11 +523,11 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
 
                   {/* Filter tabs & Bulk Actions */}
                   <div className="flex items-center justify-between gap-2 border-b border-border pb-2 flex-wrap text-xs">
-                    <div className="flex items-center gap-1 overflow-x-auto py-1">
+                    <div className="flex items-center gap-1 overflow-x-auto scrollbar-thin py-1 min-w-0 max-w-full">
                       <button
                         type="button"
                         onClick={() => setActiveTab("actionable")}
-                        className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           activeTab === "actionable"
                             ? "bg-primary text-white font-bold"
                             : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -538,7 +538,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                       <button
                         type="button"
                         onClick={() => setActiveTab("create")}
-                        className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           activeTab === "create"
                             ? "bg-emerald-600 text-white font-bold"
                             : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -549,7 +549,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                       <button
                         type="button"
                         onClick={() => setActiveTab("merge")}
-                        className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           activeTab === "merge"
                             ? "bg-amber-600 text-white font-bold"
                             : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -560,7 +560,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                       <button
                         type="button"
                         onClick={() => setActiveTab("payment")}
-                        className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           activeTab === "payment"
                             ? "bg-blue-600 text-white font-bold"
                             : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -571,7 +571,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                       <button
                         type="button"
                         onClick={() => setActiveTab("duplicate")}
-                        className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           activeTab === "duplicate"
                             ? "bg-slate-700 text-white font-bold"
                             : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -581,7 +581,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {actionableList.length > 0 && activeTab !== "duplicate" && (
                         <button
                           type="button"
@@ -712,7 +712,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                               </div>
 
                               <div className="flex items-center gap-2 shrink-0">
-                                <span className="font-extrabold text-sm text-foreground">
+                                <span className="font-extrabold text-sm text-foreground whitespace-nowrap">
                                   {formatCurrency(c.amount)}
                                 </span>
                               </div>
@@ -766,8 +766,8 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
 
                             {/* Status and Action description banner */}
                             {isDup ? (
-                              <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] text-muted-foreground flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5">
+                              <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
                                   <ShieldCheck size={13} className="text-emerald-600 shrink-0" />
                                   <span>Đã được đồng bộ trước đó. Tự động loại trừ để chống trùng lặp.</span>
                                 </div>
@@ -827,7 +827,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                               </div>
 
                               {!isDup && (
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   {/* Nút Bỏ qua */}
                                   <button
                                     type="button"
@@ -864,8 +864,8 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
             </div>
 
             {/* Modal Footer */}
-            <div className="p-3.5 sm:p-4 border-t border-border bg-card flex items-center justify-between gap-3 shrink-0">
-              <div className="text-xs text-muted-foreground">
+            <div className="p-3.5 sm:p-4 border-t border-border bg-card flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div className="text-xs text-muted-foreground min-w-0">
                 {actionableList.length > 0 && (
                   <div className="flex flex-col gap-0.5">
                     <span>
@@ -880,7 +880,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 ml-auto">
                 <button
                   type="button"
                   disabled={submitting}

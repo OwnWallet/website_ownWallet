@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import type { ParsedTransaction } from "@/schemas/ai-import";
 import { confirmAiImport } from "@/actions/ai-import";
 import { useRouter } from "next/navigation";
-import { formatCurrency, formatMetric, maskAccountNumber } from "@/lib/utils";
+import { cn, formatCurrency, formatMetric, maskAccountNumber } from "@/lib/utils";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
 import { extractMerchantKey } from "@/lib/category-rules";
 import {
@@ -23,6 +23,9 @@ import { RowTagCell, RowEvidenceCell, cleanTag } from "./ImportRowExtras";
  * dưới giới hạn body ~4,5 MB của Vercel cho Server Action.
  */
 const MAX_TOTAL_EVIDENCE_CHARS = 4_000_000;
+
+/** Nhãn nhỏ phía trên mỗi trường trong giao diện thẻ (mobile) */
+const CARD_LABEL = "block text-[10px] font-semibold uppercase tracking-wide text-subtle";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -52,6 +55,9 @@ type RowDraft = Omit<ReviewRow, "_isTransfer" | "_counterpartWalletId"> & {
   _isTransfer?: boolean;
   _counterpartWalletId?: string;
 };
+
+/** Giao diện hiển thị một ô chỉnh sửa: bảng (md+) hoặc thẻ (mobile) */
+type CellVariant = "table" | "card";
 
 type ReviewWallet = {
   id: string;
@@ -403,6 +409,194 @@ export default function ImportReview({
     });
   };
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // Ô chỉnh sửa dùng chung cho bảng (md+) và danh sách thẻ (mobile).
+  // Hai giao diện cùng nằm trong DOM (ẩn/hiện bằng CSS) nên id ở dạng thẻ có tiền tố "m-".
+  // ─────────────────────────────────────────────────────────────────────────
+  const rid = (row: ReviewRow, v: CellVariant) => (v === "card" ? `m-${row._id}` : row._id);
+
+  const renderTypeSelect = (row: ReviewRow, v: CellVariant) => (
+    <select
+      id={`row-type-${rid(row, v)}`}
+      value={row.type}
+      onChange={(e) => updateRowType(row._id, e.target.value)}
+      className={cn(
+        "type-select w-full",
+        row.type === "INCOME" ? "type-income" : "type-expense",
+        v === "card" && "py-1.5 text-base"
+      )}
+    >
+      <option value="INCOME">Thu nhập</option>
+      <option value="EXPENSE">Chi tiêu</option>
+    </select>
+  );
+
+  const renderAmount = (row: ReviewRow, v: CellVariant) => (
+    <SmartCurrencyInput
+      id={`row-amount-${rid(row, v)}`}
+      value={row.amount}
+      onChangeValue={(val) => updateRow(row._id, "amount", val)}
+      currencySymbol=""
+      className={cn(
+        "amount-input w-full rounded-[var(--radius-sm)] border-border-strong px-2 text-right font-semibold tabular-nums focus-visible:border-brand focus-visible:ring-0",
+        v === "card" ? "py-1.5 text-base md:text-base" : "py-1 text-[0.82rem] md:text-[0.82rem]",
+        row.type === "INCOME" ? "text-income" : "text-expense"
+      )}
+    />
+  );
+
+  const renderCategory = (row: ReviewRow, v: CellVariant) =>
+    row._isTransfer ? (
+      <div className="w-full text-[11px] leading-tight rounded-md border border-indigo-200 bg-indigo-50 text-indigo-800 px-2 py-1.5">
+        <span className="font-bold">↔ Chuyển khoản nội bộ</span>
+        <span className="block text-[10px] text-indigo-700/80 mt-0.5">
+          {row.type === "INCOME" ? "Thanh toán vào thẻ / nhận chuyển nội bộ" : "Trả nợ thẻ / chuyển nội bộ"} · không tính thu/chi
+        </span>
+        {counterpartOptions.length > 0 && (
+          <label className="block mt-1.5 text-[10px] font-semibold text-indigo-800">
+            {row.type === "EXPENSE" ? "Chuyển tới" : "Nhận từ"}
+            <select
+              id={`row-counterpart-${rid(row, v)}`}
+              value={row._counterpartWalletId}
+              onChange={(e) => setRowCounterpart(row._id, e.target.value)}
+              className={cn(
+                "mt-0.5 block w-full max-w-full rounded border border-indigo-200 bg-white px-1.5 py-1 text-[11px] font-normal text-foreground",
+                v === "card" && "py-1.5 text-base"
+              )}
+            >
+              <option value="">— Chỉ ghi phía này —</option>
+              {counterpartOptions.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {WALLET_KIND_EMOJI[getWalletKind(w)]} {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!row._counterpartWalletId && (
+          <span className="block text-[10px] text-amber-700 mt-1">
+            Chưa chọn tài khoản bên kia: số dư / dư nợ của tài khoản đó sẽ không thay đổi.
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => setRowTransfer(row._id, false)}
+          className="mt-1 text-[10px] font-semibold underline cursor-pointer"
+        >
+          Bỏ — đây là thu/chi thật
+        </button>
+      </div>
+    ) : (
+      <>
+        <select
+          id={`row-cat-${rid(row, v)}`}
+          value={row.categoryName}
+          onChange={(e) => updateRowCategory(row._id, e.target.value)}
+          className={cn("cat-input", v === "card" && "py-1.5 text-base")}
+        >
+          <option value="">-- Chọn danh mục --</option>
+          <optgroup label={row.type === "INCOME" ? "Thu nhập" : "Chi tiêu"}>
+            {categories
+              .filter((c) => c.type === row.type)
+              .map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.icon ? `${c.icon} ` : ""}{c.name}
+                </option>
+              ))}
+          </optgroup>
+          {categories.some((c) => c.type === "DEBT") && (
+            <optgroup label="Nợ & Vay">
+              {categories
+                .filter((c) => c.type === "DEBT")
+                .map((c) => (
+                  <option key={c.id} value={c.name}>
+                    {c.icon ? `${c.icon} ` : ""}{c.name}
+                  </option>
+                ))}
+            </optgroup>
+          )}
+        </select>
+        {row.categorySource === "rule" && row.categoryName === row.suggestedCategoryName && (
+          <div
+            className="mt-1 text-[10px] font-semibold text-violet-700 break-words"
+            title={row.ruleKeyword ? `Theo quy tắc: "${row.ruleKeyword}"` : undefined}
+          >
+            📌 Quy tắc{row.ruleKeyword ? `: ${row.ruleKeyword}` : ""}
+          </div>
+        )}
+        {row.categorySource === "history" && row.categoryName === row.suggestedCategoryName && (
+          <div className="mt-1 text-[10px] font-semibold text-sky-700" title="Gợi ý dựa trên giao dịch cũ của bạn">
+            🕘 Theo lịch sử
+          </div>
+        )}
+        {isCorrected(row) && (
+          <div className="mt-1 text-[10px] font-semibold text-emerald-700 break-words">
+            ✏️ Sẽ ghi nhớ: {extractMerchantKey(row.note)}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setRowTransfer(row._id, true)}
+          className="mt-1 block text-[10px] font-semibold text-indigo-700 hover:underline cursor-pointer text-left"
+          title="Đánh dấu là chuyển khoản nội bộ (VD: thanh toán thẻ tín dụng)"
+        >
+          ↔ Đánh dấu chuyển khoản nội bộ
+        </button>
+      </>
+    );
+
+  const renderNote = (row: ReviewRow, v: CellVariant) => (
+    <>
+      <input
+        id={`row-note-${rid(row, v)}`}
+        type="text"
+        value={row.note ?? ""}
+        title={row.note || undefined}
+        onChange={(e) => updateRow(row._id, "note", e.target.value)}
+        placeholder="Ghi chú giao dịch..."
+        className={cn("note-input", v === "card" && "py-1.5 text-base")}
+      />
+
+      {/* Duplicate Warning Badge */}
+      {row.duplicateInfo?.isDuplicate && (
+        <div className="mt-1 flex items-start gap-1.5 text-[11px] text-amber-800 bg-amber-100/90 px-2 py-1 rounded-md border border-amber-200 leading-tight">
+          <span className="shrink-0 text-amber-600 font-bold">⚠️</span>
+          <div className="min-w-0 break-words">
+            <span className="font-semibold">
+              {row.duplicateInfo?.type === "EXACT" ? "Đã có trong DB:" : "Trùng lặp tiềm ẩn:"}
+            </span>{" "}
+            <span>{row.duplicateInfo?.reason}</span>
+            {row.duplicateInfo?.matchedTx && (
+              <span className="block text-[10px] text-amber-700 mt-0.5">
+                (Khớp với GD: {formatDate(row.duplicateInfo.matchedTx.recordedAt)} ·{" "}
+                {formatCurrency(row.duplicateInfo.matchedTx.amount)}
+                {row.duplicateInfo.matchedTx.note ? ` · "${row.duplicateInfo.matchedTx.note}"` : ""})
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  const renderTag = (row: ReviewRow, v: CellVariant) => (
+    <RowTagCell
+      id={rid(row, v)}
+      tag={row._tag}
+      categoryName={row._isTransfer ? "" : row.categoryName}
+      onChange={(tag) => setRowTag(row._id, tag)}
+    />
+  );
+
+  const renderEvidence = (row: ReviewRow, v: CellVariant) => (
+    <RowEvidenceCell
+      id={rid(row, v)}
+      value={row._evidenceUrl}
+      title={`${formatDate(row.recordedAt)} · ${formatCurrency(row.amount)}${row.note ? ` · ${row.note}` : ""}`}
+      onChange={(url) => setRowEvidence(row._id, url)}
+    />
+  );
+
   // ── Success state ──
   if (importResult?.success) {
     return (
@@ -514,7 +708,7 @@ export default function ImportReview({
         </div>
 
         {/* Filter Tabs */}
-        <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+        <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
           <button
             type="button"
             onClick={() => setFilterMode("all")}
@@ -550,25 +744,25 @@ export default function ImportReview({
       {/* Duplicate Warning Notice */}
       {totalDuplicates > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-amber-50/90 border border-amber-200/80 text-amber-900 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="text-base">🛡️</span>
-            <div>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-base shrink-0">🛡️</span>
+            <div className="min-w-0">
               <span className="font-bold">Đã đối chiếu với cơ sở dữ liệu:</span> Phát hiện {totalDuplicates} giao dịch đã tồn tại hoặc trùng lặp tiềm ẩn.
               Hệ thống đã <strong>tự động bỏ chọn</strong> các mục này để tránh duplicate dữ liệu.
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
             <button
               type="button"
               onClick={deselectDuplicates}
-              className="px-2.5 py-1 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/60 font-semibold cursor-pointer transition-colors"
+              className="whitespace-nowrap px-2.5 py-1 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/60 font-semibold cursor-pointer transition-colors"
             >
               Bỏ chọn lại tất cả trùng lặp
             </button>
             <button
               type="button"
               onClick={selectValidOnly}
-              className="px-2.5 py-1 rounded-lg bg-amber-600 text-white hover:bg-amber-700 font-semibold cursor-pointer transition-colors"
+              className="whitespace-nowrap px-2.5 py-1 rounded-lg bg-amber-600 text-white hover:bg-amber-700 font-semibold cursor-pointer transition-colors"
             >
               Chỉ chọn mục hợp lệ
             </button>
@@ -579,11 +773,11 @@ export default function ImportReview({
       {/* ── Wallet Selector ── */}
       {wallets.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-card border border-border rounded-xl shadow-2xs">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-orange-500/15 flex items-center justify-center text-orange-600 text-base">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 shrink-0 rounded-lg bg-orange-500/15 flex items-center justify-center text-orange-600 text-base">
               💳
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-xs font-bold text-foreground block">
                 Tài khoản nhận giao dịch:
               </span>
@@ -595,7 +789,7 @@ export default function ImportReview({
           <select
             value={selectedWalletId}
             onChange={(e) => changeWallet(e.target.value)}
-            className="text-xs font-bold px-3 py-2 rounded-lg border border-border bg-card text-foreground outline-none cursor-pointer focus:border-primary shrink-0 shadow-2xs"
+            className="w-full sm:w-auto sm:max-w-[320px] min-w-0 truncate text-xs font-bold px-3 py-2 rounded-lg border border-border bg-card text-foreground outline-none cursor-pointer focus:border-primary shadow-2xs"
           >
             {wallets.map((w) => (
               <option key={w.id} value={w.id}>
@@ -635,12 +829,12 @@ export default function ImportReview({
       )}
 
       {/* ── Gán Tag hàng loạt ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl border border-orange-200/80 bg-orange-50/60 text-xs">
-        <div className="text-orange-900">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl border border-orange-200/80 bg-orange-50/60 text-xs">
+        <div className="text-orange-900 min-w-0 flex-1 basis-[260px]">
           <span className="font-bold">🏷️ Tag chi tiết và ảnh hóa đơn:</span> {taggedCount}/{selectedCount} dòng đã có tag
           {evidenceCount > 0 ? ` · ${evidenceCount} ảnh đính kèm` : ""}. Bấm vào ô Tag để chọn gợi ý hoặc tự nhập; ô Ảnh để thêm 1 ảnh hóa đơn cho mỗi dòng.
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
           <input
             id="bulk-tag-input"
             type="text"
@@ -654,13 +848,13 @@ export default function ImportReview({
               }
             }}
             placeholder="Tag cho các dòng đã chọn"
-            className="w-44 rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 outline-none focus:border-orange-400"
+            className="flex-1 min-w-[160px] sm:flex-none sm:w-44 rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 outline-none focus:border-orange-400"
           />
           <button
             type="button"
             onClick={() => applyBulkTag(bulkTag)}
             disabled={!cleanTag(bulkTag) || selectedCount === 0}
-            className="px-2.5 py-1.5 rounded-lg bg-orange-600 text-white font-semibold hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-orange-600 text-white font-semibold hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             Gán cho {selectedCount} dòng
           </button>
@@ -668,7 +862,7 @@ export default function ImportReview({
             type="button"
             onClick={() => applyBulkTag("")}
             disabled={taggedCount === 0}
-            className="px-2.5 py-1.5 rounded-lg border border-orange-200 bg-white text-orange-800 font-semibold hover:bg-orange-100/60 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="whitespace-nowrap px-2.5 py-1.5 rounded-lg border border-orange-200 bg-white text-orange-800 font-semibold hover:bg-orange-100/60 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             title="Xóa tag của các dòng đã chọn"
           >
             Xóa tag
@@ -676,9 +870,14 @@ export default function ImportReview({
         </div>
       </div>
 
-      {/* ── Table ── */}
-      <div className="review-table-wrapper">
-        <table className="review-table">
+      {/* ── Bảng rà soát (md+) ── */}
+      <div
+        className="review-table-wrapper hidden md:block"
+        tabIndex={0}
+        role="region"
+        aria-label="Bảng rà soát giao dịch nhập từ sao kê"
+      >
+        <table className="review-table min-w-[1240px]">
           <thead>
             <tr>
               <th className="w-10 text-center">
@@ -691,14 +890,14 @@ export default function ImportReview({
                   title="Chọn / Bỏ chọn tất cả mục hiển thị"
                 />
               </th>
-              <th>Ngày giờ</th>
-              <th>Loại</th>
-              <th>Số tiền</th>
-              <th>Danh mục</th>
-              <th>Tag chi tiết</th>
-              <th>Ảnh hóa đơn</th>
-              <th>Ghi chú & Trạng thái đối chiếu</th>
-              <th>Tin cậy</th>
+              <th className="min-w-[130px]">Ngày giờ</th>
+              <th className="min-w-[106px]">Loại</th>
+              <th className="min-w-[140px]">Số tiền</th>
+              <th className="min-w-[220px]">Danh mục</th>
+              <th className="min-w-[145px]">Tag chi tiết</th>
+              <th className="min-w-[120px]">Ảnh hóa đơn</th>
+              <th className="min-w-[260px]">Ghi chú &amp; Trạng thái đối chiếu</th>
+              <th className="min-w-[72px] text-center">Tin cậy</th>
             </tr>
           </thead>
           <tbody>
@@ -724,190 +923,29 @@ export default function ImportReview({
                   </td>
 
                   {/* Date */}
-                  <td className="cell-date text-subtle text-sm">
+                  <td className="cell-date text-subtle text-sm whitespace-nowrap tabular-nums">
                     {formatDate(row.recordedAt)}
                   </td>
 
                   {/* Type badge */}
-                  <td>
-                    <select
-                      id={`row-type-${row._id}`}
-                      value={row.type}
-                      onChange={(e) =>
-                        updateRowType(row._id, e.target.value)
-                      }
-                      className={`type-select ${row.type === "INCOME" ? "type-income" : "type-expense"}`}
-                    >
-                      <option value="INCOME">Thu nhập</option>
-                      <option value="EXPENSE">Chi tiêu</option>
-                    </select>
-                  </td>
+                  <td>{renderTypeSelect(row, "table")}</td>
 
-                  <td className="cell-amount">
-                    <SmartCurrencyInput
-                      id={`row-amount-${row._id}`}
-                      value={row.amount}
-                      onChangeValue={(val) => updateRow(row._id, "amount", val)}
-                      currencySymbol=""
-                      className={`amount-input ${row.type === "INCOME" ? "text-income" : "text-expense"}`}
-                    />
-                  </td>
+                  <td className="cell-amount">{renderAmount(row, "table")}</td>
 
                   {/* Category */}
-                  <td>
-                    {row._isTransfer ? (
-                      <div className="text-[11px] leading-tight rounded-md border border-indigo-200 bg-indigo-50 text-indigo-800 px-2 py-1.5">
-                        <span className="font-bold">↔ Chuyển khoản nội bộ</span>
-                        <span className="block text-[10px] text-indigo-700/80 mt-0.5">
-                          {row.type === "INCOME" ? "Thanh toán vào thẻ / nhận chuyển nội bộ" : "Trả nợ thẻ / chuyển nội bộ"} · không tính thu/chi
-                        </span>
-                        {counterpartOptions.length > 0 && (
-                          <label className="block mt-1.5 text-[10px] font-semibold text-indigo-800">
-                            {row.type === "EXPENSE" ? "Chuyển tới" : "Nhận từ"}
-                            <select
-                              id={`row-counterpart-${row._id}`}
-                              value={row._counterpartWalletId}
-                              onChange={(e) => setRowCounterpart(row._id, e.target.value)}
-                              className="mt-0.5 block w-full rounded border border-indigo-200 bg-white px-1.5 py-1 text-[11px] font-normal text-foreground"
-                            >
-                              <option value="">— Chỉ ghi phía này —</option>
-                              {counterpartOptions.map((w) => (
-                                <option key={w.id} value={w.id}>
-                                  {WALLET_KIND_EMOJI[getWalletKind(w)]} {w.name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
-                        {!row._counterpartWalletId && (
-                          <span className="block text-[10px] text-amber-700 mt-1">
-                            Chưa chọn tài khoản bên kia: số dư / dư nợ của tài khoản đó sẽ không thay đổi.
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setRowTransfer(row._id, false)}
-                          className="mt-1 text-[10px] font-semibold underline cursor-pointer"
-                        >
-                          Bỏ — đây là thu/chi thật
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <select
-                          id={`row-cat-${row._id}`}
-                          value={row.categoryName}
-                          onChange={(e) => updateRowCategory(row._id, e.target.value)}
-                          className="cat-input"
-                        >
-                          <option value="">-- Chọn danh mục --</option>
-                          <optgroup label={row.type === "INCOME" ? "Thu nhập" : "Chi tiêu"}>
-                            {categories
-                              .filter((c) => c.type === row.type)
-                              .map((c) => (
-                                <option key={c.id} value={c.name}>
-                                  {c.icon ? `${c.icon} ` : ""}{c.name}
-                                </option>
-                              ))}
-                          </optgroup>
-                          {categories.some((c) => c.type === "DEBT") && (
-                            <optgroup label="Nợ & Vay">
-                              {categories
-                                .filter((c) => c.type === "DEBT")
-                                .map((c) => (
-                                  <option key={c.id} value={c.name}>
-                                    {c.icon ? `${c.icon} ` : ""}{c.name}
-                                  </option>
-                                ))}
-                            </optgroup>
-                          )}
-                        </select>
-                        {row.categorySource === "rule" && row.categoryName === row.suggestedCategoryName && (
-                          <div
-                            className="mt-1 text-[10px] font-semibold text-violet-700"
-                            title={row.ruleKeyword ? `Theo quy tắc: "${row.ruleKeyword}"` : undefined}
-                          >
-                            📌 Quy tắc{row.ruleKeyword ? `: ${row.ruleKeyword}` : ""}
-                          </div>
-                        )}
-                        {row.categorySource === "history" && row.categoryName === row.suggestedCategoryName && (
-                          <div className="mt-1 text-[10px] font-semibold text-sky-700" title="Gợi ý dựa trên giao dịch cũ của bạn">
-                            🕘 Theo lịch sử
-                          </div>
-                        )}
-                        {isCorrected(row) && (
-                          <div className="mt-1 text-[10px] font-semibold text-emerald-700">
-                            ✏️ Sẽ ghi nhớ: {extractMerchantKey(row.note)}
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setRowTransfer(row._id, true)}
-                          className="mt-1 block text-[10px] font-semibold text-indigo-700 hover:underline cursor-pointer"
-                          title="Đánh dấu là chuyển khoản nội bộ (VD: thanh toán thẻ tín dụng)"
-                        >
-                          ↔ Đánh dấu chuyển khoản nội bộ
-                        </button>
-                      </>
-                    )}
-                  </td>
+                  <td>{renderCategory(row, "table")}</td>
 
                   {/* Tag chi tiết */}
-                  <td className="min-w-[120px]">
-                    <RowTagCell
-                      id={row._id}
-                      tag={row._tag}
-                      categoryName={row._isTransfer ? "" : row.categoryName}
-                      onChange={(tag) => setRowTag(row._id, tag)}
-                    />
-                  </td>
+                  <td>{renderTag(row, "table")}</td>
 
                   {/* Ảnh hóa đơn (1 ảnh / dòng) */}
-                  <td className="min-w-[96px]">
-                    <RowEvidenceCell
-                      id={row._id}
-                      value={row._evidenceUrl}
-                      title={`${formatDate(row.recordedAt)} · ${formatCurrency(row.amount)}${row.note ? ` · ${row.note}` : ""}`}
-                      onChange={(url) => setRowEvidence(row._id, url)}
-                    />
-                  </td>
+                  <td>{renderEvidence(row, "table")}</td>
 
                   {/* Note & Duplicate Info */}
-                  <td className="min-w-[220px]">
-                    <input
-                      id={`row-note-${row._id}`}
-                      type="text"
-                      value={row.note ?? ""}
-                      onChange={(e) =>
-                        updateRow(row._id, "note", e.target.value)
-                      }
-                      placeholder="Ghi chú giao dịch..."
-                      className="note-input"
-                    />
-
-                    {/* Duplicate Warning Badge */}
-                    {isDup && (
-                      <div className="mt-1 flex items-start gap-1.5 text-[11px] text-amber-800 bg-amber-100/90 px-2 py-1 rounded-md border border-amber-200 leading-tight">
-                        <span className="shrink-0 text-amber-600 font-bold">⚠️</span>
-                        <div>
-                          <span className="font-semibold">
-                            {row.duplicateInfo?.type === "EXACT" ? "Đã có trong DB:" : "Trùng lặp tiềm ẩn:"}
-                          </span>{" "}
-                          <span>{row.duplicateInfo?.reason}</span>
-                          {row.duplicateInfo?.matchedTx && (
-                            <span className="block text-[10px] text-amber-700 mt-0.5">
-                              (Khớp với GD: {formatDate(row.duplicateInfo.matchedTx.recordedAt)} ·{" "}
-                              {formatCurrency(row.duplicateInfo.matchedTx.amount)}
-                              {row.duplicateInfo.matchedTx.note ? ` · "${row.duplicateInfo.matchedTx.note}"` : ""})
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </td>
+                  <td>{renderNote(row, "table")}</td>
 
                   {/* Confidence badge */}
-                  <td>
+                  <td className="text-center whitespace-nowrap">
                     <span className={`badge ${badge.cls}`}>{badge.label}</span>
                   </td>
                 </tr>
@@ -917,13 +955,109 @@ export default function ImportReview({
         </table>
       </div>
 
-      {/* ── Actions ── */}
-      <div className="review-actions">
+      {/* ── Danh sách thẻ (mobile < md) ── */}
+      <div className="md:hidden space-y-3">
+        {visibleRows.length > 0 && (
+          <label
+            htmlFor="select-all-toggle-mobile"
+            className="flex items-center gap-2 px-1 text-xs font-semibold text-slate-700 cursor-pointer"
+          >
+            <input
+              id="select-all-toggle-mobile"
+              type="checkbox"
+              checked={allVisibleSelected}
+              onChange={toggleAllVisible}
+              className="row-checkbox"
+            />
+            Chọn / Bỏ chọn tất cả mục hiển thị ({visibleRows.length})
+          </label>
+        )}
+        <ul className="space-y-3" aria-label="Danh sách giao dịch nhập từ sao kê">
+          {visibleRows.map((row) => {
+            const badge = confidenceBadge(row.confidence);
+            const isDup = row.duplicateInfo?.isDuplicate;
+            return (
+              <li
+                key={row._id}
+                className={cn(
+                  "rounded-xl border p-3 space-y-3 shadow-2xs transition-opacity",
+                  isDup ? "border-amber-300 bg-amber-50/40" : "border-border bg-card",
+                  !row._selected && "opacity-50"
+                )}
+              >
+                {/* Chọn + Ngày + Độ tin cậy */}
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor={`row-check-m-${row._id}`} className="flex items-center gap-2 min-w-0 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={row._selected}
+                      onChange={() => toggleRow(row._id)}
+                      className="row-checkbox shrink-0"
+                      id={`row-check-m-${row._id}`}
+                    />
+                    <span className="text-xs font-semibold text-subtle tabular-nums truncate">
+                      {formatDate(row.recordedAt)}
+                    </span>
+                  </label>
+                  <span className={`badge ${badge.cls} shrink-0`} title="Độ tin cậy">
+                    {badge.label}
+                  </span>
+                </div>
+
+                {/* Loại + Số tiền */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <label htmlFor={`row-type-m-${row._id}`} className={CARD_LABEL}>
+                      Loại
+                    </label>
+                    {renderTypeSelect(row, "card")}
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <label htmlFor={`row-amount-m-${row._id}`} className={CARD_LABEL}>
+                      Số tiền
+                    </label>
+                    {renderAmount(row, "card")}
+                  </div>
+                </div>
+
+                {/* Danh mục / Chuyển khoản nội bộ */}
+                <div className="min-w-0 space-y-1">
+                  <span className={CARD_LABEL}>Danh mục</span>
+                  {renderCategory(row, "card")}
+                </div>
+
+                {/* Ghi chú + Cảnh báo trùng */}
+                <div className="min-w-0 space-y-1">
+                  <label htmlFor={`row-note-m-${row._id}`} className={CARD_LABEL}>
+                    Ghi chú
+                  </label>
+                  {renderNote(row, "card")}
+                </div>
+
+                {/* Tag + Ảnh hóa đơn */}
+                <div className="flex flex-wrap items-start justify-between gap-3 border-t border-border pt-3">
+                  <div className="min-w-0 space-y-1">
+                    <span className={CARD_LABEL}>Tag chi tiết</span>
+                    {renderTag(row, "card")}
+                  </div>
+                  <div className="shrink-0 space-y-1">
+                    <span className={CARD_LABEL}>Ảnh hóa đơn</span>
+                    {renderEvidence(row, "card")}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {/* ── Actions (dính đáy màn hình; mobile đặt cao hơn để không bị nút nổi "Giao dịch" che) ── */}
+      <div className="review-actions sticky bottom-20 md:bottom-3 z-20 rounded-xl border border-border bg-card/95 p-3 shadow-md backdrop-blur-md">
         <button
           id="btn-reset-import"
           type="button"
           onClick={onReset}
-          className="btn-secondary"
+          className="btn-secondary grow sm:grow-0"
           disabled={isPending}
         >
           ← Upload file khác
@@ -934,7 +1068,7 @@ export default function ImportReview({
           type="button"
           onClick={handleConfirm}
           disabled={selectedCount === 0 || isPending}
-          className="btn-primary"
+          className="btn-primary grow sm:grow-0"
         >
           {isPending
             ? "Đang lưu…"

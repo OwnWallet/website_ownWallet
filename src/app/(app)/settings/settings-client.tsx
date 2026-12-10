@@ -313,7 +313,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                   {...regProfile("name")}
                   type="text"
                   placeholder="Tên của bạn..."
-                  className="w-full bg-elevated border border-border-strong rounded-lg px-3 py-2 text-sm outline-none focus:border-primary text-foreground"
+                  className="w-full bg-elevated border border-border-strong rounded-lg px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-foreground"
                 />
               </div>
 
@@ -325,7 +325,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                 <select
                   id="settings-field-3"
                   {...regProfile("timezone")}
-                  className="w-full bg-elevated border border-border-strong rounded-lg px-3 py-2 text-sm outline-none focus:border-primary text-foreground"
+                  className="w-full bg-elevated border border-border-strong rounded-lg px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-foreground"
                 >
                   <option value="Asia/Ho_Chi_Minh">Asia/Ho_Chi_Minh (GMT+7)</option>
                   <option value="UTC">UTC (GMT+0)</option>
@@ -370,14 +370,14 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
         </div>
 
         <div className="card space-y-4">
-          <div className="flex justify-between items-center">
-            <div>
+          <div className="flex flex-wrap justify-between items-center gap-2.5">
+            <div className="min-w-0">
               <p className="text-sm font-semibold text-foreground">Đổi mật khẩu tài khoản</p>
               <p className="text-xs text-muted mt-0.5">Khuyến nghị dùng mật khẩu dài ít nhất 8 ký tự</p>
             </div>
             <button
               onClick={() => setPasswordOpen(!passwordOpen)}
-              className="btn-secondary py-1.5 px-4 text-xs font-semibold cursor-pointer"
+              className="btn-secondary py-1.5 px-4 text-xs font-semibold cursor-pointer shrink-0"
             >
               {passwordOpen ? "Đóng form" : "Đổi mật khẩu"}
             </button>
@@ -396,7 +396,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                     {...regPass("oldPassword")}
                     type="password"
                     placeholder="••••••••"
-                    className="w-full bg-elevated border border-border-strong rounded-lg px-3 py-2 text-xs outline-none focus:border-primary text-foreground"
+                    className="w-full bg-elevated border border-border-strong rounded-lg px-3 py-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-foreground"
                   />
                   {passErrors.oldPassword && (
                     <p className="text-[11px] text-danger mt-1">{passErrors.oldPassword.message}</p>
@@ -410,7 +410,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                     {...regPass("newPassword")}
                     type="password"
                     placeholder="Tối thiểu 8 ký tự"
-                    className="w-full bg-elevated border border-border-strong rounded-lg px-3 py-2 text-xs outline-none focus:border-primary text-foreground"
+                    className="w-full bg-elevated border border-border-strong rounded-lg px-3 py-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-foreground"
                   />
                   {passErrors.newPassword && (
                     <p className="text-[11px] text-danger mt-1">{passErrors.newPassword.message}</p>
@@ -424,7 +424,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                     {...regPass("confirmPassword")}
                     type="password"
                     placeholder="Nhập lại mật khẩu"
-                    className="w-full bg-elevated border border-border-strong rounded-lg px-3 py-2 text-xs outline-none focus:border-primary text-foreground"
+                    className="w-full bg-elevated border border-border-strong rounded-lg px-3 py-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-foreground"
                   />
                   {passErrors.confirmPassword && (
                     <p className="text-[11px] text-danger mt-1">{passErrors.confirmPassword.message}</p>
@@ -461,13 +461,13 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
 
       {/* ── 3. AI Gemini Configuration ── */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <Bot size={18} className="text-orange-600" />
             <h2 className="text-lg font-bold">Cấu hình AI (Google Gemini)</h2>
           </div>
           {aiConfig.isConfigured ? (
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1.5">
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1.5 min-w-0 max-w-full">
               <Check size={12} /> Đang hoạt động{aiConfig.maskedKey ? ` (${aiConfig.maskedKey})` : ""}
             </span>
           ) : (
@@ -484,7 +484,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
 
           {!aiConfig.canManage ? (
             <p className="text-xs p-3 rounded-lg bg-slate-50 border border-border/80 text-muted-foreground flex items-center gap-2">
-              <AlertCircle size={14} />
+              <AlertCircle size={14} className="shrink-0" />
               API Key dùng chung cho toàn hệ thống và chỉ quản trị viên mới được thay đổi.
             </p>
           ) : (
@@ -506,7 +506,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                         ? `Khóa hiện tại: ${aiConfig.maskedKey} (nhập để đổi mới)`
                         : "Dán mã API Key tại đây (VD: AIzaSy... hoặc AQ.Ab...)"
                     }
-                    className="w-full bg-elevated border border-border-strong rounded-lg pl-3 pr-10 py-2 text-xs outline-none focus:border-primary text-foreground font-mono"
+                    className="w-full bg-elevated border border-border-strong rounded-lg pl-3 pr-10 py-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-foreground font-mono"
                   />
                   <button
                     type="button"
@@ -521,14 +521,14 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
 
               {/* Model selection */}
               <div>
-                <label htmlFor="settings-field-8" className="block text-xs font-medium text-muted mb-1.5 flex items-center gap-1">
+                <label htmlFor="settings-field-8" className="text-xs font-medium text-muted mb-1.5 flex items-center gap-1">
                   <Cpu size={12} /> Model AI
                 </label>
                 <select
                   id="settings-field-8"
                   value={modelInput}
                   onChange={(e) => setModelInput(e.target.value)}
-                  className="w-full bg-elevated border border-border-strong rounded-lg px-2.5 py-2 text-xs outline-none focus:border-primary text-foreground cursor-pointer"
+                  className="w-full bg-elevated border border-border-strong rounded-lg px-2.5 py-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-foreground cursor-pointer"
                 >
                   {SUGGESTED_GEMINI_MODELS.map((m) => (
                     <option key={m.id} value={m.id}>{m.label}</option>
@@ -582,7 +582,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
             )}
 
             {/* Buttons */}
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={handleTestAiKey}
@@ -612,7 +612,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
 
       {/* ── 4. Categories Management ── */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <FolderPlus size={18} className="text-primary" />
             <h2 className="text-lg font-bold">Danh mục tài chính</h2>
@@ -639,7 +639,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                     {...regCat("name")}
                     type="text"
                     placeholder="VD: Nuôi thú cưng, Cafe..."
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none focus:border-primary text-slate-900 placeholder:text-slate-500 font-medium"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-slate-900 placeholder:text-slate-500 font-medium"
                   />
                   {catErrors.name && (
                     <p className="text-[11px] text-danger mt-1">{catErrors.name.message}</p>
@@ -651,7 +651,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                   <select
                     id="settings-field-10"
                     {...regCat("type")}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none focus:border-primary text-slate-900 font-semibold"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-slate-900 font-semibold"
                   >
                     <option value="EXPENSE">Chi tiêu (EXPENSE)</option>
                     <option value="INCOME">Thu nhập (INCOME)</option>
@@ -668,7 +668,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                     {...regCat("icon")}
                     type="text"
                     placeholder="🐱"
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none focus:border-primary text-slate-900 text-center text-sm"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-slate-900 text-center text-sm"
                   />
                 </div>
               </div>
@@ -749,7 +749,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
               >
                 {CATEGORY_TYPE_LABELS[type as keyof typeof CATEGORY_TYPE_LABELS]} ({cats.length})
               </h3>
-              <div className="flex flex-wrap gap-2.5">
+              <div className="flex flex-wrap items-start gap-2.5">
                 {cats.map((cat) => {
                   const tags = getCategoryTags(cat.name);
                   const isExpanded = expandedCatId === cat.id;
@@ -821,19 +821,19 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
         </div>
 
         <div className="card text-xs space-y-2.5 text-slate-600 bg-white border border-slate-200">
-          <div className="flex justify-between py-1 border-b border-border">
+          <div className="flex flex-wrap justify-between gap-x-2.5 gap-y-0.5 py-1 border-b border-border">
             <span>Phiên bản ứng dụng</span>
             <span className="font-semibold text-foreground">v1.2.0 (Next.js 16 + React 19)</span>
           </div>
-          <div className="flex justify-between py-1 border-b border-border">
+          <div className="flex flex-wrap justify-between gap-x-2.5 gap-y-0.5 py-1 border-b border-border">
             <span>Cơ sở dữ liệu & ORM</span>
             <span className="font-semibold text-foreground">PostgreSQL + Prisma 8 (Next)</span>
           </div>
-          <div className="flex justify-between py-1 border-b border-border">
+          <div className="flex flex-wrap justify-between gap-x-2.5 gap-y-0.5 py-1 border-b border-border">
             <span>Xác thực & Bảo mật</span>
             <span className="font-semibold text-foreground">Auth.js v5 (bcryptjs)</span>
           </div>
-          <div className="flex justify-between py-1">
+          <div className="flex flex-wrap justify-between gap-x-2.5 gap-y-0.5 py-1">
             <span>Chế độ giao diện</span>
             <span className="font-semibold text-primary flex items-center gap-1">
               <Sparkles size={12} /> Modern Crisp Orange Financial UI

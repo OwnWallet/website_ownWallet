@@ -17,6 +17,7 @@ import {
   Check,
 } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ActiveWalletChip } from "./ActiveWalletChip";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { logout } from "@/actions/auth";
@@ -55,6 +56,14 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
   const [layoutWidth, setLayoutWidth] = useState<LayoutWidth>("adaptive");
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
   const [isResizing, setIsResizing] = useState(false);
+  const pathname = usePathname();
+  const sidebarDesktopWidth = isCollapsed ? "72px" : `${sidebarWidth}px`;
+
+  // Mirror the sidebar width onto :root so portaled overlays (BulkActionBar...) rendered in
+  // document.body can still centre themselves within the main content column.
+  useEffect(() => {
+    document.documentElement.style.setProperty("--sidebar-desktop-width", sidebarDesktopWidth);
+  }, [sidebarDesktopWidth]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -144,7 +153,7 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
     <div
       className="min-h-screen bg-[var(--bg-page)] text-foreground flex flex-col"
       style={{
-        ["--sidebar-desktop-width" as any]: isCollapsed ? "72px" : `${sidebarWidth}px`,
+        ["--sidebar-desktop-width" as any]: sidebarDesktopWidth,
       }}
     >
       {/* Responsive Collapsible Sidebar */}
@@ -163,14 +172,14 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
       {/* Main Area Offset on Desktop (dynamically tracks sidebar width) */}
       <div
         className={cn(
-          "min-h-screen flex flex-col sidebar-desktop-offset",
+          "min-h-screen min-w-0 flex flex-col sidebar-desktop-offset",
           isResizing ? "transition-none select-none" : "transition-all duration-300 ease-in-out"
         )}
       >
         {/* Sticky Top Header */}
         <header
           className={cn(
-            "h-16 sticky top-0 z-30 bg-card/90 backdrop-blur-md border-b border-border flex items-center justify-between shadow-2xs transition-all duration-300",
+            "h-16 sticky top-0 z-30 bg-card/90 backdrop-blur-md border-b border-border flex items-center justify-between gap-2 shadow-2xs transition-all duration-300",
             layoutWidth === "full"
               ? "px-3 sm:px-6 lg:px-8 xl:px-10"
               : isCollapsed
@@ -179,7 +188,7 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
           )}
         >
           {/* Left: Mobile hamburger & Desktop collapse toggle */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             {/* Mobile menu button */}
             <button
               type="button"
@@ -222,7 +231,7 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
           </div>
 
           {/* Right: Quick actions & User Dropdown Menu */}
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {/* Quick Add Transaction Button */}
             <Link
               href="/transactions/new"
@@ -322,7 +331,7 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
         {/* Main Content Area — Dynamically Adapts to Sidebar & Layout Mode */}
         <main
           className={cn(
-            "flex-1 w-full mx-auto transition-all duration-300 ease-in-out",
+            "flex-1 w-full min-w-0 mx-auto transition-all duration-300 ease-in-out",
             layoutWidth === "full"
               ? "max-w-none px-3 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-24 md:py-6"
               : layoutWidth === "standard"
@@ -335,7 +344,8 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
           <PageWrapper>{children}</PageWrapper>
         </main>
 
-        {/* Mobile Floating Action Button (FAB) — Thêm nhanh giao dịch 1 chạm */}
+        {/* Mobile Floating Action Button (FAB) — Thêm nhanh giao dịch 1 chạm (ẩn khi đang ở form tạo giao dịch) */}
+        {pathname !== "/transactions/new" && (
         <Link
           href="/transactions/new"
           aria-label="Thêm giao dịch mới"
@@ -345,6 +355,7 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
           <Plus size={18} strokeWidth={2.5} />
           <span>Giao dịch</span>
         </Link>
+        )}
       </div>
     </div>
   );

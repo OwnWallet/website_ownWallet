@@ -47,13 +47,15 @@ function StyledSelect({
         onChange={(e) => onChange(e.target.value)}
         aria-label={ariaLabel}
         className={cn(
-          "w-full appearance-none rounded-lg outline-none cursor-pointer transition-all pr-7",
+          "w-full min-w-0 appearance-none rounded-lg outline-none cursor-pointer transition-all",
           variant === "dark"
             ? "bg-white/10 border border-white/20 text-slate-100 hover:bg-white/15 hover:border-white/30 focus:border-orange-400 focus:ring-2 focus:ring-orange-400/20"
             : "bg-white border border-slate-300 text-slate-900 hover:border-slate-400 hover:shadow-xs focus:border-orange-600 focus:ring-2 focus:ring-orange-500/15",
           isPlaceholderActive ? "text-slate-500 font-normal" : "font-semibold",
-          size === "sm" ? "px-2.5 py-1.5 text-xs" : "px-3 py-2 text-sm",
-          selectClassName
+          size === "sm" ? "pl-2.5 py-1.5 text-xs" : "pl-3 py-2 text-sm",
+          selectClassName,
+          // Đặt sau selectClassName để px-* truyền vào không xoá mất khoảng trống cho icon mũi tên
+          size === "sm" ? "pr-7" : "pr-8"
         )}
       >
         {placeholder && (

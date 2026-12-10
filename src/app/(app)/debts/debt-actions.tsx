@@ -120,19 +120,19 @@ export function DebtActions({
 
         {mounted && isOpen && typeof document !== "undefined" && createPortal(
           <DialogA11y onClose={() => setIsOpen(false)}>
-<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-backdrop-in">
         <div
-          className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-scale-in max-h-[90vh] overflow-y-auto"
+          className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-scale-in max-h-[90dvh] overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="record-payment-title"
         >
           {/* Header */}
-          <div className="flex justify-between items-start border-b border-border pb-3">
-            <div>
-              <h3 id="record-payment-title" className="font-bold text-base sm:text-lg text-foreground flex items-center gap-2">
+          <div className="flex justify-between items-start gap-2 border-b border-border pb-3">
+            <div className="min-w-0">
+              <h3 id="record-payment-title" className="font-bold text-base sm:text-lg text-foreground flex flex-wrap items-center gap-x-2">
                 <span>{isOwe ? "📤 Trả nợ cho" : "📩 Thu nợ từ"}</span>
-                <span className="text-primary">{debt?.person || "đối tác"}</span>
+                <span className="text-primary break-words min-w-0">{debt?.person || "đối tác"}</span>
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {isOwe
@@ -144,7 +144,7 @@ export function DebtActions({
               type="button"
               disabled={isBusy}
               onClick={() => setIsOpen(false)}
-              className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               aria-label="Đóng"
             >
               ✕
@@ -217,7 +217,7 @@ export function DebtActions({
           >
             {/* Input số tiền */}
             <div>
-              <div className="flex justify-between items-center mb-1.5">
+              <div className="flex flex-wrap justify-between items-center gap-x-2 gap-y-1 mb-1.5">
                 <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   Số tiền thanh toán (₫)
                 </label>
@@ -349,12 +349,12 @@ export function DebtActions({
         <div
           className="card bg-card border border-border shadow-md rounded-2xl p-5 sm:p-6 animate-fade-in"
         >
-          <div className="flex justify-between items-center mb-5 pb-3 border-b border-border">
-            <h3 className="font-bold text-lg text-foreground">Thêm khoản nợ mới</h3>
+          <div className="flex justify-between items-center gap-2 mb-5 pb-3 border-b border-border">
+            <h3 className="font-bold text-lg text-foreground min-w-0">Thêm khoản nợ mới</h3>
             <button
               disabled={isBusy}
               onClick={() => setIsOpen(false)}
-              className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+              className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
             >
               ✕
             </button>
@@ -515,8 +515,8 @@ export function DebtActions({
 
             {/* Có thời hạn hay không */}
             <div className="md:col-span-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
                   <span className="text-sm font-semibold text-foreground block">
                     Thời hạn trả nợ
                   </span>
@@ -524,7 +524,7 @@ export function DebtActions({
                     Khoản nợ này có ngày đáo hạn cụ thể hay không?
                   </span>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer">
+                <label className="relative inline-flex items-center cursor-pointer shrink-0">
                   <input
                     type="checkbox"
                     checked={hasDueDate}
@@ -569,9 +569,9 @@ export function DebtActions({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-orange-200/50">
                 {/* Switch Lãi suất */}
                 <div className="p-3 bg-card border border-border rounded-xl space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-foreground">Có tính lãi suất?</span>
-                    <label className="relative inline-flex items-center cursor-pointer">
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
                       <input
                         type="checkbox"
                         checked={hasInterest}
@@ -623,9 +623,9 @@ export function DebtActions({
 
                 {/* Switch Trả theo từng tháng */}
                 <div className="p-3 bg-card border border-border rounded-xl space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-foreground">Trả theo từng tháng?</span>
-                    <label className="relative inline-flex items-center cursor-pointer">
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
                       <input
                         type="checkbox"
                         checked={isMonthly}
@@ -716,14 +716,14 @@ export function DebtActions({
       {/* Modal Dialog hỏi gộp nợ khi phát hiện trùng tên - Render qua Portal ra document.body */}
       {mounted && duplicatePrompt && typeof document !== "undefined" && createPortal(
         <DialogA11y onClose={() => setDuplicatePrompt(null)}>
-<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-          <div className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-scale-in">
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-backdrop-in">
+          <div className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-scale-in max-h-[90dvh] overflow-y-auto">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 text-xl font-bold">
                 ⚠️
               </div>
-              <div>
-                <h4 className="font-bold text-base text-foreground">
+              <div className="min-w-0">
+                <h4 className="font-bold text-base text-foreground break-words">
                   Phát hiện nợ trùng với &quot;{duplicatePrompt.person}&quot;
                 </h4>
                 <p className="text-xs text-muted-foreground mt-0.5">

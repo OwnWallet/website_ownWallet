@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { formatCurrency } from "@/lib/utils";
 
 interface MonthData {
@@ -39,6 +39,14 @@ function CustomTooltip({ active, payload, label }: any) {
   );
 }
 
+/** Trục Y gọn: < 1tr hiện "...k", >= 1tr hiện "...tr" */
+function formatAxisTick(v: number): string {
+  const abs = Math.abs(v);
+  if (abs === 0) return "0";
+  if (abs < 1_000_000) return `${Math.round(v / 1_000)}k`;
+  return `${(v / 1_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}tr`;
+}
+
 export function CashFlowTrendChart({ data }: CashFlowTrendChartProps) {
   if (!data || data.length === 0) {
     return (
@@ -49,9 +57,9 @@ export function CashFlowTrendChart({ data }: CashFlowTrendChartProps) {
   }
 
   return (
-    <div className="h-[220px] w-full">
+    <div className="h-[220px] w-full min-w-0">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 5, right: 5, left: -15, bottom: 0 }} barGap={3} barCategoryGap="30%">
+        <BarChart data={data} margin={{ top: 5, right: 5, left: 0, bottom: 4 }} barGap={3} barCategoryGap="30%">
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
           <XAxis
             dataKey="month"
@@ -64,9 +72,10 @@ export function CashFlowTrendChart({ data }: CashFlowTrendChartProps) {
             axisLine={false}
             tickLine={false}
             tick={{ fill: "#334155", fontSize: 12, fontWeight: 500 }}
-            tickFormatter={(v) => `${(v / 1_000_000).toFixed(0)}tr`}
+            tickFormatter={formatAxisTick}
           />
           <Tooltip content={<CustomTooltip />} />
+          <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
           <Bar dataKey="income" name="Thu nhập" fill="#059669" radius={[4, 4, 0, 0]} maxBarSize={28} />
           <Bar dataKey="expense" name="Chi tiêu" fill="#e11d48" radius={[4, 4, 0, 0]} maxBarSize={28} />
         </BarChart>

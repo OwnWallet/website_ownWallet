@@ -7,6 +7,7 @@ import { formatCurrency, formatMetric, getFilterDateRange, serializeData } from 
 import { percentOf } from "@/lib/finance";
 import { getAutoRolloverBudgets, type EnrichedBudgetItem } from "@/lib/budget-rollover";
 import { BudgetListClient } from "./budget-list-client";
+import { FitAmount } from "@/components/ui/fit-amount";
 import { PiggyBank, TrendingDown, AlertCircle, Wallet, Sparkles } from "lucide-react";
 
 interface BudgetPageProps {
@@ -83,11 +84,11 @@ export default async function BudgetPage({ searchParams }: BudgetPageProps) {
 
       {/* Automatic Real-time Rollover Banner */}
       <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 text-emerald-950 shadow-2xs">
-        <div className="flex items-center gap-2.5 text-xs">
+        <div className="flex items-center gap-2.5 text-xs min-w-0">
           <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
             <Sparkles size={15} />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="font-bold text-emerald-900">
               Cơ chế tự động cộng dồn số dư theo thời gian thực đang bật
             </p>
@@ -115,9 +116,11 @@ export default async function BudgetPage({ searchParams }: BudgetPageProps) {
             <div className="kpi-card-icon bg-orange-100 text-orange-600">
               <PiggyBank size={18} />
             </div>
-            <span className="kpi-card-label text-orange-700">Tổng ngân sách khả dụng</span>
+            <span className="kpi-card-label min-w-0 truncate text-orange-700">Tổng ngân sách khả dụng</span>
           </div>
-          <p className="kpi-card-value text-foreground">{formatCurrency(totalLimit)}</p>
+          <p className="kpi-card-value text-foreground min-w-0">
+            <FitAmount>{formatCurrency(totalLimit)}</FitAmount>
+          </p>
           <p className="kpi-card-sub">
             {totalRolloverAmount > 0
               ? `Gốc: ${formatCurrency(totalBaseLimit)} + Dư T.trước: +${formatCurrency(totalRolloverAmount)}`
@@ -130,9 +133,11 @@ export default async function BudgetPage({ searchParams }: BudgetPageProps) {
             <div className="kpi-card-icon bg-rose-100 text-rose-600">
               <TrendingDown size={18} />
             </div>
-            <span className="kpi-card-label text-rose-700">Đã chi tiêu</span>
+            <span className="kpi-card-label min-w-0 truncate text-rose-700">Đã chi tiêu</span>
           </div>
-          <p className="kpi-card-value text-rose-600">{formatCurrency(totalSpent)}</p>
+          <p className="kpi-card-value text-rose-600 min-w-0">
+            <FitAmount>{formatCurrency(totalSpent)}</FitAmount>
+          </p>
           <p className="kpi-card-sub">Tỷ lệ: {formatMetric(overallPercent)}%</p>
         </div>
 
@@ -141,10 +146,10 @@ export default async function BudgetPage({ searchParams }: BudgetPageProps) {
             <div className={`kpi-card-icon ${remaining >= 0 ? "bg-emerald-100 text-emerald-600" : "bg-rose-100 text-rose-600"}`}>
               <AlertCircle size={18} />
             </div>
-            <span className={`kpi-card-label ${remaining >= 0 ? "text-emerald-700" : "text-rose-700"}`}>Còn lại</span>
+            <span className={`kpi-card-label min-w-0 truncate ${remaining >= 0 ? "text-emerald-700" : "text-rose-700"}`}>Còn lại</span>
           </div>
-          <p className={`kpi-card-value ${remaining >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-            {formatCurrency(remaining)}
+          <p className={`kpi-card-value min-w-0 ${remaining >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+            <FitAmount>{formatCurrency(remaining)}</FitAmount>
           </p>
           <p className="kpi-card-sub">{remaining >= 0 ? "Trong tầm kiểm soát" : "Vượt ngân sách"}</p>
         </div>

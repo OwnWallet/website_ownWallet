@@ -6,6 +6,7 @@ import { updateCurrentPrice, addInvestLog, deleteInvestment } from "@/actions/in
 import { Trash2, PlusCircle, History, Edit3, X, ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { toast } from "sonner";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
+import { FitAmount } from "@/components/ui/fit-amount";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -93,11 +94,11 @@ export function InvestmentCard({
   const assetBadge = getAssetTypeBadge(inv.assetType);
 
   return (
-    <div className={`card space-y-4 flex flex-col justify-between group transition-colors ${selected ? "ring-2 ring-primary/50 bg-primary/5" : ""}`}>
+    <div className={`card min-w-0 space-y-4 flex flex-col justify-between group transition-colors ${selected ? "ring-2 ring-primary/50 bg-primary/5" : ""}`}>
       <div>
         {/* Card Header */}
-        <div className="flex justify-between items-start">
-          <div className="flex items-start gap-2.5">
+        <div className="flex justify-between items-start gap-2">
+          <div className="flex items-start gap-2.5 min-w-0">
             {onToggleSelect && (
               <input
                 type="checkbox"
@@ -107,7 +108,7 @@ export function InvestmentCard({
                 title="Chọn khoản đầu tư này"
               />
             )}
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 mb-1">
                 {assetBadge && (
                   <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${assetBadge.bg}`}>
@@ -120,15 +121,15 @@ export function InvestmentCard({
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-lg text-foreground">{inv.name}</h3>
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <h3 className="font-bold text-lg text-foreground break-words min-w-0">{inv.name}</h3>
                 {inv.ticker && (
-                  <span className="text-xs px-2 py-0.5 bg-elevated rounded-md text-muted-foreground border border-border font-bold">
+                  <span className="text-xs px-2 py-0.5 bg-elevated rounded-md text-muted-foreground border border-border font-bold shrink-0">
                     {inv.ticker}
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2 mt-1">
+              <div className="flex flex-wrap items-center gap-2 mt-1">
                 <span className={`text-sm font-extrabold ${isPos ? "text-income" : "text-expense"}`}>
                   {pnl > 0 ? "+" : ""}{formatCurrency(pnl)} ({formatMetric(pnlPercent)}%)
                 </span>
@@ -136,7 +137,7 @@ export function InvestmentCard({
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => setShowDeleteConfirm(true)}
@@ -151,21 +152,21 @@ export function InvestmentCard({
 
         {/* Quantities & Prices */}
         <div className="grid grid-cols-2 gap-3 text-xs mt-3 p-3 bg-elevated/60 rounded-xl border border-border">
-          <div>
-            <p className="text-muted-foreground">Đang nắm giữ</p>
-            <p className="font-bold text-sm text-foreground">{quantity.toLocaleString("vi-VN")}</p>
+          <div className="min-w-0">
+            <p className="text-muted-foreground truncate">Đang nắm giữ</p>
+            <p className="font-bold text-sm text-foreground"><FitAmount>{quantity.toLocaleString("vi-VN")}</FitAmount></p>
           </div>
-          <div>
-            <p className="text-muted-foreground">Giá mua TB</p>
-            <p className="font-bold text-sm text-foreground">{formatCurrency(buyPrice)}</p>
+          <div className="min-w-0">
+            <p className="text-muted-foreground truncate">Giá mua TB</p>
+            <p className="font-bold text-sm text-foreground"><FitAmount>{formatCurrency(buyPrice)}</FitAmount></p>
           </div>
-          <div>
-            <p className="text-muted-foreground">Giá thị trường</p>
-            <p className="font-bold text-sm text-orange-600">{formatCurrency(currentPrice)}</p>
+          <div className="min-w-0">
+            <p className="text-muted-foreground truncate">Giá thị trường</p>
+            <p className="font-bold text-sm text-orange-600"><FitAmount>{formatCurrency(currentPrice)}</FitAmount></p>
           </div>
-          <div>
-            <p className="text-muted-foreground">Tổng giá trị</p>
-            <p className="font-extrabold text-sm text-foreground">{formatCurrency(current)}</p>
+          <div className="min-w-0">
+            <p className="text-muted-foreground truncate">Tổng giá trị</p>
+            <p className="font-extrabold text-sm text-foreground"><FitAmount>{formatCurrency(current)}</FitAmount></p>
           </div>
         </div>
 
@@ -173,7 +174,7 @@ export function InvestmentCard({
         {(targetPrice || inv.note) && (
           <div className="mt-2.5 pt-2 border-t border-dashed border-border space-y-1 text-xs">
             {targetPrice && (
-              <div className="flex items-center justify-between text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-muted-foreground">
                 <span>🎯 Giá mục tiêu:</span>
                 <span className="font-bold text-foreground">
                   {formatCurrency(targetPrice)}
@@ -194,7 +195,7 @@ export function InvestmentCard({
         )}
 
         {/* Action Tabs Toolbar */}
-        <div className="flex gap-1.5 mt-3 pt-2 border-t border-border-strong text-xs">
+        <div className="flex flex-wrap gap-1.5 mt-3 pt-2 border-t border-border-strong text-xs">
           <button
             onClick={() => setActiveTab(activeTab === "price" ? "view" : "price")}
             className={`flex-1 py-1.5 px-2 rounded flex items-center justify-center gap-1 transition-colors cursor-pointer ${
@@ -261,7 +262,7 @@ export function InvestmentCard({
                 allowDecimals
                 placeholder="Giá thị trường..."
                 containerClassName="flex-1"
-                className="w-full bg-background border border-border-strong rounded px-2.5 py-1.5 text-xs outline-none focus:border-primary text-foreground"
+                className="w-full bg-background border border-border-strong rounded px-2.5 py-1.5 text-xs outline-none focus:border-primary focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 text-foreground"
                 required
               />
               <button
@@ -329,21 +330,21 @@ export function InvestmentCard({
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+              <div className="min-w-0">
                 <label className="block text-[10px] text-muted-foreground font-semibold mb-1">Loại lệnh</label>
                 <select
                   name="action"
                   value={tradeAction}
                   onChange={(e) => setTradeAction(e.target.value as "BUY" | "SELL")}
-                  className="w-full bg-background border border-border-strong rounded px-2 py-1.5 text-xs outline-none focus:border-primary text-foreground font-medium"
+                  className="w-full bg-background border border-border-strong rounded px-2.5 py-1.5 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-foreground font-medium"
                 >
                   <option value="SELL">🔴 Bán bớt</option>
                   <option value="BUY">🟢 Mua thêm</option>
                 </select>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] text-muted-foreground font-semibold mb-1">
                   Số lượng {tradeAction === "SELL" && <span className="text-rose-500 font-normal">({quantity.toLocaleString("vi-VN")})</span>}
                 </label>
@@ -356,12 +357,12 @@ export function InvestmentCard({
                   step="any"
                   min="0.00000001"
                   max={tradeAction === "SELL" ? quantity : undefined}
-                  className="w-full bg-background border border-border-strong rounded px-2 py-1.5 text-xs outline-none focus:border-primary text-foreground"
+                  className="w-full bg-background border border-border-strong rounded px-2.5 py-1.5 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-foreground"
                   required
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10px] text-muted-foreground font-semibold mb-1">Giá khớp</label>
                 <SmartCurrencyInput
                   name="price"
@@ -370,7 +371,7 @@ export function InvestmentCard({
                   placeholder="Giá khớp..."
                   onChangeValue={(val) => setTradePrice(String(val))}
                   containerClassName="w-full"
-                  className="w-full bg-background border border-border-strong rounded px-2.5 py-1.5 text-xs outline-none focus:border-primary text-foreground"
+                  className="w-full bg-background border border-border-strong rounded px-2.5 py-1.5 text-xs outline-none focus:border-primary focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 text-foreground"
                   required
                 />
               </div>
@@ -386,7 +387,7 @@ export function InvestmentCard({
                 </label>
                 <select
                   name="walletId"
-                  className="w-full bg-background border border-border-strong rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-primary text-foreground"
+                  className="w-full bg-background border border-border-strong rounded px-2.5 py-1.5 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-foreground"
                 >
                   <option value="">
                     {tradeAction === "SELL"
@@ -409,7 +410,7 @@ export function InvestmentCard({
 
             {/* Preview số tiền ước tính */}
             {tradeQty && Number(tradeQty) > 0 && (
-              <div className="p-2 rounded-lg bg-slate-50 border border-border text-xs flex justify-between items-center">
+              <div className="p-2 rounded-lg bg-slate-50 border border-border text-xs flex flex-wrap justify-between items-center gap-x-2 gap-y-0.5">
                 <span className="text-muted-foreground">
                   {tradeAction === "SELL" ? "Tiền thu về ước tính:" : "Tổng chi phí mua:"}
                 </span>
@@ -441,7 +442,7 @@ export function InvestmentCard({
             </div>
             <div className="space-y-1.5 max-h-36 overflow-y-auto">
               {inv.logs.map((log) => (
-                <div key={log.id} className="flex justify-between items-center text-xs py-1 border-b border-border/50 last:border-0">
+                <div key={log.id} className="flex justify-between items-center gap-2 text-xs py-1 border-b border-border/50 last:border-0">
                   <span
                     className={`font-semibold px-1.5 py-0.5 rounded text-[10px] ${
                       log.action === "BUY" ? "bg-income/10 text-income" : "bg-warning/10 text-warning"
@@ -449,10 +450,10 @@ export function InvestmentCard({
                   >
                     {log.action === "BUY" ? "MUA" : "BÁN"}
                   </span>
-                  <span className="text-foreground">
+                  <span className="text-foreground min-w-0 truncate">
                     {Number(log.quantity).toLocaleString("vi-VN")} @ {formatCurrency(Number(log.price))}
                   </span>
-                  <span className="text-muted text-[10px]">{formatRelativeTime(log.recordedAt)}</span>
+                  <span className="text-muted text-[10px] shrink-0">{formatRelativeTime(log.recordedAt)}</span>
                 </div>
               ))}
             </div>

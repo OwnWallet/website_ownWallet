@@ -332,16 +332,16 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
       <div
         className={cn(
           "grid grid-cols-2 gap-3 md:gap-4",
-          creditWallets.length > 0 ? "lg:grid-cols-3 xl:grid-cols-5" : "lg:grid-cols-4"
+          creditWallets.length > 0 ? "md:grid-cols-3 xl:grid-cols-5" : "xl:grid-cols-4"
         )}
       >
         {/* Tổng số dư thực tế */}
-        <div className="card p-4 flex flex-col justify-between border-primary/20 bg-primary/5">
-          <div className="flex items-center justify-between text-muted">
-            <span className="text-xs font-semibold uppercase tracking-wider text-primary">
+        <div className="card p-4 flex flex-col justify-between min-w-0 overflow-hidden border-primary/20 bg-primary/5">
+          <div className="flex items-center justify-between gap-2 text-muted">
+            <span className="text-xs font-semibold uppercase tracking-wider min-w-0 truncate text-primary">
               Tổng số dư thực tế
             </span>
-            <div className="w-8 h-8 rounded-lg bg-primary/15 flex items-center justify-center text-primary">
+            <div className="w-8 h-8 shrink-0 rounded-lg bg-primary/15 flex items-center justify-center text-primary">
               <Landmark size={16} />
             </div>
           </div>
@@ -356,12 +356,12 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
         </div>
 
         {/* Tiền mặt trong ví */}
-        <div className="card p-4 flex flex-col justify-between border-emerald-500/25 bg-emerald-500/5">
-          <div className="flex items-center justify-between text-muted">
-            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+        <div className="card p-4 flex flex-col justify-between min-w-0 overflow-hidden border-emerald-500/25 bg-emerald-500/5">
+          <div className="flex items-center justify-between gap-2 text-muted">
+            <span className="text-xs font-semibold uppercase tracking-wider min-w-0 truncate text-emerald-700">
               Tiền mặt trong ví
             </span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/15 flex items-center justify-center text-emerald-600">
+            <div className="w-8 h-8 shrink-0 rounded-lg bg-emerald-500/15 flex items-center justify-center text-emerald-600">
               <Banknote size={16} />
             </div>
           </div>
@@ -376,12 +376,12 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
         </div>
 
         {/* Tiền trong ngân hàng */}
-        <div className="card p-4 flex flex-col justify-between border-violet-500/20 bg-violet-500/5">
-          <div className="flex items-center justify-between text-muted">
-            <span className="text-xs font-semibold uppercase tracking-wider text-violet-700">
+        <div className="card p-4 flex flex-col justify-between min-w-0 overflow-hidden border-violet-500/20 bg-violet-500/5">
+          <div className="flex items-center justify-between gap-2 text-muted">
+            <span className="text-xs font-semibold uppercase tracking-wider min-w-0 truncate text-violet-700">
               Số dư ngân hàng
             </span>
-            <div className="w-8 h-8 rounded-lg bg-violet-500/15 flex items-center justify-center text-violet-600">
+            <div className="w-8 h-8 shrink-0 rounded-lg bg-violet-500/15 flex items-center justify-center text-violet-600">
               <CreditCard size={16} />
             </div>
           </div>
@@ -396,12 +396,12 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
         </div>
 
         {/* Tổng GD */}
-        <div className="card p-4 flex flex-col justify-between border-border bg-card">
-          <div className="flex items-center justify-between text-muted">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="card p-4 flex flex-col justify-between min-w-0 overflow-hidden border-border bg-card">
+          <div className="flex items-center justify-between gap-2 text-muted">
+            <span className="text-xs font-semibold uppercase tracking-wider min-w-0 truncate text-muted-foreground">
               Tổng giao dịch
             </span>
-            <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600">
+            <div className="w-8 h-8 shrink-0 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600">
               <WalletIcon size={16} />
             </div>
           </div>
@@ -417,12 +417,12 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
 
         {/* Dư nợ thẻ tín dụng */}
         {creditWallets.length > 0 && (
-          <div className="card p-4 flex flex-col justify-between border-indigo-500/20 bg-indigo-500/5">
-            <div className="flex items-center justify-between text-muted">
-              <span className="text-xs font-semibold uppercase tracking-wider text-indigo-700">
+          <div className="card p-4 flex flex-col justify-between min-w-0 overflow-hidden border-indigo-500/20 bg-indigo-500/5">
+            <div className="flex items-center justify-between gap-2 text-muted">
+              <span className="text-xs font-semibold uppercase tracking-wider min-w-0 truncate text-indigo-700">
                 Dư nợ thẻ tín dụng
               </span>
-              <div className="w-8 h-8 rounded-lg bg-indigo-500/15 flex items-center justify-center text-indigo-600">
+              <div className="w-8 h-8 shrink-0 rounded-lg bg-indigo-500/15 flex items-center justify-center text-indigo-600">
                 <CreditCard size={16} />
               </div>
             </div>
@@ -465,14 +465,14 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
       )}
 
       {/* ─── Grid of Cards (Bank & Cash) ───────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
         {moneyWallets.map((wallet) => {
           const theme = getCardTheme(wallet);
 
           return (
             <div
               key={wallet.id}
-              className="card overflow-hidden border border-border/80 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+              className="card p-0 overflow-hidden border border-border/80 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
             >
               {/* Card Face UI */}
               <div
@@ -483,21 +483,21 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                 <div className="absolute right-12 -top-8 w-24 h-24 rounded-full bg-white/5 pointer-events-none" />
 
                 {/* Card Top: Bank/Cash Title & Status */}
-                <div className="flex items-center justify-between z-10">
-                  <div className="flex items-center gap-2">
-                    {React.createElement(theme.icon, { size: 20, className: "text-white/90" })}
-                    <span className="font-extrabold tracking-tight text-sm uppercase">
+                <div className="flex items-center justify-between gap-2 z-10">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {React.createElement(theme.icon, { size: 20, className: "text-white/90 shrink-0" })}
+                    <span className="font-extrabold tracking-tight text-sm uppercase truncate">
                       {theme.bankTitle}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     {wallet.isDefault && (
-                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-900 shadow-2xs">
+                      <span className="shrink-0 whitespace-nowrap text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-900 shadow-2xs">
                         Mặc định
                       </span>
                     )}
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${theme.badgeBg}`}>
+                    <span className={`min-w-0 truncate max-w-[160px] text-[10px] font-semibold px-2 py-0.5 rounded-full border ${theme.badgeBg}`} title={wallet.name}>
                       {wallet.name}
                     </span>
                   </div>
@@ -548,19 +548,19 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
               <div className="p-4 bg-card flex-1 flex flex-col justify-between">
                 {/* Mini Stats */}
                 <div className="grid grid-cols-3 gap-2 py-2 border-b border-border/70 text-center">
-                  <div>
+                  <div className="min-w-0 overflow-hidden">
                     <span className="text-[10px] text-muted-foreground block">Thu vào</span>
                     <span className="text-xs font-bold text-emerald-600 min-w-0 block">
                       <FitAmount>+{formatCurrency(wallet.income)}</FitAmount>
                     </span>
                   </div>
-                  <div>
+                  <div className="min-w-0 overflow-hidden">
                     <span className="text-[10px] text-muted-foreground block">Chi ra</span>
                     <span className="text-xs font-bold text-rose-600 min-w-0 block">
                       <FitAmount>-{formatCurrency(wallet.expense)}</FitAmount>
                     </span>
                   </div>
-                  <div>
+                  <div className="min-w-0 overflow-hidden">
                     <span className="text-[10px] text-muted-foreground block">Giao dịch</span>
                     <span className="text-xs font-bold text-foreground block">
                       {wallet.txCount} GD
@@ -572,7 +572,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                 <div className="flex items-center justify-between pt-3 gap-2">
                   <Link
                     href={`/transactions?wallet=${wallet.id}`}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-primary-focus transition-colors"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-orange-700 transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                   >
                     <span>Lọc giao dịch</span>
                     <ArrowRight size={13} />
@@ -585,7 +585,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                         setEditingWallet(wallet);
                         setEditType(getWalletKind(wallet));
                       }}
-                      className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors cursor-pointer"
+                      className="p-2 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                       title="Chỉnh sửa thông tin"
                     >
                       <Edit2 size={13} />
@@ -594,7 +594,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                     <button
                       type="button"
                       onClick={() => setDeletingId(wallet.id)}
-                      className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      className="p-2 rounded-lg border border-border text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/50"
                       title="Xóa tài khoản"
                     >
                       <Trash2 size={13} />
@@ -630,13 +630,13 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Thêm tài khoản / ví mới</DialogTitle>
+            <DialogTitle className="pr-8">Thêm tài khoản / ví mới</DialogTitle>
             <DialogDescription>
               Tạo tài khoản ngân hàng hoặc ví tiền mặt để quản lý chi tiêu
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleCreate} className="space-y-4 py-2">
+          <form onSubmit={handleCreate} className="space-y-4 pt-2">
             {/* Wallet Type Switcher */}
             <div>
               <label className="text-xs font-semibold text-foreground block mb-1.5">
@@ -683,7 +683,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                 </div>
               </>
             ) : (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                 <div>
                   <label htmlFor="wallet-bankName" className="text-xs font-semibold text-foreground block mb-1">
                     Ngân hàng
@@ -768,14 +768,14 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
       <Dialog open={!!editingWallet} onOpenChange={(open) => !open && setEditingWallet(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Chỉnh sửa tài khoản / ví</DialogTitle>
+            <DialogTitle className="pr-8">Chỉnh sửa tài khoản / ví</DialogTitle>
             <DialogDescription>
               Cập nhật tên, loại tài khoản hoặc số dư ban đầu
             </DialogDescription>
           </DialogHeader>
 
           {editingWallet && (
-            <form onSubmit={handleUpdate} className="space-y-4 py-2">
+            <form onSubmit={handleUpdate} className="space-y-4 pt-2">
               {/* Type Switcher in Edit */}
               <div>
                 <label className="text-xs font-semibold text-foreground block mb-1.5">
@@ -823,7 +823,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                   </div>
                 </>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                   <div>
                     <label htmlFor="wallet-bankName-2" className="text-xs font-semibold text-foreground block mb-1">
                       Ngân hàng
@@ -910,7 +910,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
       <Dialog open={isReassignOpen} onOpenChange={setIsReassignOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Gán giao dịch chưa liên kết tài khoản</DialogTitle>
+            <DialogTitle className="pr-8">Gán giao dịch chưa liên kết tài khoản</DialogTitle>
             <DialogDescription>
               Hiện có {unassignedCount} giao dịch chưa được liên kết với tài khoản nào. Bạn muốn gán vào tài khoản nào?
             </DialogDescription>
@@ -959,7 +959,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
       <Dialog open={isTransferOpen} onOpenChange={setIsTransferOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+            <DialogTitle className="flex items-center gap-2 pr-8">
               <ArrowLeftRight size={18} className="text-orange-600" />
               <span>Chuyển tiền nội bộ giữa các ví</span>
             </DialogTitle>
@@ -968,7 +968,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleTransferSubmit} className="space-y-4 py-2">
+          <form onSubmit={handleTransferSubmit} className="space-y-4 pt-2">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="wallet-fromWalletId" className="text-xs font-semibold text-foreground block mb-1">
@@ -1028,7 +1028,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>
                 <label htmlFor="wallet-fee" className="text-xs font-semibold text-foreground block mb-1">
                   Phí chuyển khoản (₫)

@@ -192,23 +192,23 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
 
       {mounted && isOpen && typeof document !== "undefined" && createPortal(
         <DialogA11y onClose={() => setIsOpen(false)}>
-<div className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-fade-in">
+<div className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-backdrop-in">
           <div
-            className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full flex flex-col max-h-[90vh] overflow-hidden animate-scale-in text-foreground"
+            className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full flex flex-col max-h-[90dvh] overflow-hidden animate-scale-in text-foreground"
             role="dialog"
             aria-modal="true"
           >
             {/* Header */}
-            <div className="p-4 sm:p-5 border-b border-border flex items-start justify-between bg-card shrink-0">
-              <div className="flex items-center gap-3">
+            <div className="p-4 sm:p-5 border-b border-border flex items-start justify-between gap-2 bg-card shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-600 flex items-center justify-center shrink-0 border border-rose-500/25">
                   <Scissors size={18} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="font-bold text-base text-foreground flex items-center gap-2">
                     <span>Tách / Hủy gộp khoản nợ</span>
                   </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5 break-words">
                     {debt.person} — Tổng nợ: {formatCurrency(totalAmount)}
                   </p>
                 </div>
@@ -217,7 +217,7 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
                 type="button"
                 disabled={submitting || Boolean(splittingLogId)}
                 onClick={() => setIsOpen(false)}
-                className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 aria-label="Đóng"
               >
                 <X size={18} />
@@ -241,11 +241,11 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
             </div>
 
             {/* Tabs */}
-            <div className="flex border-b border-border px-5 pt-3 bg-card shrink-0">
+            <div className="flex overflow-x-auto scrollbar-thin border-b border-border px-5 pt-3 bg-card shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveTab("logs")}
-                className={`pb-2.5 px-3 text-xs font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                className={`pb-2.5 px-3 text-xs font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                   activeTab === "logs"
                     ? "border-primary text-primary"
                     : "border-transparent text-muted-foreground hover:text-foreground"
@@ -257,7 +257,7 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
               <button
                 type="button"
                 onClick={() => setActiveTab("custom")}
-                className={`pb-2.5 px-3 text-xs font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                className={`pb-2.5 px-3 text-xs font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                   activeTab === "custom"
                     ? "border-primary text-primary"
                     : "border-transparent text-muted-foreground hover:text-foreground"
@@ -312,8 +312,8 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
                           key={log.id}
                           className="p-3.5 rounded-xl border border-border bg-card space-y-2.5 shadow-2xs text-xs"
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-extrabold text-sm text-rose-600">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-extrabold text-sm text-rose-600 whitespace-nowrap">
                               +{formatCurrency(logAmt)}
                             </span>
                             <span className="text-[10px] text-muted-foreground">
@@ -322,13 +322,13 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
                           </div>
 
                           {log.note && (
-                            <p className="text-[11px] text-muted-foreground bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg border border-border/60 italic">
+                            <p className="text-[11px] text-muted-foreground bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg border border-border/60 italic break-words">
                               {log.note}
                             </p>
                           )}
 
-                          <div className="flex items-center gap-2 pt-1 border-t border-border/50">
-                            <div className="flex-1">
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1 border-t border-border/50">
+                            <div className="flex-1 min-w-0">
                               <label className="text-[10px] font-semibold text-muted-foreground block mb-0.5">
                                 Tên đối tác cho nợ mới:
                               </label>
@@ -347,7 +347,7 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
                                 type="button"
                                 disabled={isSplitting || submitting}
                                 onClick={() => handleSplitLog(log.id)}
-                                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-500 hover:bg-rose-600 text-white transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-500 hover:bg-rose-600 text-white transition-all shadow-2xs flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
                               >
                                 {isSplitting ? (
                                   <Loader2 size={12} className="animate-spin" />
@@ -376,7 +376,7 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
                       showWordsPreview
                       maxAmount={totalAmount - 1}
                     />
-                    <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 text-[11px] text-muted-foreground pt-1">
                       <span>Nợ gốc còn lại sau tách:</span>
                       <strong className="text-foreground">
                         {formatCurrency(Math.max(0, totalAmount - customAmount))}

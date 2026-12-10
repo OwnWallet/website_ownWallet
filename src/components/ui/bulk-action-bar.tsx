@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { Trash2, X, Loader2, CheckSquare } from "lucide-react";
 import {
   AlertDialog,
@@ -32,7 +33,7 @@ export function BulkActionBar({
   const [openDialog, setOpenDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  if (selectedCount === 0) return null;
+  if (selectedCount === 0 || typeof document === "undefined") return null;
 
   const handleDelete = async () => {
     setIsDeleting(true);
@@ -46,7 +47,11 @@ export function BulkActionBar({
 
   return (
     <>
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-xl animate-in fade-in slide-in-from-bottom-5 duration-200">
+      {createPortal(
+      // Portal vào body: miễn nhiễm transform/stacking context của trang cha.
+      // bottom-20 trên mobile để không đè FAB; lg:pl theo độ rộng sidebar để căn giữa vùng nội dung.
+      <div className="fixed inset-x-0 bottom-20 md:bottom-6 z-[55] flex justify-center px-4 lg:pl-[calc(var(--sidebar-desktop-width,260px)+1rem)] pointer-events-none">
+      <div className="pointer-events-auto w-full max-w-xl animate-in fade-in slide-in-from-bottom-5 duration-200">
         <div className="bg-slate-900/95 text-slate-100 dark:bg-slate-800/95 dark:text-slate-100 backdrop-blur-md shadow-2xl rounded-2xl border border-white/10 px-4 py-3 sm:px-5 sm:py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
           {/* Left: Info badge */}
           <div className="flex items-center gap-2.5 min-w-0">
@@ -100,6 +105,9 @@ export function BulkActionBar({
           </div>
         </div>
       </div>
+      </div>,
+      document.body
+      )}
 
       {/* Confirmation Dialog */}
       <AlertDialog open={openDialog} onOpenChange={setOpenDialog}>

@@ -136,18 +136,18 @@ export function DebtEditModal({
 
       {mounted && isOpen && typeof document !== "undefined" && createPortal(
         <DialogA11y onClose={() => setIsOpen(false)}>
-<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-backdrop-in">
           <div
-            className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto animate-scale-in"
+            className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto animate-scale-in"
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-debt-title"
           >
             {/* Header */}
-            <div className="flex justify-between items-center border-b border-border pb-3">
-              <div>
+            <div className="flex justify-between items-center gap-2 border-b border-border pb-3">
+              <div className="min-w-0">
                 <h3 id="edit-debt-title" className="font-bold text-base sm:text-lg text-foreground flex items-center gap-2">
-                  <Pencil size={18} className="text-primary" />
+                  <Pencil size={18} className="text-primary shrink-0" />
                   <span>Chỉnh sửa khoản nợ</span>
                 </h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
@@ -158,7 +158,7 @@ export function DebtEditModal({
                 type="button"
                 disabled={loading}
                 onClick={() => setIsOpen(false)}
-                className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 aria-label="Đóng"
               >
                 ✕
@@ -166,7 +166,7 @@ export function DebtEditModal({
             </div>
 
             {/* Thông tin đối soát nhanh */}
-            <div className="p-3 bg-slate-50 dark:bg-slate-900/40 rounded-xl border border-border text-xs flex justify-between items-center">
+            <div className="p-3 bg-slate-50 dark:bg-slate-900/40 rounded-xl border border-border text-xs flex flex-wrap justify-between items-center gap-2">
               <div>
                 <span className="text-muted-foreground block text-[11px]">Đã thanh toán trước đó:</span>
                 <span className="font-bold text-emerald-600 text-xs sm:text-sm">{formatCurrency(paidAmount)}</span>
@@ -311,8 +311,8 @@ export function DebtEditModal({
 
               {/* Ngày đến hạn */}
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
                     <span className="text-sm font-semibold text-foreground block">
                       Thời hạn trả nợ
                     </span>
@@ -320,7 +320,7 @@ export function DebtEditModal({
                       Khoản nợ này có ngày đáo hạn cụ thể hay không?
                     </span>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
                     <input
                       type="checkbox"
                       checked={hasDueDate}
@@ -366,9 +366,9 @@ export function DebtEditModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-orange-200/50">
                   {/* Switch Lãi suất */}
                   <div className="p-3 bg-card border border-border rounded-xl space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-foreground">Có tính lãi suất?</span>
-                      <label className="relative inline-flex items-center cursor-pointer">
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
                         <input
                           type="checkbox"
                           checked={hasInterest}
@@ -420,9 +420,9 @@ export function DebtEditModal({
 
                   {/* Switch Trả theo từng tháng */}
                   <div className="p-3 bg-card border border-border rounded-xl space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-foreground">Trả theo từng tháng?</span>
-                      <label className="relative inline-flex items-center cursor-pointer">
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
                         <input
                           type="checkbox"
                           checked={isMonthly}
@@ -486,7 +486,7 @@ export function DebtEditModal({
               </div>
 
               {/* Nút hành động */}
-              <div className="flex justify-end gap-3 pt-3 border-t border-border">
+              <div className="flex flex-wrap justify-end gap-3 pt-3 border-t border-border">
                 <button
                   type="button"
                   disabled={loading}

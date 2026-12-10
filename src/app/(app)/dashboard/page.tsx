@@ -545,19 +545,19 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       )}
 
       {/* KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
         {kpiCards.map((card, i) => (
           <div
             key={card.label}
-            className={`rounded-2xl p-4 sm:p-5 border shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5 animate-fade-in ${card.bgCard}`}
+            className={`min-w-0 overflow-hidden rounded-2xl p-4 sm:p-5 border shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5 animate-fade-in ${card.bgCard}`}
             style={{ animationDelay: `${i * 50}ms` }}
           >
             {/* Icon & Label */}
-            <div className="flex items-center justify-between mb-2.5 sm:mb-3">
-              <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${card.bgIcon} flex items-center justify-center ${card.iconColor} shadow-2xs`}>
+            <div className="flex items-center justify-between gap-2 mb-2.5 sm:mb-3">
+              <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${card.bgIcon} flex items-center justify-center shrink-0 ${card.iconColor} shadow-2xs`}>
                 <card.icon size={18} />
               </div>
-              <span className={`text-xs font-bold uppercase tracking-wider ${card.color}`}>
+              <span className={`min-w-0 text-right text-xs font-bold uppercase tracking-wider ${card.color}`}>
                 {card.label}
               </span>
             </div>
@@ -579,13 +579,13 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       </div>
 
       {/* Daily cash flow chart */}
-      <Card className="p-5 border-border bg-card shadow-xs">
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 mb-5">
+      <Card className="p-5 border-border bg-card shadow-xs overflow-visible min-w-0">
+        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
           <div>
             <h2 className="text-base font-bold text-foreground">Biểu đồ Thu / Chi theo ngày</h2>
             <p className="text-xs text-muted-foreground mt-0.5">{monthLabel}</p>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <div className="flex items-center gap-1.5 text-xs text-slate-600 font-medium">
               <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
               <span>Thu nhập</span>
@@ -602,13 +602,13 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       {/* Financial Health + Spending Breakdown (side by side) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Financial Health Score */}
-        <Card className="p-5 border-border bg-card shadow-xs">
-          <div className="flex justify-between items-center mb-4 pb-3 border-b border-border">
-            <div>
+        <Card className="p-5 border-border bg-card shadow-xs overflow-visible min-w-0">
+          <div className="flex justify-between items-center gap-2 pb-3 border-b border-border">
+            <div className="min-w-0">
               <h2 className="text-base font-bold text-foreground">🏥 Sức khỏe Tài chính</h2>
               <p className="text-xs text-muted-foreground mt-0.5">Chỉ số tổng thể · {monthLabel}</p>
             </div>
-            <Link href="/reports" className="text-xs font-semibold text-orange-600 hover:underline">
+            <Link href="/reports" className="text-xs font-semibold text-orange-600 hover:underline shrink-0 whitespace-nowrap">
               Báo cáo chi tiết →
             </Link>
           </div>
@@ -625,15 +625,15 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         </Card>
 
         {/* Spending pie + trend */}
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-5 min-w-0">
           {/* Spending pie chart */}
-          <Card className="p-5 border-border bg-card shadow-xs flex-1">
-            <div className="flex justify-between items-center mb-4 pb-3 border-b border-border">
-              <div>
+          <Card className="p-5 border-border bg-card shadow-xs flex-1 overflow-visible min-w-0">
+            <div className="flex justify-between items-center gap-2 pb-3 border-b border-border">
+              <div className="min-w-0">
                 <h2 className="text-base font-bold text-foreground">🎯 Chi tiêu theo danh mục</h2>
                 <p className="text-xs text-muted-foreground mt-0.5">{monthLabel}</p>
               </div>
-              <Link href="/transactions" className="text-xs font-semibold text-orange-600 hover:underline">
+              <Link href="/transactions" className="text-xs font-semibold text-orange-600 hover:underline shrink-0 whitespace-nowrap">
                 Xem →
               </Link>
             </div>
@@ -645,10 +645,10 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       {/* 2-col responsive grid: actionable items (recent tx, budgets, debts) before long-range trend */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Recent Transactions */}
-        <div className="lg:col-span-7 xl:col-span-8 card bg-card border-border shadow-xs p-5">
-          <div className="flex justify-between items-center mb-4 pb-3 border-b border-border">
+        <div className="lg:col-span-7 xl:col-span-8 min-w-0 card bg-card border-border shadow-xs p-5">
+          <div className="flex justify-between items-center gap-2 mb-4 pb-3 border-b border-border">
             <h2 className="text-base font-bold text-foreground">Giao dịch gần nhất</h2>
-            <Link href="/transactions" className="text-xs font-semibold text-orange-600 flex items-center gap-1 hover:underline">
+            <Link href="/transactions" className="text-xs font-semibold text-orange-600 flex items-center gap-1 hover:underline shrink-0 whitespace-nowrap">
               Xem tất cả <ArrowUpRight size={14} />
             </Link>
           </div>
@@ -727,14 +727,14 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         </div>
 
         {/* Right sidebar widgets */}
-        <div className="lg:col-span-5 xl:col-span-4 flex flex-col gap-4">
+        <div className="lg:col-span-5 xl:col-span-4 min-w-0 flex flex-col gap-4">
           {/* Wallets & Accounts */}
           <div className="card bg-card border-border shadow-xs p-5">
-            <div className="flex justify-between items-center mb-4 pb-2 border-b border-border">
-              <h2 className="text-sm sm:text-base font-bold text-foreground flex items-center gap-2">
+            <div className="flex justify-between items-center gap-2 mb-4 pb-2 border-b border-border">
+              <h2 className="text-sm sm:text-base font-bold text-foreground flex items-center gap-2 min-w-0">
                 <span>💳</span> Tài khoản ({wallets.length})
               </h2>
-              <Link href="/wallets" className="text-xs sm:text-sm font-semibold text-orange-600 hover:underline">
+              <Link href="/wallets" className="text-xs sm:text-sm font-semibold text-orange-600 hover:underline shrink-0 whitespace-nowrap">
                 Quản lý →
               </Link>
             </div>
@@ -759,13 +759,13 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
                     <Link
                       key={w.id}
                       href={`/transactions?wallet=${w.id}`}
-                      className={`flex justify-between items-center p-3 rounded-xl border transition-all group ${
+                      className={`flex justify-between items-center gap-2 p-3 rounded-xl border transition-all group ${
                         selectedWalletId === w.id
                           ? "bg-orange-50/80 border-orange-300 ring-1 ring-orange-300 shadow-2xs"
                           : "bg-slate-50 hover:bg-slate-100/80 border-slate-200/70"
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <div
                           className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 shadow-2xs font-extrabold text-xs border"
                           style={{ backgroundColor: `${walletColor}1a`, color: walletColor, borderColor: `${walletColor}40` }}
@@ -804,11 +804,11 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
 
           {/* Budget */}
           <div className="card bg-card border-border shadow-xs p-5">
-            <div className="flex justify-between items-center mb-4 pb-2 border-b border-border">
-              <h2 className="text-sm sm:text-base font-bold text-foreground flex items-center gap-2">
+            <div className="flex justify-between items-center gap-2 mb-4 pb-2 border-b border-border">
+              <h2 className="text-sm sm:text-base font-bold text-foreground flex items-center gap-2 min-w-0">
                 <span>💼</span> {filterDate.month === "ALL" ? `Ngân sách năm ${filterDate.year}` : `Ngân sách ${filterDate.label.toLowerCase()}`}
               </h2>
-              <Link href="/budget" className="text-xs sm:text-sm font-semibold text-orange-600 hover:underline">
+              <Link href="/budget" className="text-xs sm:text-sm font-semibold text-orange-600 hover:underline shrink-0 whitespace-nowrap">
                 Quản lý →
               </Link>
             </div>
@@ -825,13 +825,13 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
 
                   return (
                     <div key={b.id} className="space-y-1.5">
-                      <div className="flex justify-between items-center text-xs sm:text-sm">
-                        <div className="flex items-center gap-1.5">
-                          <span>{b.category?.icon ?? "📦"}</span>
-                          <span className="font-semibold text-foreground">{b.category?.name}</span>
-                          {isWarn && <AlertTriangle size={14} className="text-amber-500" />}
+                      <div className="flex justify-between items-center gap-2 text-xs sm:text-sm">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="shrink-0">{b.category?.icon ?? "📦"}</span>
+                          <span className="font-semibold text-foreground truncate">{b.category?.name}</span>
+                          {isWarn && <AlertTriangle size={14} className="text-amber-500 shrink-0" />}
                         </div>
-                        <span className={`font-bold tabular-nums ${textColor}`}>{formatMetric(pct)}%</span>
+                        <span className={`font-bold tabular-nums shrink-0 ${textColor}`}>{formatMetric(pct)}%</span>
                       </div>
                       <div className="h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">
                         <div
@@ -839,7 +839,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
                           style={{ width: `${Math.min(pct, 100)}%` }}
                         />
                       </div>
-                      <div className="flex justify-between text-xs text-slate-600 font-medium tabular-nums">
+                      <div className="flex justify-between gap-2 text-xs text-slate-600 font-medium tabular-nums">
                         <span>{formatCurrencyCompact(b.spent)}</span>
                         <span>{formatCurrencyCompact(Number(b.limitAmount))}</span>
                       </div>
@@ -852,11 +852,11 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
 
           {/* Goals */}
           <div className="card bg-card border-border shadow-xs p-5">
-            <div className="flex justify-between items-center mb-4 pb-2 border-b border-border">
-              <h2 className="text-sm sm:text-base font-bold text-foreground flex items-center gap-2">
+            <div className="flex justify-between items-center gap-2 mb-4 pb-2 border-b border-border">
+              <h2 className="text-sm sm:text-base font-bold text-foreground flex items-center gap-2 min-w-0">
                 <span>🎯</span> Mục tiêu tiết kiệm
               </h2>
-              <Link href="/goals" className="text-xs sm:text-sm font-semibold text-orange-600 hover:underline">
+              <Link href="/goals" className="text-xs sm:text-sm font-semibold text-orange-600 hover:underline shrink-0 whitespace-nowrap">
                 Xem →
               </Link>
             </div>
@@ -869,9 +869,9 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
                   const pct = calcPercent(Number(g.savedAmount), Number(g.targetAmount));
                   return (
                     <div key={g.id} className="space-y-1">
-                      <div className="flex justify-between items-center text-xs sm:text-sm">
-                        <span className="font-semibold text-foreground">{g.name}</span>
-                        <span className="font-bold text-purple-700 tabular-nums">{formatMetric(pct)}%</span>
+                      <div className="flex justify-between items-center gap-2 text-xs sm:text-sm">
+                        <span className="font-semibold text-foreground truncate min-w-0">{g.name}</span>
+                        <span className="font-bold text-purple-700 tabular-nums shrink-0">{formatMetric(pct)}%</span>
                       </div>
                       <div className="h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">
                         <div
@@ -889,11 +889,11 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
           {/* Debts */}
           {debts.length > 0 && (
             <div className="card bg-card border-border shadow-xs p-5">
-              <div className="flex justify-between items-center mb-3 pb-2 border-b border-border">
-                <h2 className="text-sm sm:text-base font-bold text-foreground flex items-center gap-2">
+              <div className="flex justify-between items-center gap-2 mb-3 pb-2 border-b border-border">
+                <h2 className="text-sm sm:text-base font-bold text-foreground flex items-center gap-2 min-w-0">
                   <span>🤝</span> Sổ nợ cần chú ý
                 </h2>
-                <Link href="/debts" className="text-xs sm:text-sm font-semibold text-orange-600 hover:underline">
+                <Link href="/debts" className="text-xs sm:text-sm font-semibold text-orange-600 hover:underline shrink-0 whitespace-nowrap">
                   Xem →
                 </Link>
               </div>
@@ -903,14 +903,14 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
                   const remaining = Number(d.amount) - Number(d.paidAmount);
                   const isOverdue = d.dueDate && toDate(d.dueDate) < new Date();
                   return (
-                    <div key={d.id} className="flex justify-between items-center p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                      <div>
-                        <p className="text-sm font-bold text-foreground">{d.person}</p>
+                    <div key={d.id} className="flex justify-between items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-foreground truncate">{d.person}</p>
                         <p className={`text-xs font-medium ${isOverdue ? "text-rose-600 font-bold" : "text-slate-600"}`}>
                           {d.direction === "OWE" ? "Tôi nợ" : "Được nợ"}{isOverdue ? " · Quá hạn" : ""}
                         </p>
                       </div>
-                      <span className={`text-sm font-bold tabular-nums ${d.direction === "OWE" ? "text-rose-700" : "text-emerald-700"}`}>
+                      <span className={`text-sm font-bold tabular-nums shrink-0 ${d.direction === "OWE" ? "text-rose-700" : "text-emerald-700"}`}>
                         {formatCurrencyCompact(remaining)}
                       </span>
                     </div>
@@ -923,8 +923,8 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       </div>
 
       {/* Cash flow trend (6 months) */}
-      <Card className="p-5 border-border bg-card shadow-xs">
-        <div className="flex justify-between items-center mb-4 pb-3 border-b border-border">
+      <Card className="p-5 border-border bg-card shadow-xs overflow-visible min-w-0">
+        <div className="flex justify-between items-center pb-3 border-b border-border">
           <div>
             <h2 className="text-base font-bold text-foreground">📈 Xu hướng dòng tiền</h2>
             <p className="text-xs text-muted-foreground mt-0.5">6 tháng gần nhất</p>

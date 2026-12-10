@@ -58,8 +58,8 @@ export function DebtCard({
   return (
     <>
       <div className={`card relative flex flex-col gap-3 group transition-colors ${selected ? "ring-2 ring-primary/50 bg-primary/5" : ""}`}>
-        <div className="flex justify-between items-start">
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap justify-between items-start gap-2">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             {onToggleSelect && (
               <input
                 type="checkbox"
@@ -69,23 +69,23 @@ export function DebtCard({
                 title="Chọn khoản nợ này"
               />
             )}
-            <div>
-              <h3 className="font-bold text-base">{debt.person}</h3>
-              {meta.cleanNote && <p className="text-xs text-muted mt-0.5">{meta.cleanNote}</p>}
+            <div className="min-w-0 flex-1">
+              <h3 className="font-bold text-base break-words">{debt.person}</h3>
+              {meta.cleanNote && <p className="text-xs text-muted mt-0.5 break-words">{meta.cleanNote}</p>}
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {debt.priority === "HIGH" ? (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 shadow-2xs">
+              <span className="whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 shadow-2xs">
                 🔴 Ưu tiên cao
               </span>
             ) : debt.priority === "LOW" ? (
-              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+              <span className="whitespace-nowrap text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                 🟢 Ưu tiên thấp
               </span>
             ) : null}
             <span
-              className="text-xs font-semibold px-2 py-0.5 rounded"
+              className="whitespace-nowrap text-xs font-semibold px-2 py-0.5 rounded"
               style={{
                 backgroundColor: `color-mix(in srgb, ${statusColor} 15%, transparent)`,
                 color: statusColor,
@@ -123,13 +123,13 @@ export function DebtCard({
           </div>
         )}
 
-        <div className="flex justify-between items-baseline text-xs">
+        <div className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-1 text-xs">
           <span className="text-muted-foreground">
-            Tổng: <strong className="text-foreground text-sm font-bold">{formatCurrency(amount)}</strong>
+            Tổng: <strong className="text-foreground text-sm font-bold whitespace-nowrap">{formatCurrency(amount)}</strong>
           </span>
           <span className="text-muted-foreground">
             Còn lại:{" "}
-            <strong className="text-sm font-extrabold" style={{ color: debt.direction === "OWE" ? "var(--color-expense)" : "var(--color-income)" }}>
+            <strong className="text-sm font-extrabold whitespace-nowrap" style={{ color: debt.direction === "OWE" ? "var(--color-expense)" : "var(--color-income)" }}>
               {formatCurrency(remain)}
             </strong>
           </span>
@@ -156,7 +156,7 @@ export function DebtCard({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Nút xem lịch trả nợ */}
             <DebtCalculatorModal
               debt={debt}

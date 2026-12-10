@@ -312,7 +312,7 @@ export default function ImportUploadClient({
   // Render: Upload / Analyzing / Error
   // ─────────────────────────────────────────────────────────────────────────
   return (
-    <div className="space-y-6">
+    <div className="max-w-5xl mx-auto space-y-6">
       {/* ── Hero Card ── */}
       <div className="card bg-gradient-to-br from-orange-50/80 via-amber-50/40 to-white border-orange-200/60 p-6 sm:p-8 text-center relative overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(251,146,60,0.08),transparent_50%)]" />
@@ -335,12 +335,12 @@ export default function ImportUploadClient({
         <>
           {/* ── Model Selector Bar ── */}
           <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-white border border-border-strong/90 rounded-2xl shadow-xs">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <div className="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center shrink-0 shadow-2xs">
                 <Brain size={17} />
               </div>
-              <div>
-                <div className="text-xs font-semibold text-foreground flex items-center gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span>Chế độ / Model trích xuất:</span>
                   <span className="text-[10px] font-medium bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-200">
                     {selectedModel === LOCAL_PARSER_MODEL
@@ -357,13 +357,13 @@ export default function ImportUploadClient({
             </div>
 
             {aiAvailable && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
               <select
                 id="ai-import-model-select"
                 aria-label="Chế độ đọc file"
                 value={selectedModel}
                 onChange={(e) => setSelectedModel(e.target.value)}
-                className="bg-slate-50 border border-slate-300 hover:border-orange-400 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 cursor-pointer transition-colors shadow-2xs"
+                className="w-full sm:w-auto max-w-full min-w-0 bg-slate-50 border border-slate-300 hover:border-orange-400 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 cursor-pointer transition-colors shadow-2xs"
               >
                 <option value={LOCAL_PARSER_MODEL}>⚡ Tự động (Không cần AI - &lt; 1s)</option>
                 {!SUGGESTED_GEMINI_MODELS.some((m) => m.id === aiModel) && (
@@ -379,7 +379,7 @@ export default function ImportUploadClient({
 
           {/* Trạng thái AI thực tế của model đang chọn (chỉ khi dùng AI) */}
           {aiAvailable && selectedModel !== LOCAL_PARSER_MODEL && (
-            <div className="flex justify-end -mt-3">
+            <div className="flex justify-end -mt-3 min-w-0">
               <AiStatusBadge model={selectedModel} />
             </div>
           )}
@@ -387,9 +387,9 @@ export default function ImportUploadClient({
           {/* Thông báo đã dừng thủ công */}
           {state.phase === "idle" && state.cancelledMessage && (
             <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 animate-scale-in text-xs">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <Square size={15} className="text-amber-600 shrink-0 fill-amber-600" />
-                <span className="font-medium">{state.cancelledMessage}</span>
+                <span className="font-medium min-w-0 break-words">{state.cancelledMessage}</span>
               </div>
             </div>
           )}
@@ -446,9 +446,9 @@ export default function ImportUploadClient({
           {state.phase === "error" && (
             <div className="flex items-start gap-3 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 animate-scale-in">
               <AlertTriangle size={18} className="text-rose-500 shrink-0 mt-0.5" />
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm font-semibold mb-0.5">Lỗi xử lý file</p>
-                <p className="text-xs text-rose-700">{state.message}</p>
+                <p className="text-xs text-rose-700 break-words">{state.message}</p>
               </div>
             </div>
           )}
@@ -458,12 +458,12 @@ export default function ImportUploadClient({
             {FORMAT_CHIPS.map((f) => (
               <div
                 key={f.ext}
-                className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all hover-lift ${f.color}`}
+                className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all hover-lift min-w-0 ${f.color}`}
               >
                 <div className="shrink-0">{f.icon}</div>
-                <div>
+                <div className="min-w-0">
                   <div className="text-sm font-bold text-foreground">.{f.ext.toLowerCase()}</div>
-                  <div className="text-xs text-muted-foreground">{f.desc}</div>
+                  <div className="text-xs text-muted-foreground break-words">{f.desc}</div>
                 </div>
               </div>
             ))}
@@ -489,7 +489,7 @@ export default function ImportUploadClient({
                   ? "Đang đọc trực tiếp cấu trúc bảng sao kê…"
                   : "AI đang phân tích…"}
             </h3>
-            <p className="text-sm font-medium text-slate-700 mb-1">📄 {state.filename}</p>
+            <p className="text-sm font-medium text-slate-700 mb-1 break-all">📄 {state.filename}</p>
             <p className="text-xs text-muted-foreground">
               {state.phase === "analyzing"
                 ? state.model === "local-parser"

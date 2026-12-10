@@ -111,7 +111,7 @@ export function AccountFilter({
               <span>{w.name}</span>
               {w.txCount !== undefined && (
                 <span className={cn(
-                  "text-[10px] px-1.5 py-0.2 rounded-full",
+                  "text-[10px] px-1.5 py-0.5 rounded-full",
                   isSelected ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
                 )}>
                   {w.txCount}

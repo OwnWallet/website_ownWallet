@@ -37,7 +37,7 @@ export function CreditCardFields({ defaults }: CreditCardFieldsProps) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
         <div>
           <label className="text-xs font-semibold text-foreground block mb-1">Ngân hàng phát hành</label>
           <select name="bankName" defaultValue={bank} className={inputCls}>
@@ -90,7 +90,7 @@ export function CreditCardFields({ defaults }: CreditCardFieldsProps) {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
         <div>
           <label className="text-xs font-semibold text-foreground block mb-1">
             Ngày chốt sao kê <span className="text-rose-500">*</span>

@@ -6,6 +6,7 @@ import { getWallets } from "@/actions/wallets";
 import { formatCurrency, calcPercent, formatMetric, toDate, serializeData } from "@/lib/utils";
 import { Target, TrendingUp, PiggyBank } from "lucide-react";
 import { GoalsClient } from "./goals-client";
+import { FitAmount } from "@/components/ui/fit-amount";
 
 export const metadata = { title: pageTitle("/goals") };
 
@@ -62,9 +63,11 @@ export default async function GoalsPage() {
               <div className="kpi-card-icon bg-purple-100 text-purple-600">
                 <Target size={18} />
               </div>
-              <span className="kpi-card-label text-purple-700">Tổng mục tiêu</span>
+              <span className="kpi-card-label min-w-0 truncate text-purple-700">Tổng mục tiêu</span>
             </div>
-            <p className="kpi-card-value text-foreground">{formatCurrency(totalTarget)}</p>
+            <p className="kpi-card-value text-foreground min-w-0">
+              <FitAmount>{formatCurrency(totalTarget)}</FitAmount>
+            </p>
             <p className="kpi-card-sub">{goals.length} mục tiêu đang theo dõi</p>
           </div>
 
@@ -73,9 +76,11 @@ export default async function GoalsPage() {
               <div className="kpi-card-icon bg-emerald-100 text-emerald-600">
                 <PiggyBank size={18} />
               </div>
-              <span className="kpi-card-label text-emerald-700">Đã tích lũy</span>
+              <span className="kpi-card-label min-w-0 truncate text-emerald-700">Đã tích lũy</span>
             </div>
-            <p className="kpi-card-value text-emerald-600">{formatCurrency(totalSaved)}</p>
+            <p className="kpi-card-value text-emerald-600 min-w-0">
+              <FitAmount>{formatCurrency(totalSaved)}</FitAmount>
+            </p>
             <p className="kpi-card-sub">Tiến độ tổng: {formatMetric(overallPercent)}%</p>
           </div>
 
@@ -84,7 +89,7 @@ export default async function GoalsPage() {
               <div className="kpi-card-icon bg-orange-100 text-orange-600">
                 <TrendingUp size={18} />
               </div>
-              <span className="kpi-card-label text-orange-700">Tiến độ chung</span>
+              <span className="kpi-card-label min-w-0 truncate text-orange-700">Tiến độ chung</span>
             </div>
             <p className="kpi-card-value text-orange-600">{formatMetric(overallPercent)}%</p>
             <div className="mt-2 h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">

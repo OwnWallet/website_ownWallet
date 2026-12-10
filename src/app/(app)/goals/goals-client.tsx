@@ -2,7 +2,8 @@
 
 
 import { DialogA11y } from "@/components/ui/dialog-a11y";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import {
   Trash2,
   Target,
@@ -70,6 +71,17 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
   const [contribWallets, setContribWallets] = useState<Record<string, string>>({});
   const [isPending, startTransition] = useTransition();
 
+  // Khóa cuộn trang nền khi modal sửa mục tiêu đang mở
+  const isEditOpen = editingGoal !== null;
+  useEffect(() => {
+    if (!isEditOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isEditOpen]);
+
   const handleCreateGoal = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formEl = e.currentTarget;
@@ -131,7 +143,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
           <p className="empty-state-desc">Hãy tạo mục tiêu tiết kiệm đầu tiên bên dưới để bắt đầu theo dõi tiến độ!</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 stagger-children">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 stagger-children">
           {goals.map((goal) => {
             const percent = calcPercent(goal.savedAmount, goal.targetAmount);
             const remaining = Math.max(0, goal.targetAmount - goal.savedAmount);
@@ -150,7 +162,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
             return (
               <div
                 key={goal.id}
-                className="card space-y-4 flex flex-col justify-between group hover:border-purple-200 transition-colors"
+                className="card space-y-4 flex flex-col justify-between min-w-0 group hover:border-purple-200 transition-colors"
               >
                 <div className="space-y-3">
                   <div className="flex justify-between items-start gap-2">
@@ -158,18 +170,18 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-bold text-lg truncate">{goal.name}</h3>
                         {isCompleted && (
-                          <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                          <span className="shrink-0 whitespace-nowrap text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
                             Hoàn thành 🎉
                           </span>
                         )}
                       </div>
-                      {goal.note && <p className="text-sm text-muted-foreground mt-1">{goal.note}</p>}
+                      {goal.note && <p className="text-sm text-muted-foreground mt-1 break-words">{goal.note}</p>}
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
                       {daysLeft !== null && (
                         <div
-                          className={`text-xs px-2 py-0.5 rounded-lg border font-semibold ${
+                          className={`whitespace-nowrap text-xs px-2 py-0.5 rounded-lg border font-semibold ${
                             daysLeft < 30 && !isCompleted
                               ? "bg-rose-50 text-rose-700 border-rose-200"
                               : "bg-slate-50 text-muted-foreground border-slate-200"
@@ -186,7 +198,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                         }}
                         title="Chỉnh sửa mục tiêu"
                         aria-label={`Chỉnh sửa mục tiêu ${goal.name}`}
-                        className="p-1.5 rounded-lg text-muted-foreground hover:text-purple-600 hover:bg-purple-50 transition-colors cursor-pointer opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                        className="p-2 rounded-lg text-muted-foreground hover:text-purple-600 hover:bg-purple-50 transition-colors cursor-pointer opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/50"
                       >
                         <Edit2 size={14} />
                       </button>
@@ -195,7 +207,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                         onClick={() => setDeleteTarget(goal)}
                         title="Xóa mục tiêu"
                         aria-label={`Xóa mục tiêu ${goal.name}`}
-                        className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                        className="p-2 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/50"
                       >
                         <Trash2 size={14} />
                       </button>
@@ -203,10 +215,10 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                   </div>
 
                   <div className="space-y-2">
-                    <div className="flex justify-between text-sm">
+                    <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-sm">
                       <span className="font-bold text-purple-600">{formatMetric(percent)}%</span>
                       <span className="text-muted-foreground text-xs">
-                        Còn thiếu: <strong className="text-foreground">{formatCurrency(remaining)}</strong>
+                        Còn thiếu: <strong className="text-foreground whitespace-nowrap">{formatCurrency(remaining)}</strong>
                       </span>
                     </div>
                     <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden border border-slate-200/60">
@@ -219,11 +231,13 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                         style={{ width: `${Math.min(percent, 100)}%` }}
                       />
                     </div>
-                    <div className="flex justify-between text-xs text-muted-foreground pt-0.5">
+                    <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-xs text-muted-foreground pt-0.5">
                       <span>
-                        Đã nạp: <strong className="text-foreground">{formatCurrency(goal.savedAmount)}</strong>
+                        Đã nạp: <strong className="text-foreground whitespace-nowrap">{formatCurrency(goal.savedAmount)}</strong>
                       </span>
-                      <span>Mục tiêu: {formatCurrency(goal.targetAmount)}</span>
+                      <span>
+                        Mục tiêu: <span className="whitespace-nowrap">{formatCurrency(goal.targetAmount)}</span>
+                      </span>
                     </div>
                   </div>
 
@@ -285,7 +299,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                         </select>
                       </div>
 
-                      <div className="flex gap-2 items-start">
+                      <div className="flex flex-wrap sm:flex-nowrap gap-2 items-start">
                         <SmartCurrencyInput
                           name="amount"
                           value={contribAmounts[goal.id] ?? ""}
@@ -293,14 +307,14 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                             setContribAmounts((prev) => ({ ...prev, [goal.id]: val }))
                           }
                           placeholder="Số tiền nạp (₫)..."
-                          className="form-input flex-1 text-sm py-2"
-                          containerClassName="flex-1"
+                          className="form-input flex-1 min-w-0 text-sm py-2"
+                          containerClassName="flex-1 min-w-[160px] sm:min-w-0"
                           required
                         />
                         <button
                           type="submit"
                           disabled={isPending}
-                          className="btn-primary py-2 px-3.5 text-xs whitespace-nowrap cursor-pointer disabled:opacity-60"
+                          className="btn-primary shrink-0 py-2 px-3.5 text-xs whitespace-nowrap cursor-pointer disabled:opacity-60"
                         >
                           {isPending ? <Loader2 size={14} className="animate-spin" /> : "+ Nạp tiền"}
                         </button>
@@ -315,24 +329,29 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
       )}
 
       {/* Edit Goal Modal */}
-      {editingGoal && (
+      {editingGoal && createPortal(
         <DialogA11y onClose={() => setEditingGoal(null)}>
-<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-fade-in">
           <div
-            className="bg-card border border-border rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4"
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-backdrop-in"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setEditingGoal(null);
+            }}
+          >
+          <div
+            className="bg-card border border-border rounded-2xl shadow-xl max-w-md w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-5 space-y-4"
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-goal-title"
           >
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 id="edit-goal-title" className="text-base font-bold text-foreground">
+            <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+              <h3 id="edit-goal-title" className="min-w-0 truncate text-base font-bold text-foreground" title={editingGoal.name}>
                 Chỉnh sửa mục tiêu: {editingGoal.name}
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingGoal(null)}
                 aria-label="Đóng hộp thoại"
-                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-slate-100 cursor-pointer"
+                className="shrink-0 p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-slate-100 cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -399,28 +418,29 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                   className="btn-primary py-2 px-5 text-xs cursor-pointer disabled:opacity-60"
                 >
                   {isPending ? (
-                    <Loader2 size={14} className="mr-1.5 animate-spin" />
+                    <Loader2 size={14} className="animate-spin" />
                   ) : (
-                    <Check size={14} className="mr-1.5" />
+                    <Check size={14} />
                   )}
                   Lưu thay đổi
                 </button>
               </div>
             </form>
           </div>
-        </div>
-</DialogA11y>
+          </div>
+        </DialogA11y>,
+        document.body
       )}
 
       {/* Add Goal Form */}
       <div className="card bg-gradient-to-br from-purple-50/50 to-white border-purple-200/60">
         <div className="flex items-center gap-2 mb-5">
-          <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center">
+          <div className="w-8 h-8 shrink-0 rounded-lg bg-purple-100 flex items-center justify-center">
             <Plus size={16} className="text-purple-600" />
           </div>
           <h2 className="text-lg font-bold text-foreground">Tạo mục tiêu tiết kiệm mới</h2>
         </div>
-        <form onSubmit={handleCreateGoal} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <form onSubmit={handleCreateGoal} className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
           <div>
             <label className="form-label form-label-required">Tên mục tiêu</label>
             <input
@@ -464,9 +484,9 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
               className="w-full sm:w-auto btn-primary py-2.5 px-8 flex justify-center cursor-pointer disabled:opacity-60"
             >
               {isPending ? (
-                <Loader2 size={16} className="mr-1.5 animate-spin" />
+                <Loader2 size={16} className="animate-spin" />
               ) : (
-                <Target size={16} className="mr-1.5" />
+                <Target size={16} />
               )}
               {isPending ? "Đang tạo..." : "Tạo mục tiêu"}
             </button>

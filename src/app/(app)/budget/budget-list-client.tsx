@@ -132,7 +132,7 @@ export function BudgetListClient({
               Đang xem tổng hợp cả năm {filterYear}. Chọn một tháng cụ thể ở thanh bên để chỉnh sửa hoặc xóa hạn mức.
             </p>
           ) : (
-          <div className="flex items-center justify-between px-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -148,7 +148,7 @@ export function BudgetListClient({
           </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 stagger-children">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 stagger-children">
             {budgets.map((b) => {
               const isWarning = b.percent >= BUDGET_WARNING_THRESHOLD * 100;
               const isDanger = b.percent >= BUDGET_DANGER_THRESHOLD * 100;
@@ -166,7 +166,7 @@ export function BudgetListClient({
               return (
                 <div
                   key={b.id}
-                  className={`card flex flex-col gap-4 relative overflow-hidden group transition-all ${
+                  className={`card flex flex-col gap-4 relative overflow-hidden min-w-0 group transition-all ${
                     isSelected ? "ring-2 ring-primary/50 bg-primary/5 border-primary/40" : "hover:border-orange-200"
                   }`}
                 >
@@ -213,7 +213,7 @@ export function BudgetListClient({
 
                     <div className="flex items-center gap-1 shrink-0">
                       {statusBadge && (
-                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-lg border ${statusBadge.bg}`}>
+                        <span className={`whitespace-nowrap text-xs font-semibold px-2 py-0.5 rounded-lg border ${statusBadge.bg}`}>
                           {statusBadge.text}
                         </span>
                       )}
@@ -243,16 +243,16 @@ export function BudgetListClient({
                   </div>
 
                   <div>
-                    <div className="flex justify-between text-sm mb-1.5">
+                    <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-sm mb-1.5">
                       <span className="text-muted-foreground">
-                        Đã chi: <span className="text-foreground font-semibold">{formatCurrency(b.spent)}</span>
+                        Đã chi: <span className="text-foreground font-semibold whitespace-nowrap">{formatCurrency(b.spent)}</span>
                       </span>
                       <span className="text-muted-foreground">
-                        Hạn mức: <span className="text-foreground font-semibold">{formatCurrency(b.limit)}</span>
+                        Hạn mức: <span className="text-foreground font-semibold whitespace-nowrap">{formatCurrency(b.limit)}</span>
                       </span>
                     </div>
                     {hasRollover && (
-                      <div className="text-[11px] text-muted-foreground mb-2 flex justify-end">
+                      <div className="text-[11px] text-muted-foreground mb-2 flex justify-end text-right">
                         <span>
                           (Gốc: {formatCurrency(b.baseLimit ?? b.limit)} + Dư T{b.prevMonth}: {formatCurrency(b.rolloverAmount!)})
                         </span>
@@ -268,7 +268,7 @@ export function BudgetListClient({
                         }}
                       />
                     </div>
-                    <div className="mt-2 flex items-center justify-between text-xs">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
                       <span className="text-muted-foreground">
                         Còn lại:{" "}
                         <strong className={b.limit - b.spent >= 0 ? "text-emerald-600" : "text-rose-600"}>
@@ -292,9 +292,9 @@ export function BudgetListClient({
         ref={formRef}
         className="card bg-gradient-to-br from-orange-50/40 to-white border-orange-200/60"
       >
-        <div className="flex items-center justify-between gap-2 mb-5">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-orange-100 flex items-center justify-center">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 shrink-0 rounded-lg bg-orange-100 flex items-center justify-center">
               <Plus size={16} className="text-orange-600" />
             </div>
             <h2 className="text-lg font-bold text-foreground">
@@ -316,7 +316,7 @@ export function BudgetListClient({
           )}
         </div>
 
-        <form onSubmit={handleUpsertSubmit} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+        <form onSubmit={handleUpsertSubmit} className={`grid grid-cols-1 gap-4 items-start ${isMonthAll ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
           {isMonthAll ? (
             <div>
               <label className="form-label form-label-required">Tháng áp dụng</label>
@@ -371,18 +371,22 @@ export function BudgetListClient({
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={isPending}
-            className="btn-primary py-2.5 px-6 cursor-pointer disabled:opacity-60"
-          >
-            {isPending ? (
-              <Loader2 size={16} className="mr-1.5 animate-spin" />
-            ) : (
-              <PiggyBank size={16} className="mr-1.5" />
-            )}
-            {isPending ? "Đang lưu..." : "Lưu ngân sách"}
-          </button>
+          <div>
+            {/* Nhãn ẩn giữ nút thẳng hàng với ô nhập (grid dùng items-start vì ô tiền có nút gợi ý bên dưới) */}
+            <span className="form-label invisible hidden md:block" aria-hidden="true">&nbsp;</span>
+            <button
+              type="submit"
+              disabled={isPending}
+              className="btn-primary w-full justify-center py-2.5 px-6 cursor-pointer disabled:opacity-60"
+            >
+              {isPending ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <PiggyBank size={16} />
+              )}
+              {isPending ? "Đang lưu..." : "Lưu ngân sách"}
+            </button>
+          </div>
         </form>
       </div>
 

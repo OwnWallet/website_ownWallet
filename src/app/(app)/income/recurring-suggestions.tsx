@@ -94,9 +94,9 @@ export function RecurringSuggestions({ items }: { items: RecurringItem[] }) {
   return (
     <section className="p-5 rounded-2xl border border-border bg-card shadow-xs space-y-4" aria-labelledby="recurring-detected-title">
       <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
-        <div>
+        <div className="min-w-0">
           <h3 id="recurring-detected-title" className="font-bold text-base text-foreground flex items-center gap-2">
-            <Repeat size={18} className="text-sky-600" />
+            <Repeat size={18} className="text-sky-600 shrink-0" />
             <span>Khoản lặp lại phát hiện tự động</span>
           </h3>
           <p className="text-xs text-muted-foreground mt-1">
@@ -113,15 +113,17 @@ export function RecurringSuggestions({ items }: { items: RecurringItem[] }) {
           return (
             <li key={item.key} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-foreground truncate">
-                  {isIncome ? "↘︎ " : "↗︎ "}
-                  {item.label}
-                  <span className="ml-2 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
+                <div className="flex items-center gap-2 min-w-0">
+                  <p className="text-sm font-semibold text-foreground truncate min-w-0" title={item.label}>
+                    {isIncome ? "↘︎ " : "↗︎ "}
+                    {item.label}
+                  </p>
+                  <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
                     {FREQUENCY_LABEL[item.frequency]}
                   </span>
-                </p>
+                </div>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  <span className={isIncome ? "text-income font-semibold" : "text-expense font-semibold"}>
+                  <span className={isIncome ? "text-income font-semibold whitespace-nowrap" : "text-expense font-semibold whitespace-nowrap"}>
                     {isIncome ? "+" : "−"}
                     {formatCurrency(item.typicalAmount)}
                   </span>
@@ -161,7 +163,7 @@ export function RecurringSuggestions({ items }: { items: RecurringItem[] }) {
       </ul>
       {items.some((i) => i.tracked) && (
         <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-          <Check size={12} className="text-emerald-600" />
+          <Check size={12} className="text-emerald-600 shrink-0" />
           {items.filter((i) => i.tracked).length} khoản lặp lại khác đã có trong danh sách dòng tiền định kỳ.
         </p>
       )}

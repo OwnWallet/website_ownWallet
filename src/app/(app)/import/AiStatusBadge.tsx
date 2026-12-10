@@ -48,13 +48,13 @@ export function AiStatusBadge({ model }: { model: string }) {
 
   return (
     <div
-      className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-[11px] font-medium ${style.box}`}
+      className={`inline-flex max-w-full min-w-0 items-center gap-2 px-2.5 py-1 rounded-full border text-[11px] font-medium ${style.box}`}
       role="status"
       aria-live="polite"
       title={status ? `${status.model} · kiểm tra lúc ${new Date(status.checkedAt).toLocaleTimeString("vi-VN")}` : undefined}
     >
       <span className={`w-2 h-2 rounded-full shrink-0 ${loading ? "bg-slate-300 animate-pulse" : style.dot}`} />
-      <span className="max-w-[320px] truncate">
+      <span className="min-w-0 max-w-full sm:max-w-[360px] truncate">
         {loading && !status ? "Đang kiểm tra AI…" : status?.message ?? "Đang kiểm tra AI…"}
       </span>
       {status && status.state !== "local" && (

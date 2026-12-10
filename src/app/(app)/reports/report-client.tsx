@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { CategoryPieChart } from "@/components/ui/CategoryPieChart";
 import { MonthComparisonChart } from "@/components/ui/MonthComparisonChart";
 import { formatCurrency, formatMetric } from "@/lib/utils";
+import { FitAmount } from "@/components/ui/fit-amount";
 import { pctChange } from "@/lib/finance";
 import { subMoney } from "@/lib/money";
 import {
@@ -207,13 +208,13 @@ export function ReportClient({
       {/* Trợ lý AI Phân tích Tài chính (Gemini Financial Coach) */}
       {aiAdvice && (
         <div className="card p-5 border-indigo-500/30 bg-gradient-to-br from-indigo-500/10 via-purple-500/5 to-transparent space-y-4 animate-fade-in">
-          <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <div className="w-8 h-8 shrink-0 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
                 <Sparkles size={16} />
               </div>
-              <div>
-                <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-bold text-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span>Nhận định tài chính ({currentMonthName})</span>
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700">
                     {aiAdvice.source === "gemini" ? "Gemini AI" : "Phân tích tự động"}
@@ -225,7 +226,7 @@ export function ReportClient({
             <button
               type="button"
               onClick={() => setAiAdvice(null)}
-              className="text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded-md"
+              className="shrink-0 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded-md"
             >
               Ẩn
             </button>
@@ -288,15 +289,15 @@ export function ReportClient({
       {/* MoM / YoY Performance Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 stagger-children">
         {/* Income Card */}
-        <div className="card p-5 border-emerald-500/20 bg-emerald-500/5 space-y-2">
-          <div className="flex justify-between items-center text-xs text-muted">
-            <span className="font-semibold text-emerald-700">Thu nhập ({currentMonthName})</span>
-            <span className="p-1 rounded-md bg-emerald-500/20 text-emerald-600">
+        <div className="card p-5 border-emerald-500/20 bg-emerald-500/5 space-y-2 min-w-0 overflow-hidden">
+          <div className="flex justify-between items-center gap-2 text-xs text-muted">
+            <span className="font-semibold text-emerald-700 min-w-0 truncate">Thu nhập ({currentMonthName})</span>
+            <span className="p-1 rounded-md bg-emerald-500/20 text-emerald-600 shrink-0">
               <TrendingUp size={14} />
             </span>
           </div>
-          <p className="text-2xl font-bold text-emerald-600">{formatCurrency(currentMonthIncome)}</p>
-          <div className="text-xs text-muted-foreground flex items-center gap-1.5 pt-1">
+          <p className="text-2xl font-bold text-emerald-600"><FitAmount>{formatCurrency(currentMonthIncome)}</FitAmount></p>
+          <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-1">
             {incomeChange !== null ? (
               <span
                 className={`font-semibold ${
@@ -314,15 +315,15 @@ export function ReportClient({
         </div>
 
         {/* Expense Card */}
-        <div className="card p-5 border-rose-500/20 bg-rose-500/5 space-y-2">
-          <div className="flex justify-between items-center text-xs text-muted">
-            <span className="font-semibold text-rose-700">Chi tiêu ({currentMonthName})</span>
-            <span className="p-1 rounded-md bg-rose-500/20 text-rose-600">
+        <div className="card p-5 border-rose-500/20 bg-rose-500/5 space-y-2 min-w-0 overflow-hidden">
+          <div className="flex justify-between items-center gap-2 text-xs text-muted">
+            <span className="font-semibold text-rose-700 min-w-0 truncate">Chi tiêu ({currentMonthName})</span>
+            <span className="p-1 rounded-md bg-rose-500/20 text-rose-600 shrink-0">
               <TrendingDown size={14} />
             </span>
           </div>
-          <p className="text-2xl font-bold text-rose-600">{formatCurrency(currentMonthExpense)}</p>
-          <div className="text-xs text-muted-foreground flex items-center gap-1.5 pt-1">
+          <p className="text-2xl font-bold text-rose-600"><FitAmount>{formatCurrency(currentMonthExpense)}</FitAmount></p>
+          <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-1">
             {expenseChange !== null ? (
               <span
                 className={`font-semibold ${
@@ -340,10 +341,10 @@ export function ReportClient({
         </div>
 
         {/* Cumulative Closing Balance Card */}
-        <div className="card p-5 border-border-strong bg-elevated/40 space-y-2">
-          <div className="flex justify-between items-center text-xs text-muted">
-            <span className="font-semibold text-foreground">{balanceLabel} ({currShortLabel})</span>
-            <span className="p-1 rounded-md bg-elevated text-primary">
+        <div className="card p-5 border-border-strong bg-elevated/40 space-y-2 min-w-0 overflow-hidden">
+          <div className="flex justify-between items-center gap-2 text-xs text-muted">
+            <span className="font-semibold text-foreground min-w-0 truncate">{balanceLabel} ({currShortLabel})</span>
+            <span className="p-1 rounded-md bg-elevated text-primary shrink-0">
               <BarChart3 size={14} />
             </span>
           </div>
@@ -352,8 +353,10 @@ export function ReportClient({
               closingCumulativeBalance >= 0 ? "text-emerald-600" : "text-rose-600"
             }`}
           >
-            {closingCumulativeBalance > 0 ? "+" : ""}
-            {formatCurrency(closingCumulativeBalance)}
+            <FitAmount>
+              {closingCumulativeBalance > 0 ? "+" : ""}
+              {formatCurrency(closingCumulativeBalance)}
+            </FitAmount>
           </p>
           <div className="text-xs text-muted-foreground pt-1 flex flex-wrap items-center gap-x-2">
             <span>
@@ -384,9 +387,9 @@ export function ReportClient({
       {/* Main Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Category & Tag Breakdown */}
-        <div className="lg:col-span-5 card p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div>
+        <div className="lg:col-span-5 card p-5 space-y-4 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
               <h2 className="text-base font-bold flex items-center gap-2">
                 {breakdownView === "category" ? (
                   <PieIcon size={16} className="text-primary" />
@@ -401,7 +404,7 @@ export function ReportClient({
             </div>
 
             {/* View Switcher Toggle */}
-            <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg border border-border text-xs self-start sm:self-auto shrink-0">
+            <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg border border-border text-xs shrink-0">
               <button
                 type="button"
                 onClick={() => setBreakdownView("category")}
@@ -425,7 +428,7 @@ export function ReportClient({
                 <span>Theo Tag</span>
                 {tagSpending.length > 0 && (
                   <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
                       breakdownView === "tag"
                         ? "bg-white/25 text-white"
                         : "bg-slate-200 text-slate-700"
@@ -446,17 +449,17 @@ export function ReportClient({
               {categorySpending.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-border max-h-52 overflow-y-auto pr-1">
                   {categorySpending.map((cat) => (
-                    <div key={cat.name} className="flex justify-between items-center text-xs">
-                      <div className="flex items-center gap-2">
+                    <div key={cat.name} className="flex justify-between items-center gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
                         <span
                           className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: cat.color }}
                         />
-                        <span className="text-foreground font-medium">
+                        <span className="text-foreground font-medium min-w-0 truncate" title={cat.name}>
                           {cat.icon} {cat.name}
                         </span>
                       </div>
-                      <span className="font-bold text-foreground tabular-nums">
+                      <span className="font-bold text-foreground tabular-nums shrink-0">
                         {formatCurrency(cat.value)}
                       </span>
                     </div>
@@ -535,7 +538,7 @@ export function ReportClient({
         </div>
 
         {/* Monthly Trend Comparison (Bar) */}
-        <div className="lg:col-span-7 card p-5 space-y-4">
+        <div className="lg:col-span-7 card p-5 space-y-4 min-w-0">
           <div>
             <h2 className="text-base font-bold flex items-center gap-2">
               <BarChart3 size={16} className="text-primary" />

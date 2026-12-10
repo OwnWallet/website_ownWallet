@@ -59,7 +59,7 @@ export function InvestmentListClient({ investments, wallets = [] }: InvestmentLi
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 stagger-children">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 stagger-children">
         {investments.map((inv: any) => (
           <InvestmentCard
             key={inv.id}
