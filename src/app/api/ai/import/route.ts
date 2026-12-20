@@ -151,6 +151,8 @@ export async function POST(request: NextRequest) {
       fallbackReason: result.fallbackReason,
       detectedBank: result.detectedBank,
       detectedAccountNumber: result.detectedAccountNumber,
+      statementCheck: result.statementCheck,
+      ignoredAppendixCount: result.ignoredAppendixCount,
     });
   } catch (err: unknown) {
     // Thông báo lỗi đã được chuẩn hóa trong lib/ai/gemini.ts (timeout / 503 / 429 / API key / model)

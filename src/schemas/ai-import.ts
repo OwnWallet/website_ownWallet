@@ -40,6 +40,12 @@ export const ParsedTransactionSchema = z.object({
   // Tag chi tiết gợi ý tự động từ nội dung / danh mục (VD "Grab", "Cà phê")
   // Chấp nhận mọi giá trị (AI có thể trả null / chuỗi dài) — chuẩn hóa về chuỗi ≤ 60 ký tự để không loại bỏ cả dòng
   tag: z.preprocess((v) => (typeof v === "string" ? v.trim().slice(0, 60) : ""), z.string()),
+  // Thông tin bổ sung từ sao kê (Techcombank: Đối tác / NH Đối tác / Số bút toán) — chỉ để hiển thị & gợi ý
+  counterparty: z.string().max(200).optional().catch(undefined),
+  counterpartyBank: z.string().max(120).optional().catch(undefined),
+  referenceNo: z.string().max(80).optional().catch(undefined),
+  /** Đối tác trùng tên chủ tài khoản và ở ngân hàng khác → có thể là chuyển khoản cho chính mình */
+  isSelfTransfer: z.boolean().optional().catch(undefined),
 });
 
 export type ParsedTransaction = z.infer<typeof ParsedTransactionSchema>;

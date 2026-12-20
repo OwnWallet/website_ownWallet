@@ -10,6 +10,7 @@ import { extractTextFromPdfBuffer } from "@/lib/ai/pdfTextExtractor";
 import {
   parseTpBankPdfLocally,
   parseExcelOrCsvLocally,
+  type StatementCheck,
 } from "@/lib/ai/localStatementParser";
 import { ParsedTransactionSchema, type ParsedTransaction } from "@/schemas/ai-import";
 
@@ -108,6 +109,10 @@ export interface ParseDocumentResult {
   fallbackReason?: string;
   detectedBank?: string;
   detectedAccountNumber?: string;
+  /** Đối chiếu tổng Nợ/Có với dòng tổng in trên sao kê (chỉ có khi đọc bằng bộ đọc nội bộ) */
+  statementCheck?: StatementCheck;
+  /** Số dòng phụ lục (Sinh lời tự động) đã bỏ qua có chủ đích */
+  ignoredAppendixCount?: number;
 }
 
 function tryLocalParse(
@@ -124,6 +129,8 @@ function tryLocalParse(
         skipped: res.skipped,
         detectedBank: res.detectedBank,
         detectedAccountNumber: res.detectedAccountNumber,
+        statementCheck: res.statementCheck,
+        ignoredAppendixCount: res.ignoredAppendixCount,
       };
     }
     return null;
@@ -199,7 +206,10 @@ export async function parseDocument(
   // Nếu là PDF Sao kê số (Techcombank / TPBank) đã bóc tách chuẩn xác 100% bằng tọa độ bảng (X, Y):
   // Khóa cứng (Lock) toàn bộ Ngày giờ, Số tiền, Loại Thu/Chi (Nợ/Có) và Diễn giải theo kết quả tọa độ bảng
   // để AI không bao giờ nhầm lẫn cột hoặc gộp sai dòng, chỉ nhờ AI gợi ý thêm danh mục nếu cần!
-  if (isPdf(filename) && structuredLocalResult && structuredLocalResult.transactions.length > 0) {
+  // Ngoại lệ: tổng trích xuất KHÔNG khớp dòng "Cộng doanh số" in trên sao kê → để AI đọc lại cả file
+  // (nếu AI lỗi, bước dự phòng bên dưới vẫn trả về kết quả nội bộ kèm cảnh báo lệch tổng).
+  const localUnbalanced = structuredLocalResult?.statementCheck?.isBalanced === false;
+  if (isPdf(filename) && structuredLocalResult && structuredLocalResult.transactions.length > 0 && !localUnbalanced) {
     try {
       const catList = availableCategories.join(", ");
       const itemsToClassify = structuredLocalResult.transactions.map((t, idx) => ({

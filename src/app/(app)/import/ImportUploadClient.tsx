@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect, useSyncExternalStore } from "react";
 import type { ParsedTransaction } from "@/schemas/ai-import";
+import type { StatementCheck } from "@/lib/ai/localStatementParser";
 import ImportReview from "./ImportReview";
 import { AiStatusBadge } from "./AiStatusBadge";
 import { DEFAULT_GEMINI_MODEL, LOCAL_PARSER_MODEL, SUGGESTED_GEMINI_MODELS } from "@/lib/ai/models";
@@ -27,6 +28,8 @@ type UploadState =
       fallbackReason?: string;
       detectedBank?: string;
       detectedAccountNumber?: string;
+      statementCheck?: StatementCheck;
+      ignoredAppendixCount?: number;
     }
   | { phase: "error"; message: string };
 
@@ -222,6 +225,8 @@ export default function ImportUploadClient({
         fallbackReason: data.fallbackReason,
         detectedBank: data.detectedBank,
         detectedAccountNumber: data.detectedAccountNumber,
+        statementCheck: data.statementCheck,
+        ignoredAppendixCount: data.ignoredAppendixCount,
       });
     } catch (err: unknown) {
       if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
@@ -301,6 +306,8 @@ export default function ImportUploadClient({
         fallbackReason={state.fallbackReason}
         detectedBank={state.detectedBank}
         detectedAccountNumber={state.detectedAccountNumber}
+        statementCheck={state.statementCheck}
+        ignoredAppendixCount={state.ignoredAppendixCount}
         wallets={wallets}
         categories={categories}
         onReset={reset}

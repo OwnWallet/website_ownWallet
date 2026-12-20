@@ -17,6 +17,7 @@ import {
 import { TRANSFER_CATEGORY_NAME } from "@/lib/finance";
 import { suggestStatementTag } from "@/lib/constants";
 import { RowTagCell, RowEvidenceCell, cleanTag } from "./ImportRowExtras";
+import type { StatementCheck } from "@/lib/ai/localStatementParser";
 
 /**
  * Tổng dung lượng ảnh hóa đơn (ký tự data URL) tối đa trong một lần xác nhận —
@@ -78,6 +79,10 @@ interface ImportReviewProps {
   fallbackReason?: string;
   detectedBank?: string;
   detectedAccountNumber?: string;
+  /** Đối chiếu tổng Nợ/Có với dòng tổng in trên sao kê */
+  statementCheck?: StatementCheck;
+  /** Số dòng phụ lục (Sinh lời tự động) đã bỏ qua */
+  ignoredAppendixCount?: number;
   wallets?: ReviewWallet[];
   categories?: { id: string; name: string; type: string; color?: string; icon?: string | null }[];
   onReset: () => void;
@@ -113,11 +118,16 @@ function suggestCounterpartWallet(
   sourceWalletId: string,
   sourceKind: WalletKind | null,
   type: string,
-  note: string | undefined
+  note: string | undefined,
+  counterpartyBank?: string
 ): string {
   const pool = wallets.filter(
     (w) => w.id !== sourceWalletId && (sourceKind !== "CREDIT" || getWalletKind(w) !== "CREDIT")
   );
+  if (counterpartyBank) {
+    const byBank = findWalletByBank(pool, counterpartyBank);
+    if (byBank) return byBank.id;
+  }
   const groups = (note ?? "").match(/\d{4,}/g) ?? [];
   if (groups.length > 0) {
     const byAcc = pool.find((w) => {
@@ -131,6 +141,20 @@ function suggestCounterpartWallet(
     if (cards.length === 1) return cards[0].id;
   }
   return "";
+}
+
+const bankKey = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Tài khoản ngân hàng / ví khớp tên ngân hàng đối tác trên sao kê (VD "TPBank") — bỏ qua thẻ tín dụng */
+function findWalletByBank(pool: ReviewWallet[], bank: string): ReviewWallet | undefined {
+  const key = bankKey(bank);
+  if (key.length < 2) return undefined;
+  return pool.find((w) => {
+    if (getWalletKind(w) === "CREDIT") return false;
+    const b = bankKey(w.bankName);
+    const n = bankKey(w.name);
+    return (b.length >= 2 && (b.includes(key) || key.includes(b))) || n.includes(key);
+  });
 }
 
 function confidenceBadge(c: number) {
@@ -156,6 +180,8 @@ export default function ImportReview({
   fallbackReason,
   detectedBank,
   detectedAccountNumber,
+  statementCheck,
+  ignoredAppendixCount = 0,
   wallets = [],
   categories = [],
   onReset,
@@ -189,18 +215,24 @@ export default function ImportReview({
   };
   const selectedKind = kindOf(selectedWalletId);
 
-  const autoTransfer = (kind: WalletKind | null, type: string, note: string | undefined, categoryName: string) =>
-    suggestCardPaymentTransfer(kind, type, note) ||
-    categoryName.trim().toLowerCase() === TRANSFER_CATEGORY_NAME.toLowerCase();
+  /** Chuyển cho chính mình sang ngân hàng khác mà người dùng cũng có tài khoản trong OwnWallet */
+  const isOwnBankTransfer = (r: Pick<ReviewRow, "isSelfTransfer" | "counterpartyBank">, walletId: string) =>
+    Boolean(r.isSelfTransfer && r.counterpartyBank) &&
+    Boolean(findWalletByBank(wallets.filter((w) => w.id !== walletId), r.counterpartyBank!));
+
+  const autoTransfer = (kind: WalletKind | null, r: RowDraft, walletId: string) =>
+    suggestCardPaymentTransfer(kind, r.type, r.note) ||
+    r.categoryName.trim().toLowerCase() === TRANSFER_CATEGORY_NAME.toLowerCase() ||
+    isOwnBankTransfer(r, walletId);
 
   /** Gợi ý lại cờ chuyển khoản và tài khoản đối ứng, giữ nguyên những gì người dùng đã tự chỉnh. */
   const applySuggestions = (r: RowDraft, walletId: string, kind: WalletKind | null): ReviewRow => {
     const isTransfer =
-      r._transferManual && r._isTransfer !== undefined ? r._isTransfer : autoTransfer(kind, r.type, r.note, r.categoryName);
+      r._transferManual && r._isTransfer !== undefined ? r._isTransfer : autoTransfer(kind, r, walletId);
     const counterpart =
       r._counterpartManual && r._counterpartWalletId !== undefined && r._counterpartWalletId !== walletId
         ? r._counterpartWalletId
-        : suggestCounterpartWallet(wallets, walletId, kind, r.type, r.note);
+        : suggestCounterpartWallet(wallets, walletId, kind, r.type, r.note, r.counterpartyBank);
     return { ...r, _isTransfer: isTransfer, _counterpartWalletId: counterpart };
   };
 
@@ -351,7 +383,7 @@ export default function ImportReview({
               _isTransfer: r._transferManual ? r._isTransfer : suggestCardPaymentTransfer(selectedKind, newType, r.note),
               _counterpartWalletId: r._counterpartManual
                 ? r._counterpartWalletId
-                : suggestCounterpartWallet(wallets, selectedWalletId, selectedKind, newType, r.note),
+                : suggestCounterpartWallet(wallets, selectedWalletId, selectedKind, newType, r.note, r.counterpartyBank),
             }
           : r
       )
@@ -557,6 +589,31 @@ export default function ImportReview({
         className={cn("note-input", v === "card" && "py-1.5 text-base")}
       />
 
+      {(row.counterparty || row.counterpartyBank || row.referenceNo) && (
+        <div className="mt-1 flex flex-wrap gap-1 text-xs">
+          {row.counterparty && (
+            <span className="max-w-full truncate rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-slate-700" title={row.counterparty}>
+              Đối tác: <span className="font-semibold text-slate-900">{row.counterparty}</span>
+            </span>
+          )}
+          {row.counterpartyBank && (
+            <span className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-slate-700">
+              NH: <span className="font-semibold text-slate-900">{row.counterpartyBank}</span>
+            </span>
+          )}
+          {row.referenceNo && (
+            <span className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono tabular-nums text-slate-700">
+              {row.referenceNo}
+            </span>
+          )}
+          {row.isSelfTransfer && (
+            <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-800">
+              ↔ Chuyển cho chính bạn
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Duplicate Warning Badge */}
       {row.duplicateInfo?.isDuplicate && (
         <div className="mt-1 flex items-start gap-1.5 text-[11px] text-amber-800 bg-amber-100/90 px-2 py-1 rounded-md border border-amber-200 leading-tight">
@@ -650,6 +707,52 @@ export default function ImportReview({
           <span>⚡</span>
           <span>
             Đã đọc tự động bằng <strong>Bộ đọc Sao kê Nội bộ (Không dùng AI)</strong> — số liệu lấy trực tiếp từ file, danh mục được gợi ý theo lịch sử của bạn và từ khóa.
+          </span>
+        </div>
+      )}
+
+      {statementCheck && (
+        <div
+          className={cn(
+            "flex items-start gap-2 p-3 rounded-xl border text-xs leading-relaxed",
+            statementCheck.isBalanced
+              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+              : "bg-amber-50 border-amber-300 text-amber-900"
+          )}
+        >
+          <span className="text-base leading-none shrink-0">{statementCheck.isBalanced ? "✓" : "⚠️"}</span>
+          <div className="min-w-0">
+            {statementCheck.isBalanced ? (
+              <strong>Đã đối chiếu khớp 100% với tổng in trên sao kê.</strong>
+            ) : (
+              <strong>Tổng trích xuất CHƯA khớp tổng in trên sao kê — hãy rà lại các dòng trước khi xác nhận.</strong>
+            )}
+            <span className="block tabular-nums mt-0.5">
+              {statementCheck.statementDebit !== null && (
+                <>
+                  Nợ: {formatCurrency(statementCheck.parsedDebit)}
+                  {!statementCheck.isBalanced && <> / sao kê {formatCurrency(statementCheck.statementDebit)}</>}
+                  {" · "}
+                </>
+              )}
+              {statementCheck.statementCredit !== null && (
+                <>
+                  Có: {formatCurrency(statementCheck.parsedCredit)}
+                  {!statementCheck.isBalanced && <> / sao kê {formatCurrency(statementCheck.statementCredit)}</>}
+                </>
+              )}
+              {statementCheck.endingBalance !== null && <> · Số dư cuối kỳ: {formatCurrency(statementCheck.endingBalance)}</>}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {ignoredAppendixCount > 0 && (
+        <div className="flex items-start gap-2 p-3 rounded-xl bg-slate-50 border border-slate-300 text-slate-800 text-xs leading-relaxed">
+          <span className="text-base leading-none shrink-0">ℹ️</span>
+          <span>
+            Đã bỏ qua <strong>{ignoredAppendixCount} dòng</strong> ở trang Phụ lục &quot;Giao dịch Sinh lời tự động&quot; —
+            đó là phân bổ nội bộ giữa tài khoản và chứng chỉ tiền gửi, không phải thu/chi thật.
           </span>
         </div>
       )}
