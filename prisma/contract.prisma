@@ -64,6 +64,38 @@ enum CashFlowSourceType {
   OTHER               = "OTHER"               // Thu nhập định kỳ khác
 }
 
+enum SubscriptionCurrency {
+  @@type("pg/text@1")
+  VND = "VND"
+  USD = "USD"
+}
+
+enum SubscriptionCycle {
+  @@type("pg/text@1")
+  WEEKLY    = "WEEKLY"    // Hàng tuần
+  MONTHLY   = "MONTHLY"   // Hàng tháng
+  QUARTERLY = "QUARTERLY" // Hàng quý (3 tháng)
+  YEARLY    = "YEARLY"    // Hàng năm
+}
+
+enum SubscriptionStatus {
+  @@type("pg/text@1")
+  ACTIVE    = "ACTIVE"    // Đang sử dụng
+  TRIAL     = "TRIAL"     // Đang dùng thử (nhắc trước ngày chuyển sang tính phí)
+  PAUSED    = "PAUSED"    // Tạm dừng
+  CANCELLED = "CANCELLED" // Đã hủy
+}
+
+enum SubscriptionGroup {
+  @@type("pg/text@1")
+  AI            = "AI"            // AI & LLM (ChatGPT, Claude, Cursor...)
+  CLOUD_DEV     = "CLOUD_DEV"     // Cloud, Server, Domain, DevTools
+  ENTERTAINMENT = "ENTERTAINMENT" // Giải trí (Netflix, Spotify, YouTube...)
+  PRODUCTIVITY  = "PRODUCTIVITY"  // Công việc & Học tập (Notion, Figma...)
+  UTILITY       = "UTILITY"       // Tiện ích & Hóa đơn (Internet, 4G, Nhà...)
+  OTHER         = "OTHER"         // Khác
+}
+
 enum CashFlowFrequency {
   @@type("pg/text@1")
   MONTHLY   = "MONTHLY"   // Hàng tháng
@@ -84,6 +116,7 @@ model User {
   name      String?
   password  String
   timezone  String   @default("Asia/Ho_Chi_Minh")
+  usdToVndRate Decimal @default("25500") // Tỷ giá USD→VNĐ mặc định cho Gói đăng ký trả bằng USD
   createdAt DateTime @default(now())
   updatedAt temporal.updatedAt()
 
@@ -96,6 +129,7 @@ model User {
   wallets      Wallet[]
   cashFlowSources CashFlowSource[]
   cardInstallments CardInstallment[]
+  subscriptions Subscription[]
 
   @@map("User")
 }
@@ -121,6 +155,7 @@ model Wallet {
   transactions  Transaction[]
   cashFlowSources CashFlowSource[]
   installments  CardInstallment[]
+  subscriptions Subscription[]
 
   @@index([userId])
   @@map("Wallet")
@@ -141,6 +176,7 @@ model Category {
   transactions Transaction[]
   budgets      Budget[]
   cashFlowSources CashFlowSource[]
+  subscriptions Subscription[]
 
   @@unique([userId, name])
   @@map("Category")
@@ -338,6 +374,42 @@ model CardInstallment {
 
   @@index([userId, walletId])
   @@map("CardInstallment")
+}
+
+// Gói đăng ký / chi phí định kỳ (AI, SaaS, giải trí, hóa đơn cố định) — hỗ trợ VNĐ & USD
+model Subscription {
+  id               String               @id @default(cuid(2))
+  name             String
+  provider         String?
+  serviceGroup     SubscriptionGroup    @default(OTHER)
+  amount           Decimal              // Giá 1 kỳ theo đơn vị currency
+  currency         SubscriptionCurrency @default(VND)
+  exchangeRate     Decimal?             // Tỷ giá USD→VNĐ riêng của gói (null = dùng User.usdToVndRate)
+  billingCycle     SubscriptionCycle    @default(MONTHLY)
+  billingDay       Int?                 // Ngày thu tiền trong tháng (1 - 31), giữ ngày 31 khi qua tháng ngắn
+  nextBillingDate  DateTime             // Thời hạn trả / ngày gia hạn tiếp theo
+  remindDaysBefore Int                  @default(3)
+  autoRenew        Boolean              @default(true)
+  status           SubscriptionStatus   @default(ACTIVE)
+  cancelUrl        String?              // Link quản lý / hủy gói (chỉ http/https)
+  note             String?
+  lastPaidAt       DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        temporal.updatedAt()
+
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Xóa ví / danh mục không được chặn bởi gói đăng ký → chỉ bỏ liên kết
+  walletId   String?
+  wallet     Wallet?   @relation(fields: [walletId], references: [id], onDelete: SetNull)
+
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([userId, nextBillingDate])
+  @@map("Subscription")
 }
 
 // Bảng tự quản lý bằng SQL thô (src/lib/category-rules-db.ts) — khai báo để Prisma

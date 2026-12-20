@@ -33,9 +33,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'30336b8714ca558094f04749c5a68f426f75a1364d6998f09e63df422029972a'>;
+  StorageHashBase<'f0c465de0b1b9adf2902ef1259b9b3cdacffe7301873a626cd284940f129671f'>;
 export type ExecutionHash =
-  ExecutionHashBase<'53a96c0a28eeb1ef63e6396a361be87e46b6dc09a2aa06edf263372a08f4e346'>;
+  ExecutionHashBase<'563b5b651461b7b4866dd9bd74286606dfd4e3481617083f54713b54e125676b'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -362,6 +362,30 @@ export type FieldOutputTypes = {
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
       readonly userId: CodecTypes['pg/text@1']['output'];
     };
+    readonly Subscription: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly name: CodecTypes['pg/text@1']['output'];
+      readonly provider: CodecTypes['pg/text@1']['output'] | null;
+      readonly serviceGroup:
+        'AI' | 'CLOUD_DEV' | 'ENTERTAINMENT' | 'PRODUCTIVITY' | 'UTILITY' | 'OTHER';
+      readonly amount: CodecTypes['pg/numeric@1']['output'];
+      readonly currency: 'VND' | 'USD';
+      readonly exchangeRate: CodecTypes['pg/numeric@1']['output'] | null;
+      readonly billingCycle: 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+      readonly billingDay: CodecTypes['pg/int4@1']['output'] | null;
+      readonly nextBillingDate: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly remindDaysBefore: CodecTypes['pg/int4@1']['output'];
+      readonly autoRenew: CodecTypes['pg/bool@1']['output'];
+      readonly status: 'ACTIVE' | 'TRIAL' | 'PAUSED' | 'CANCELLED';
+      readonly cancelUrl: CodecTypes['pg/text@1']['output'] | null;
+      readonly note: CodecTypes['pg/text@1']['output'] | null;
+      readonly lastPaidAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly userId: CodecTypes['pg/text@1']['output'];
+      readonly walletId: CodecTypes['pg/text@1']['output'] | null;
+      readonly categoryId: CodecTypes['pg/text@1']['output'] | null;
+    };
     readonly Transaction: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly amount: CodecTypes['pg/numeric@1']['output'];
@@ -382,6 +406,7 @@ export type FieldOutputTypes = {
       readonly name: CodecTypes['pg/text@1']['output'] | null;
       readonly password: CodecTypes['pg/text@1']['output'];
       readonly timezone: CodecTypes['pg/text@1']['output'];
+      readonly usdToVndRate: CodecTypes['pg/numeric@1']['output'];
       readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
     };
@@ -527,6 +552,30 @@ export type FieldInputTypes = {
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
       readonly userId: CodecTypes['pg/text@1']['input'];
     };
+    readonly Subscription: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly name: CodecTypes['pg/text@1']['input'];
+      readonly provider: CodecTypes['pg/text@1']['input'] | null;
+      readonly serviceGroup:
+        'AI' | 'CLOUD_DEV' | 'ENTERTAINMENT' | 'PRODUCTIVITY' | 'UTILITY' | 'OTHER';
+      readonly amount: CodecTypes['pg/numeric@1']['input'];
+      readonly currency: 'VND' | 'USD';
+      readonly exchangeRate: CodecTypes['pg/numeric@1']['input'] | null;
+      readonly billingCycle: 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+      readonly billingDay: CodecTypes['pg/int4@1']['input'] | null;
+      readonly nextBillingDate: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly remindDaysBefore: CodecTypes['pg/int4@1']['input'];
+      readonly autoRenew: CodecTypes['pg/bool@1']['input'];
+      readonly status: 'ACTIVE' | 'TRIAL' | 'PAUSED' | 'CANCELLED';
+      readonly cancelUrl: CodecTypes['pg/text@1']['input'] | null;
+      readonly note: CodecTypes['pg/text@1']['input'] | null;
+      readonly lastPaidAt: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly userId: CodecTypes['pg/text@1']['input'];
+      readonly walletId: CodecTypes['pg/text@1']['input'] | null;
+      readonly categoryId: CodecTypes['pg/text@1']['input'] | null;
+    };
     readonly Transaction: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly amount: CodecTypes['pg/numeric@1']['input'];
@@ -547,6 +596,7 @@ export type FieldInputTypes = {
       readonly name: CodecTypes['pg/text@1']['input'] | null;
       readonly password: CodecTypes['pg/text@1']['input'];
       readonly timezone: CodecTypes['pg/text@1']['input'];
+      readonly usdToVndRate: CodecTypes['pg/numeric@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
     };
@@ -692,6 +742,30 @@ export type StorageColumnTypes = {
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
       readonly userId: CodecTypes['pg/text@1']['output'];
     };
+    readonly Subscription: {
+      readonly amount: CodecTypes['pg/numeric@1']['output'];
+      readonly autoRenew: CodecTypes['pg/bool@1']['output'];
+      readonly billingCycle: 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+      readonly billingDay: CodecTypes['pg/int4@1']['output'] | null;
+      readonly cancelUrl: CodecTypes['pg/text@1']['output'] | null;
+      readonly categoryId: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly currency: 'VND' | 'USD';
+      readonly exchangeRate: CodecTypes['pg/numeric@1']['output'] | null;
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly lastPaidAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
+      readonly name: CodecTypes['pg/text@1']['output'];
+      readonly nextBillingDate: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly note: CodecTypes['pg/text@1']['output'] | null;
+      readonly provider: CodecTypes['pg/text@1']['output'] | null;
+      readonly remindDaysBefore: CodecTypes['pg/int4@1']['output'];
+      readonly serviceGroup:
+        'AI' | 'CLOUD_DEV' | 'ENTERTAINMENT' | 'PRODUCTIVITY' | 'UTILITY' | 'OTHER';
+      readonly status: 'ACTIVE' | 'TRIAL' | 'PAUSED' | 'CANCELLED';
+      readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly userId: CodecTypes['pg/text@1']['output'];
+      readonly walletId: CodecTypes['pg/text@1']['output'] | null;
+    };
     readonly Transaction: {
       readonly amount: CodecTypes['pg/numeric@1']['output'];
       readonly categoryId: CodecTypes['pg/text@1']['output'];
@@ -714,6 +788,7 @@ export type StorageColumnTypes = {
       readonly password: CodecTypes['pg/text@1']['output'];
       readonly timezone: CodecTypes['pg/text@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly usdToVndRate: CodecTypes['pg/numeric@1']['output'];
     };
     readonly Wallet: {
       readonly accountNumber: CodecTypes['pg/text@1']['output'] | null;
@@ -857,6 +932,30 @@ export type StorageColumnInputTypes = {
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
       readonly userId: CodecTypes['pg/text@1']['input'];
     };
+    readonly Subscription: {
+      readonly amount: CodecTypes['pg/numeric@1']['input'];
+      readonly autoRenew: CodecTypes['pg/bool@1']['input'];
+      readonly billingCycle: 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+      readonly billingDay: CodecTypes['pg/int4@1']['input'] | null;
+      readonly cancelUrl: CodecTypes['pg/text@1']['input'] | null;
+      readonly categoryId: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly currency: 'VND' | 'USD';
+      readonly exchangeRate: CodecTypes['pg/numeric@1']['input'] | null;
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly lastPaidAt: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
+      readonly name: CodecTypes['pg/text@1']['input'];
+      readonly nextBillingDate: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly note: CodecTypes['pg/text@1']['input'] | null;
+      readonly provider: CodecTypes['pg/text@1']['input'] | null;
+      readonly remindDaysBefore: CodecTypes['pg/int4@1']['input'];
+      readonly serviceGroup:
+        'AI' | 'CLOUD_DEV' | 'ENTERTAINMENT' | 'PRODUCTIVITY' | 'UTILITY' | 'OTHER';
+      readonly status: 'ACTIVE' | 'TRIAL' | 'PAUSED' | 'CANCELLED';
+      readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly userId: CodecTypes['pg/text@1']['input'];
+      readonly walletId: CodecTypes['pg/text@1']['input'] | null;
+    };
     readonly Transaction: {
       readonly amount: CodecTypes['pg/numeric@1']['input'];
       readonly categoryId: CodecTypes['pg/text@1']['input'];
@@ -879,6 +978,7 @@ export type StorageColumnInputTypes = {
       readonly password: CodecTypes['pg/text@1']['input'];
       readonly timezone: CodecTypes['pg/text@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly usdToVndRate: CodecTypes['pg/numeric@1']['input'];
     };
     readonly Wallet: {
       readonly accountNumber: CodecTypes['pg/text@1']['input'] | null;
@@ -1862,6 +1962,212 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly Subscription: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly name: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly provider: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly serviceGroup: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'OTHER'>;
+                  };
+                };
+                readonly amount: {
+                  readonly nativeType: 'numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: false;
+                };
+                readonly currency: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'VND'>;
+                  };
+                };
+                readonly exchangeRate: {
+                  readonly nativeType: 'numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: true;
+                };
+                readonly billingCycle: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'MONTHLY'>;
+                  };
+                };
+                readonly billingDay: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly nextBillingDate: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: false;
+                };
+                readonly remindDaysBefore: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 3>;
+                  };
+                };
+                readonly autoRenew: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                };
+                readonly status: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'ACTIVE'>;
+                  };
+                };
+                readonly cancelUrl: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly note: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly lastPaidAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: true;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: false;
+                };
+                readonly userId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly walletId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly categoryId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'Subscription_userId_status_idx_e4a128ba';
+                  readonly prefix: 'Subscription_userId_status_idx';
+                  readonly columns: readonly ['userId', 'status'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'Subscription_userId_nextBillingDate_idx_cc81b7b9';
+                  readonly prefix: 'Subscription_userId_nextBillingDate_idx';
+                  readonly columns: readonly ['userId', 'nextBillingDate'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'Subscription_userId_idx_a489d58a';
+                  readonly prefix: 'Subscription_userId_idx';
+                  readonly columns: readonly ['userId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'Subscription_walletId_idx_2e003173';
+                  readonly prefix: 'Subscription_walletId_idx';
+                  readonly columns: readonly ['walletId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'Subscription_categoryId_idx_15c304f2';
+                  readonly prefix: 'Subscription_categoryId_idx';
+                  readonly columns: readonly ['categoryId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Subscription';
+                    readonly columns: readonly ['userId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'User';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Subscription';
+                    readonly columns: readonly ['walletId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Wallet';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Subscription';
+                    readonly columns: readonly ['categoryId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Category';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
             readonly Transaction: {
               columns: {
                 readonly id: {
@@ -2060,6 +2366,15 @@ type ContractBase = Omit<
                     readonly value: DefaultLiteralValue<'pg/text@1', 'Asia/Ho_Chi_Minh'>;
                   };
                 };
+                readonly usdToVndRate: {
+                  readonly nativeType: 'numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/numeric@1', '25500'>;
+                  };
+                };
                 readonly createdAt: {
                   readonly nativeType: 'timestamptz';
                   readonly codecId: 'pg/timestamptz-temporal@1';
@@ -2245,6 +2560,29 @@ type ContractBase = Omit<
               readonly kind: 'valueSet';
               readonly values: readonly ['BUY', 'SELL'];
             };
+            readonly SubscriptionCurrency: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['VND', 'USD'];
+            };
+            readonly SubscriptionCycle: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY'];
+            };
+            readonly SubscriptionGroup: {
+              readonly kind: 'valueSet';
+              readonly values: readonly [
+                'AI',
+                'CLOUD_DEV',
+                'ENTERTAINMENT',
+                'PRODUCTIVITY',
+                'UTILITY',
+                'OTHER',
+              ];
+            };
+            readonly SubscriptionStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['ACTIVE', 'TRIAL', 'PAUSED', 'CANCELLED'];
+            };
             readonly TxType: {
               readonly kind: 'valueSet';
               readonly values: readonly ['INCOME', 'EXPENSE'];
@@ -2287,6 +2625,10 @@ type ContractBase = Omit<
     readonly CardInstallment: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'CardInstallment';
+    };
+    readonly Subscription: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'Subscription';
     };
     readonly CategoryRule: {
       readonly namespace: 'public' & NamespaceId;
@@ -2654,6 +2996,17 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'CashFlowSource';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['categoryId'];
+                };
+              };
+              readonly subscriptions: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Subscription';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
@@ -3189,6 +3542,165 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly Subscription: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly name: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly provider: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly serviceGroup: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly amount: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/numeric@1' };
+              };
+              readonly currency: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly exchangeRate: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/numeric@1' };
+              };
+              readonly billingCycle: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly billingDay: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly nextBillingDate: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+              readonly remindDaysBefore: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly autoRenew: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly cancelUrl: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly note: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly lastPaidAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly walletId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly categoryId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: {
+              readonly category: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Category';
+                };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['categoryId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly user: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly wallet: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Wallet';
+                };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['walletId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'Subscription';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly name: { readonly column: 'name' };
+                readonly provider: { readonly column: 'provider' };
+                readonly serviceGroup: { readonly column: 'serviceGroup' };
+                readonly amount: { readonly column: 'amount' };
+                readonly currency: { readonly column: 'currency' };
+                readonly exchangeRate: { readonly column: 'exchangeRate' };
+                readonly billingCycle: { readonly column: 'billingCycle' };
+                readonly billingDay: { readonly column: 'billingDay' };
+                readonly nextBillingDate: { readonly column: 'nextBillingDate' };
+                readonly remindDaysBefore: { readonly column: 'remindDaysBefore' };
+                readonly autoRenew: { readonly column: 'autoRenew' };
+                readonly status: { readonly column: 'status' };
+                readonly cancelUrl: { readonly column: 'cancelUrl' };
+                readonly note: { readonly column: 'note' };
+                readonly lastPaidAt: { readonly column: 'lastPaidAt' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+                readonly userId: { readonly column: 'userId' };
+                readonly walletId: { readonly column: 'walletId' };
+                readonly categoryId: { readonly column: 'categoryId' };
+              };
+            };
+          };
           readonly Transaction: {
             readonly fields: {
               readonly id: {
@@ -3330,6 +3842,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly usdToVndRate: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/numeric@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -3417,6 +3933,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['userId'];
                 };
               };
+              readonly subscriptions: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Subscription';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
               readonly transactions: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -3449,6 +3976,7 @@ type ContractBase = Omit<
                 readonly name: { readonly column: 'name' };
                 readonly password: { readonly column: 'password' };
                 readonly timezone: { readonly column: 'timezone' };
+                readonly usdToVndRate: { readonly column: 'usdToVndRate' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
@@ -3539,6 +4067,17 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'CardInstallment';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['walletId'];
+                };
+              };
+              readonly subscriptions: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Subscription';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
@@ -3654,6 +4193,42 @@ type ContractBase = Omit<
               { readonly name: 'RENTAL'; readonly value: 'RENTAL' },
               { readonly name: 'INTEREST'; readonly value: 'INTEREST' },
               { readonly name: 'BUSINESS'; readonly value: 'BUSINESS' },
+              { readonly name: 'OTHER'; readonly value: 'OTHER' },
+            ];
+          };
+          readonly SubscriptionCurrency: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'VND'; readonly value: 'VND' },
+              { readonly name: 'USD'; readonly value: 'USD' },
+            ];
+          };
+          readonly SubscriptionCycle: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'WEEKLY'; readonly value: 'WEEKLY' },
+              { readonly name: 'MONTHLY'; readonly value: 'MONTHLY' },
+              { readonly name: 'QUARTERLY'; readonly value: 'QUARTERLY' },
+              { readonly name: 'YEARLY'; readonly value: 'YEARLY' },
+            ];
+          };
+          readonly SubscriptionStatus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'ACTIVE'; readonly value: 'ACTIVE' },
+              { readonly name: 'TRIAL'; readonly value: 'TRIAL' },
+              { readonly name: 'PAUSED'; readonly value: 'PAUSED' },
+              { readonly name: 'CANCELLED'; readonly value: 'CANCELLED' },
+            ];
+          };
+          readonly SubscriptionGroup: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'AI'; readonly value: 'AI' },
+              { readonly name: 'CLOUD_DEV'; readonly value: 'CLOUD_DEV' },
+              { readonly name: 'ENTERTAINMENT'; readonly value: 'ENTERTAINMENT' },
+              { readonly name: 'PRODUCTIVITY'; readonly value: 'PRODUCTIVITY' },
+              { readonly name: 'UTILITY'; readonly value: 'UTILITY' },
               { readonly name: 'OTHER'; readonly value: 'OTHER' },
             ];
           };
@@ -3807,6 +4382,23 @@ type ContractBase = Omit<
           readonly ref: {
             readonly namespace: 'public';
             readonly table: 'Investment';
+            readonly column: 'updatedAt';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'instantNow' };
+          readonly onUpdate: { readonly kind: 'generator'; readonly id: 'instantNow' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'Subscription';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'cuid2' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'Subscription';
             readonly column: 'updatedAt';
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'instantNow' };

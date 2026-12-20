@@ -44,6 +44,10 @@
       "model": "Investment",
       "namespace": "public"
     },
+    "Subscription": {
+      "model": "Subscription",
+      "namespace": "public"
+    },
     "Transaction": {
       "model": "Transaction",
       "namespace": "public"
@@ -205,6 +209,90 @@
               {
                 "name": "SELL",
                 "value": "SELL"
+              }
+            ]
+          },
+          "SubscriptionCurrency": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "VND",
+                "value": "VND"
+              },
+              {
+                "name": "USD",
+                "value": "USD"
+              }
+            ]
+          },
+          "SubscriptionCycle": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "WEEKLY",
+                "value": "WEEKLY"
+              },
+              {
+                "name": "MONTHLY",
+                "value": "MONTHLY"
+              },
+              {
+                "name": "QUARTERLY",
+                "value": "QUARTERLY"
+              },
+              {
+                "name": "YEARLY",
+                "value": "YEARLY"
+              }
+            ]
+          },
+          "SubscriptionGroup": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "AI",
+                "value": "AI"
+              },
+              {
+                "name": "CLOUD_DEV",
+                "value": "CLOUD_DEV"
+              },
+              {
+                "name": "ENTERTAINMENT",
+                "value": "ENTERTAINMENT"
+              },
+              {
+                "name": "PRODUCTIVITY",
+                "value": "PRODUCTIVITY"
+              },
+              {
+                "name": "UTILITY",
+                "value": "UTILITY"
+              },
+              {
+                "name": "OTHER",
+                "value": "OTHER"
+              }
+            ]
+          },
+          "SubscriptionStatus": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "ACTIVE",
+                "value": "ACTIVE"
+              },
+              {
+                "name": "TRIAL",
+                "value": "TRIAL"
+              },
+              {
+                "name": "PAUSED",
+                "value": "PAUSED"
+              },
+              {
+                "name": "CANCELLED",
+                "value": "CANCELLED"
               }
             ]
           },
@@ -841,6 +929,21 @@
                 },
                 "to": {
                   "model": "CashFlowSource",
+                  "namespace": "public"
+                }
+              },
+              "subscriptions": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "categoryId"
+                  ]
+                },
+                "to": {
+                  "model": "Subscription",
                   "namespace": "public"
                 }
               },
@@ -1716,6 +1819,297 @@
               "table": "Investment"
             }
           },
+          "Subscription": {
+            "fields": {
+              "amount": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar"
+                }
+              },
+              "autoRenew": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "billingCycle": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "SubscriptionCycle",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
+              "billingDay": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "cancelUrl": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "categoryId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "currency": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "SubscriptionCurrency",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
+              "exchangeRate": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "lastPaidAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "name": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "nextBillingDate": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "note": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "provider": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "remindDaysBefore": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "serviceGroup": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "SubscriptionGroup",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "SubscriptionStatus",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "walletId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "category": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "categoryId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Category",
+                  "namespace": "public"
+                }
+              },
+              "user": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
+              },
+              "wallet": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "walletId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Wallet",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "amount": {
+                  "column": "amount"
+                },
+                "autoRenew": {
+                  "column": "autoRenew"
+                },
+                "billingCycle": {
+                  "column": "billingCycle"
+                },
+                "billingDay": {
+                  "column": "billingDay"
+                },
+                "cancelUrl": {
+                  "column": "cancelUrl"
+                },
+                "categoryId": {
+                  "column": "categoryId"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "currency": {
+                  "column": "currency"
+                },
+                "exchangeRate": {
+                  "column": "exchangeRate"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "lastPaidAt": {
+                  "column": "lastPaidAt"
+                },
+                "name": {
+                  "column": "name"
+                },
+                "nextBillingDate": {
+                  "column": "nextBillingDate"
+                },
+                "note": {
+                  "column": "note"
+                },
+                "provider": {
+                  "column": "provider"
+                },
+                "remindDaysBefore": {
+                  "column": "remindDaysBefore"
+                },
+                "serviceGroup": {
+                  "column": "serviceGroup"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                },
+                "userId": {
+                  "column": "userId"
+                },
+                "walletId": {
+                  "column": "walletId"
+                }
+              },
+              "namespaceId": "public",
+              "table": "Subscription"
+            }
+          },
           "Transaction": {
             "fields": {
               "amount": {
@@ -1964,6 +2358,13 @@
                   "codecId": "pg/timestamptz-temporal@1",
                   "kind": "scalar"
                 }
+              },
+              "usdToVndRate": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {
@@ -2072,6 +2473,21 @@
                   "namespace": "public"
                 }
               },
+              "subscriptions": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "Subscription",
+                  "namespace": "public"
+                }
+              },
               "transactions": {
                 "cardinality": "1:N",
                 "on": {
@@ -2125,6 +2541,9 @@
                 },
                 "updatedAt": {
                   "column": "updatedAt"
+                },
+                "usdToVndRate": {
+                  "column": "usdToVndRate"
                 }
               },
               "namespaceId": "public",
@@ -2273,6 +2692,21 @@
                 },
                 "to": {
                   "model": "CardInstallment",
+                  "namespace": "public"
+                }
+              },
+              "subscriptions": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "walletId"
+                  ]
+                },
+                "to": {
+                  "model": "Subscription",
                   "namespace": "public"
                 }
               },
@@ -3602,6 +4036,292 @@
               },
               "uniques": []
             },
+            "Subscription": {
+              "checks": [
+                {
+                  "expression": "\"billingCycle\" IN ('WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY')",
+                  "name": "Subscription_billingCycle_check_a8fe6cbe",
+                  "prefix": "Subscription_billingCycle_check"
+                },
+                {
+                  "expression": "\"currency\" IN ('VND', 'USD')",
+                  "name": "Subscription_currency_check_446ea02d",
+                  "prefix": "Subscription_currency_check"
+                },
+                {
+                  "expression": "\"serviceGroup\" IN ('AI', 'CLOUD_DEV', 'ENTERTAINMENT', 'PRODUCTIVITY', 'UTILITY', 'OTHER')",
+                  "name": "Subscription_serviceGroup_check_b5cf58ce",
+                  "prefix": "Subscription_serviceGroup_check"
+                },
+                {
+                  "expression": "\"status\" IN ('ACTIVE', 'TRIAL', 'PAUSED', 'CANCELLED')",
+                  "name": "Subscription_status_check_8ca92561",
+                  "prefix": "Subscription_status_check"
+                }
+              ],
+              "columns": {
+                "amount": {
+                  "codecId": "pg/numeric@1",
+                  "nativeType": "numeric",
+                  "nullable": false
+                },
+                "autoRenew": {
+                  "codecId": "pg/bool@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": true
+                  },
+                  "nativeType": "bool",
+                  "nullable": false
+                },
+                "billingCycle": {
+                  "codecId": "pg/text@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "MONTHLY"
+                  },
+                  "nativeType": "text",
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "SubscriptionCycle",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "billingDay": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": true
+                },
+                "cancelUrl": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "categoryId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "currency": {
+                  "codecId": "pg/text@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "VND"
+                  },
+                  "nativeType": "text",
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "SubscriptionCurrency",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "exchangeRate": {
+                  "codecId": "pg/numeric@1",
+                  "nativeType": "numeric",
+                  "nullable": true
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "lastPaidAt": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "nativeType": "timestamptz",
+                  "nullable": true
+                },
+                "name": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "nextBillingDate": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "note": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "provider": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "remindDaysBefore": {
+                  "codecId": "pg/int4@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": 3
+                  },
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "serviceGroup": {
+                  "codecId": "pg/text@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "OTHER"
+                  },
+                  "nativeType": "text",
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "SubscriptionGroup",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "ACTIVE"
+                  },
+                  "nativeType": "text",
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "SubscriptionStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "walletId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [
+                {
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "userId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Subscription"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "User"
+                  }
+                },
+                {
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "walletId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Subscription"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Wallet"
+                  }
+                },
+                {
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "categoryId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Subscription"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Category"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "categoryId"
+                  ],
+                  "name": "Subscription_categoryId_idx_15c304f2",
+                  "prefix": "Subscription_categoryId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "Subscription_userId_idx_a489d58a",
+                  "prefix": "Subscription_userId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    "nextBillingDate"
+                  ],
+                  "name": "Subscription_userId_nextBillingDate_idx_cc81b7b9",
+                  "prefix": "Subscription_userId_nextBillingDate_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    "status"
+                  ],
+                  "name": "Subscription_userId_status_idx_e4a128ba",
+                  "prefix": "Subscription_userId_status_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "walletId"
+                  ],
+                  "name": "Subscription_walletId_idx_2e003173",
+                  "prefix": "Subscription_walletId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
             "Transaction": {
               "checks": [
                 {
@@ -3870,6 +4590,15 @@
                   "codecId": "pg/timestamptz-temporal@1",
                   "nativeType": "timestamptz",
                   "nullable": false
+                },
+                "usdToVndRate": {
+                  "codecId": "pg/numeric@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "25500"
+                  },
+                  "nativeType": "numeric",
+                  "nullable": false
                 }
               },
               "foreignKeys": [],
@@ -4103,6 +4832,42 @@
                 "SELL"
               ]
             },
+            "SubscriptionCurrency": {
+              "kind": "valueSet",
+              "values": [
+                "VND",
+                "USD"
+              ]
+            },
+            "SubscriptionCycle": {
+              "kind": "valueSet",
+              "values": [
+                "WEEKLY",
+                "MONTHLY",
+                "QUARTERLY",
+                "YEARLY"
+              ]
+            },
+            "SubscriptionGroup": {
+              "kind": "valueSet",
+              "values": [
+                "AI",
+                "CLOUD_DEV",
+                "ENTERTAINMENT",
+                "PRODUCTIVITY",
+                "UTILITY",
+                "OTHER"
+              ]
+            },
+            "SubscriptionStatus": {
+              "kind": "valueSet",
+              "values": [
+                "ACTIVE",
+                "TRIAL",
+                "PAUSED",
+                "CANCELLED"
+              ]
+            },
             "TxType": {
               "kind": "valueSet",
               "values": [
@@ -4124,10 +4889,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "30336b8714ca558094f04749c5a68f426f75a1364d6998f09e63df422029972a"
+    "storageHash": "f0c465de0b1b9adf2902ef1259b9b3cdacffe7301873a626cd284940f129671f"
   },
   "execution": {
-    "executionHash": "53a96c0a28eeb1ef63e6396a361be87e46b6dc09a2aa06edf263372a08f4e346",
+    "executionHash": "563b5b651461b7b4866dd9bd74286606dfd4e3481617083f54713b54e125676b",
     "mutations": {
       "defaults": [
         {
@@ -4302,6 +5067,32 @@
             "column": "updatedAt",
             "namespace": "public",
             "table": "Investment"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "cuid2",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "id",
+            "namespace": "public",
+            "table": "Subscription"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "instantNow",
+            "kind": "generator"
+          },
+          "onUpdate": {
+            "id": "instantNow",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "updatedAt",
+            "namespace": "public",
+            "table": "Subscription"
           }
         },
         {

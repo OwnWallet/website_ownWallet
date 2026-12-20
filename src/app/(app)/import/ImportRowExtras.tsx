@@ -1,8 +1,9 @@
 "use client";
 
+import { cleanTag } from "@/lib/import-tags";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Camera, Loader2, Tag as TagIcon, X } from "lucide-react";
+import { Camera, Loader2, X } from "lucide-react";
 import { getCategoryTags } from "@/lib/constants";
 import { compressImage } from "@/components/ui/evidence-upload";
 import { EvidenceModal } from "@/components/ui/evidence-modal";
@@ -12,10 +13,7 @@ const MAX_SOURCE_IMAGE_BYTES = 15 * 1024 * 1024;
 /** Định dạng ảnh raster được nhận — SVG bị chặn vì có thể chứa script */
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"];
 
-/** Làm sạch tag người dùng nhập: bỏ "#", ngoặc vuông, khoảng trắng thừa; tối đa 60 ký tự */
-export function cleanTag(raw: string): string {
-  return raw.replace(/^#+/, "").replace(/[[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
-}
+export { cleanTag };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Ô Tag chi tiết
@@ -25,115 +23,155 @@ export function RowTagCell({
   id,
   tag,
   categoryName,
+  recentTags = [],
   onChange,
 }: {
   id: string;
   tag: string;
   categoryName: string;
+  /** Tag người dùng hay dùng (từ lịch sử giao dịch) */
+  recentTags?: string[];
   onChange: (tag: string) => void;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(tag);
-  const suggestions = getCategoryTags(categoryName).filter((t) => t !== tag).slice(0, 8);
+  // Gõ tới đâu cập nhật dòng tới đó (không cần bấm "Lưu"); chỉ làm sạch khi rời ô / Enter.
+  // Nhờ vậy click sang ô khác hay nhấn Tab không bao giờ làm mất chữ vừa gõ.
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const listId = `row-tag-list-${id}`;
 
-  const open = () => {
-    setDraft(tag);
-    setEditing(true);
-  };
-  const commit = (value: string) => {
+  const query = normalizeTagKey(tag);
+  const categoryTags = getCategoryTags(categoryName);
+  const filterTags = (tags: string[], exclude: Set<string>) =>
+    tags.filter((t) => {
+      const key = normalizeTagKey(t);
+      if (exclude.has(key) || key === query) return false;
+      return !query || key.includes(query);
+    });
+  const catSuggestions = filterTags(categoryTags, new Set()).slice(0, 6);
+  const recentSuggestions = filterTags(recentTags, new Set(catSuggestions.map(normalizeTagKey))).slice(0, 6);
+  const flat = [...catSuggestions, ...recentSuggestions];
+
+  const pick = (value: string) => {
     onChange(cleanTag(value));
-    setEditing(false);
+    setOpen(false);
+    setActive(-1);
   };
 
-  if (!editing) {
-    return tag ? (
-      <div className="inline-flex items-center gap-1 max-w-[160px] rounded-full border border-orange-200 bg-orange-50 pl-2 pr-1 py-0.5 text-[11px] font-semibold text-orange-800">
-        <button type="button" onClick={open} className="truncate cursor-pointer" title="Đổi tag">
-          #{tag}
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange("")}
-          className="shrink-0 rounded-full p-0.5 hover:bg-orange-100 cursor-pointer"
-          title="Xóa tag"
-          aria-label="Xóa tag"
-        >
-          <X size={11} />
-        </button>
-      </div>
-    ) : (
-      <button
-        type="button"
-        id={`row-tag-${id}`}
-        onClick={open}
-        className="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:border-orange-300 hover:text-orange-700 cursor-pointer"
-      >
-        <TagIcon size={11} /> Gắn tag
-      </button>
-    );
-  }
-
-  return (
-    <div className="w-[190px] max-w-full space-y-1.5">
-      <input
-        id={`row-tag-${id}`}
-        type="text"
-        autoFocus
-        value={draft}
-        maxLength={60}
-        placeholder="Nhập tag..."
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            commit(draft);
-          } else if (e.key === "Escape") {
-            setEditing(false);
-          }
-        }}
-        className="w-full rounded-md border border-border bg-card px-2 py-1 text-[11px] outline-none focus:border-primary"
-      />
-      {suggestions.length > 0 && (
+  const renderGroup = (label: string, tags: string[], offset: number) =>
+    tags.length > 0 && (
+      <div className="px-2 pt-1.5 pb-1">
+        <div className="text-xs font-semibold text-slate-600 mb-1">{label}</div>
         <div className="flex flex-wrap gap-1">
-          {suggestions.map((s) => (
+          {tags.map((s, i) => (
             <button
               key={s}
               type="button"
-              onClick={() => commit(s)}
-              className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:border-orange-300 hover:bg-orange-50 hover:text-orange-800 cursor-pointer"
+              id={`${listId}-${offset + i}`}
+              role="option"
+              aria-selected={active === offset + i}
+              // Giữ focus ở ô nhập → chọn 1 chạm, không bị blur đóng danh sách trước khi click
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(s)}
+              className={`rounded-md border px-1.5 py-0.5 text-xs font-medium cursor-pointer ${
+                active === offset + i
+                  ? "border-orange-400 bg-orange-100 text-orange-900"
+                  : "border-slate-300 bg-white text-slate-800 hover:border-orange-300 hover:bg-orange-50"
+              }`}
             >
               #{s}
             </button>
           ))}
         </div>
-      )}
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => commit(draft)}
-          className="rounded-md bg-orange-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-orange-700 cursor-pointer"
-        >
-          Lưu
-        </button>
-        <button
-          type="button"
-          onClick={() => setEditing(false)}
-          className="rounded-md px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
-        >
-          Hủy
-        </button>
+      </div>
+    );
+
+  return (
+    <div className="relative w-[170px] max-w-full">
+      <div className="flex items-center rounded-md border border-border-strong bg-card focus-within:border-orange-500 focus-within:ring-2 focus-within:ring-orange-500/15">
+        <span className="pl-1.5 text-xs font-bold text-orange-700" aria-hidden="true">
+          #
+        </span>
+        <input
+          id={`row-tag-${id}`}
+          type="text"
+          value={tag}
+          maxLength={60}
+          placeholder="Nhập tag..."
+          autoComplete="off"
+          role="combobox"
+          aria-label="Tag chi tiết"
+          aria-expanded={open && flat.length > 0}
+          aria-controls={listId}
+          aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+          onFocus={() => setOpen(true)}
+          onBlur={() => {
+            setOpen(false);
+            setActive(-1);
+            const clean = cleanTag(tag);
+            if (clean !== tag) onChange(clean);
+          }}
+          onChange={(e) => {
+            // Chỉ chặn ngoặc vuông (phá định dạng "[Tag: ...]"); làm sạch phần còn lại khi rời ô
+            onChange(e.target.value.replace(/[[\]]/g, "").slice(0, 60));
+            setOpen(true);
+            setActive(-1);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown" && flat.length > 0) {
+              e.preventDefault();
+              setOpen(true);
+              setActive((i) => (i + 1) % flat.length);
+            } else if (e.key === "ArrowUp" && flat.length > 0) {
+              e.preventDefault();
+              setActive((i) => (i <= 0 ? flat.length - 1 : i - 1));
+            } else if (e.key === "Enter") {
+              e.preventDefault();
+              if (open && active >= 0 && flat[active]) pick(flat[active]);
+              else pick(tag);
+            } else if (e.key === "Escape") {
+              setOpen(false);
+              setActive(-1);
+            }
+          }}
+          className="w-full min-w-0 bg-transparent px-1 py-1 text-xs text-foreground outline-none placeholder:text-slate-500"
+        />
         {tag && (
           <button
             type="button"
-            onClick={() => commit("")}
-            className="ml-auto rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onChange("")}
+            className="shrink-0 mr-0.5 rounded p-0.5 text-slate-600 hover:bg-slate-100 hover:text-rose-700 cursor-pointer"
+            title="Xóa tag"
+            aria-label="Xóa tag"
           >
-            ✕ Xóa
+            <X size={12} />
           </button>
         )}
       </div>
+      {open && flat.length > 0 && (
+        <div
+          id={listId}
+          role="listbox"
+          className="absolute left-0 top-full z-30 mt-1 w-[240px] max-w-[80vw] max-h-56 overflow-y-auto rounded-lg border border-border-strong bg-card shadow-md"
+        >
+          {renderGroup("Theo danh mục", catSuggestions, 0)}
+          {renderGroup("Bạn hay dùng", recentSuggestions, catSuggestions.length)}
+        </div>
+      )}
     </div>
   );
+}
+
+/** So khớp tag không phân biệt hoa thường / dấu */
+function normalizeTagKey(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Mn}/gu, "")
+    .replace(/đ/g, "d")
+    .replace(/^#+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

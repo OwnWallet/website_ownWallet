@@ -19,6 +19,7 @@ interface SidebarProps {
   onClose?: () => void;
   isCollapsed?: boolean;
   wallets?: WalletItem[];
+  navBadges?: Record<string, number>;
   sidebarWidth?: number;
   onWidthChange?: (width: number) => void;
   onResetWidth?: () => void;
@@ -31,6 +32,7 @@ export function Sidebar({
   onClose,
   isCollapsed = false,
   wallets = [],
+  navBadges,
   sidebarWidth = 260,
   onWidthChange,
   onResetWidth,
@@ -191,13 +193,16 @@ export function Sidebar({
                         (item.href !== "/dashboard" && pathname.startsWith(`${item.href}`));
                       const Icon = item.icon;
                       const targetHref = searchStr ? `${item.href}?${searchStr}` : item.href;
+                      const badge = navBadges?.[item.href] ?? 0;
+                      const badgeText = badge > 9 ? "9+" : String(badge);
 
                       return (
                         <Link
                           key={item.href}
                           href={targetHref}
                           onClick={() => onClose?.()}
-                          title={item.label}
+                          title={badge > 0 ? `${item.label} — ${badge} khoản sắp đến hạn` : item.label}
+                          aria-label={badge > 0 ? `${item.label}, ${badge} khoản sắp đến hạn` : undefined}
                           className={cn(
                             "flex items-center rounded-xl text-sm font-semibold transition-all duration-150 group relative",
                             isCollapsed
@@ -210,19 +215,40 @@ export function Sidebar({
                         >
                           <div
                             className={cn(
-                              "w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-all",
+                              "relative w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-all",
                               isActive
                                 ? "bg-white/20 text-white shadow-xs"
                                 : "bg-white/5 text-slate-400 group-hover:text-white group-hover:bg-white/15"
                             )}
                           >
                             <Icon size={16} />
+                            {badge > 0 && isCollapsed && (
+                              <span
+                                aria-hidden="true"
+                                className="hidden lg:flex absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-xs font-bold leading-none items-center justify-center tabular-nums ring-2 ring-slate-900"
+                              >
+                                {badgeText}
+                              </span>
+                            )}
                           </div>
 
                           {/* Label (hidden in collapsed mode on desktop) */}
                           <span className={cn("truncate flex-1 transition-opacity", isCollapsed && "lg:hidden")}>
                             {item.label}
                           </span>
+
+                          {badge > 0 && (
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-xs font-bold leading-none flex items-center justify-center tabular-nums shrink-0",
+                                isActive && "bg-white text-rose-600",
+                                isCollapsed && "lg:hidden"
+                              )}
+                            >
+                              {badgeText}
+                            </span>
+                          )}
 
                           {/* Active indicator dot */}
                           {isActive && (

@@ -8,6 +8,10 @@ import { serializeData } from "@/lib/utils";
 import { getSystemSetting } from "@/lib/system-settings";
 import { FileUp } from "lucide-react";
 import { DEFAULT_GEMINI_MODEL, LOCAL_PARSER_MODEL } from "@/lib/ai/models";
+import { collectRecentTags } from "@/lib/constants";
+
+/** Số giao dịch gần nhất dùng để gợi ý "Tag bạn hay dùng" */
+const RECENT_TAG_SOURCE_LIMIT = 300;
 
 export const metadata: Metadata = {
   title: pageTitle("/import"),
@@ -22,10 +26,11 @@ export default async function ImportPage() {
   // Mặc định đọc tự động không cần AI; Gemini chỉ là tùy chọn khi đã cấu hình API key
   let aiModel = DEFAULT_GEMINI_MODEL;
   let aiAvailable = false;
+  let recentTags: string[] = [];
 
   if (session?.user?.id) {
     try {
-      const [rawWallets, rawCategories, settingModel, apiKey] = await Promise.all([
+      const [rawWallets, rawCategories, settingModel, apiKey, recentNotes] = await Promise.all([
         db.orm.public.Wallet
           .where((w) => w.userId.eq(session.user.id))
           .orderBy((w) => w.createdAt.asc())
@@ -36,7 +41,14 @@ export default async function ImportPage() {
           .all(),
         getSystemSetting("GEMINI_MODEL", process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL),
         getSystemSetting("GEMINI_API_KEY", process.env.GEMINI_API_KEY || ""),
+        db.orm.public.Transaction
+          .select("note")
+          .where({ userId: session.user.id })
+          .orderBy((t: any) => t.recordedAt.desc())
+          .limit(RECENT_TAG_SOURCE_LIMIT)
+          .all(),
       ]);
+      recentTags = collectRecentTags((recentNotes as { note: string | null }[]).map((r) => r.note));
       wallets = serializeData(rawWallets);
       categories = serializeData(rawCategories);
       aiModel = settingModel.trim() || DEFAULT_GEMINI_MODEL;
@@ -62,6 +74,7 @@ export default async function ImportPage() {
         defaultModel={LOCAL_PARSER_MODEL}
         aiModel={aiModel}
         aiAvailable={aiAvailable}
+        recentTags={recentTags}
       />
     </div>
   );

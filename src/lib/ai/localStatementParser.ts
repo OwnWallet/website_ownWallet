@@ -20,6 +20,59 @@ export interface LocalParseResult {
   skipped: number;
   detectedBank?: string;
   detectedAccountNumber?: string;
+  /** Đối chiếu tổng Nợ/Có trích xuất được với dòng "Cộng doanh số / Total volume" in trên sao kê */
+  statementCheck?: StatementCheck;
+  /** Số dòng ở trang Phụ lục "Giao dịch Sinh lời tự động" (Techcombank) đã được bỏ qua có chủ đích */
+  ignoredAppendixCount?: number;
+}
+
+export interface StatementCheck {
+  openingBalance: number | null;
+  endingBalance: number | null;
+  /** Tổng Nợ / Có in trên sao kê (null nếu sao kê không có dòng tổng) */
+  statementDebit: number | null;
+  statementCredit: number | null;
+  /** Tổng Nợ / Có của các dòng đã trích xuất */
+  parsedDebit: number;
+  parsedCredit: number;
+  /** true khi tổng trích xuất khớp tổng in trên sao kê (sai số < 1 đồng) */
+  isBalanced: boolean;
+}
+
+/**
+ * Rút gọn tên ngân hàng đối tác trên sao kê ("NGAN HANG TMCP QUAN DOI (MB)" → "MB",
+ * "TIEN PHONG HOI SO CHINH" → "TPBank"). Không nhận ra thì trả lại tên gốc đã gọn khoảng trắng.
+ */
+const BANK_SHORT_NAMES: [RegExp, string][] = [
+  [/\bTPBANK\b|TIEN PHONG/, "TPBank"],
+  [/\bTECHCOMBANK\b|\bTCB\b|KY THUONG/, "Techcombank"],
+  [/\bVIETINBANK\b|CONG THUONG/, "VietinBank"],
+  [/\bVIETCOMBANK\b|\bVCB\b|NGOAI THUONG/, "Vietcombank"],
+  [/\bBIDV\b|DAU TU VA PHAT TRIEN/, "BIDV"],
+  [/\bAGRIBANK\b|NONG NGHIEP/, "Agribank"],
+  [/\(MB\)|\bMBBANK\b|\bMB BANK\b|QUAN DOI/, "MB"],
+  [/\bVPBANK\b|VIET NAM THINH VUONG/, "VPBank"],
+  [/\bACB\b|A CHAU/, "ACB"],
+  [/\bSACOMBANK\b|SAI GON THUONG TIN/, "Sacombank"],
+  [/\bVIB\b|NGAN HANG TMCP QUOC TE/, "VIB"],
+  [/\bHDBANK\b|PHAT TRIEN (?:THANH PHO|TP)/, "HDBank"],
+  [/\bSHB\b|SAI GON HA NOI/, "SHB"],
+  [/\bOCB\b|PHUONG DONG/, "OCB"],
+  [/\bMSB\b|HANG HAI/, "MSB"],
+  [/\bSEABANK\b|DONG NAM A/, "SeABank"],
+  [/\bCAKE\b/, "Cake"],
+  [/\bTIMO\b/, "Timo"],
+];
+
+export function shortenBankName(raw: string): string {
+  const compact = raw.replace(/\s+/g, " ").trim();
+  if (!compact) return "";
+  // Bỏ dấu nhưng giữ dấu ngoặc để nhận "(MB)"
+  const plain = compact.normalize("NFD").replace(/\p{Mn}/gu, "").replace(/đ/gi, "D").toUpperCase();
+  for (const [re, short] of BANK_SHORT_NAMES) {
+    if (re.test(plain)) return short;
+  }
+  return compact;
 }
 
 /**
@@ -853,7 +906,7 @@ function isFooterOrHeaderRowText(rowText: string): boolean {
  * Cột 7: Có TKTT / Credit (640 <= X < 740)
  * Cột 8: Số dư / Balance (X >= 740)
  */
-function parseTechcombankPositionedItems(
+export function parseTechcombankPositionedItems(
   items: PdfPositionedItem[],
   availableCategories: string[]
 ): LocalParseResult | null {
@@ -900,8 +953,52 @@ function parseTechcombankPositionedItems(
   }
 
   const extractedTxs: RawTcbTx[] = [];
+  let ignoredAppendixCount = 0;
+
+  // Tên chủ tài khoản (để nhận biết chuyển khoản cho chính mình sang ngân hàng khác)
+  const holderName = findLabelValue(items, /^(?:Tên khách hàng|Customer name|Tên tài khoản|Account name)/i);
+  const holderKey = holderName ? normalizeVietnamese(holderName) : "";
+
+  // Dòng tổng kết in trên sao kê — để đối chiếu với các dòng đã trích xuất
+  let statementDebit: number | null = null;
+  let statementCredit: number | null = null;
+  let openingBalance: number | null = null;
+  let endingBalance: number | null = null;
 
   for (const [, pageItems] of pagesMap.entries()) {
+    // 0. Trang Phụ lục "Giao dịch Sinh lời tự động" (CD Bảo Lộc): biến động nội bộ giữa TKTT và chứng chỉ
+    //    tiền gửi, KHÔNG nằm trong "Cộng doanh số" → bỏ qua cả trang thay vì trông vào vị trí tiêu đề.
+    const pageText = pageItems.map((it) => it.text).join(" ");
+    if (/SINH LỜI TỰ ĐỘNG|AUTO EARNING|Phụ lục\s*\/\s*Appendix|Giá trị CCTG phân bổ|Allocated Value of CDBL/i.test(pageText)) {
+      ignoredAppendixCount += pageItems.filter(
+        // bỏ dòng giờ in ở chân trang (Y < 50)
+        (it) => it.x < 150 && it.y > 50 && parseVietnameseDateToIso(it.text) !== null
+      ).length;
+      continue;
+    }
+
+    for (const it of pageItems) {
+      const sameRowNumbers = (label: PdfPositionedItem) =>
+        pageItems
+          .filter((o) => o !== label && o.x > label.x && Math.abs(o.y - label.y) <= 4)
+          .map((o) => ({ x: o.x, v: parseCurrencyNumber(o.text) }))
+          .filter((o) => !isNaN(o.v));
+      if (/Cộng doanh số|Total volume/i.test(it.text)) {
+        for (const n of sameRowNumbers(it)) {
+          if (n.x >= txNoMaxX && n.x < debitMaxX) statementDebit = (statementDebit ?? 0) + n.v;
+          else if (n.x >= debitMaxX && n.x < creditMaxX) statementCredit = (statementCredit ?? 0) + n.v;
+        }
+        if (statementDebit === null) statementDebit = 0;
+        if (statementCredit === null) statementCredit = 0;
+      } else if (/^(?:Số dư đầu kỳ|Opening balance)/i.test(it.text)) {
+        const nums = sameRowNumbers(it);
+        if (nums.length) openingBalance = nums[nums.length - 1].v;
+      } else if (/^(?:Số dư cuối kỳ|Ending balance)/i.test(it.text)) {
+        const nums = sameRowNumbers(it);
+        if (nums.length) endingBalance = nums[nums.length - 1].v;
+      }
+    }
+
     // 1. Tìm giới hạn trên (topY) và giới hạn dưới (bottomY) của vùng bảng giao dịch trên trang này
     let topY = Infinity;
     let bottomY = 50; // Luôn loại bỏ dòng chân trang ở Y < 50 (chứa giờ in 05/10/2026 22:56:24)
@@ -920,7 +1017,8 @@ function parseTechcombankPositionedItems(
           it.text
         )
       ) {
-        bottomY = Math.max(bottomY, it.y + 6);
+        // Chỉ dòng tổng kết / chân trang NẰM DƯỚI tiêu đề bảng mới giới hạn đáy bảng
+        if (it.y < topY) bottomY = Math.max(bottomY, it.y + 6);
       }
     }
 
@@ -929,7 +1027,7 @@ function parseTechcombankPositionedItems(
 
     // 2. Tìm các mỏ neo giao dịch (Transaction Anchors):
     // Mỗi dòng giao dịch có 1 ô Ngày (DD/MM/YYYY) ở cột 1 (X < dateMaxX)
-    // VÀ ở cùng tọa độ Y (sai số <= 3.5pt) phải có Số tiền Nợ, Số tiền Có, hoặc Số dư
+    // VÀ ở cùng tọa độ Y (sai số <= 6pt) phải có Số tiền Nợ, Số tiền Có, hoặc Số dư
     const dateCandidates = tableItems.filter(
       (it) => it.x < dateMaxX && parseVietnameseDateToIso(it.text) !== null
     );
@@ -942,7 +1040,7 @@ function parseTechcombankPositionedItems(
       const hasNumericOnSameCenterY = tableItems.some(
         (other) =>
           other.x >= txNoMaxX &&
-          Math.abs(other.y - dc.y) <= 3.5 &&
+          Math.abs(other.y - dc.y) <= 6 &&
           !isNaN(parseCurrencyNumber(other.text))
       );
 
@@ -955,25 +1053,19 @@ function parseTechcombankPositionedItems(
     anchors.sort((a, b) => b.y - a.y);
     if (anchors.length === 0) continue;
 
-    // 3. Phân bổ từng phần tử trong vùng bảng về mỏ neo giao dịch gần nhất theo trục Y
-    // (Trong Techcombank, các ô 2-3 dòng được căn giữa theo Y của mỏ neo, lệch tối đa ±12pt so với tâm dòng)
+    // 3. Gom phần tử theo dải Y của từng dòng: các ô nhiều dòng (Đối tác / NH Đối tác / Diễn giải 3–6 dòng)
+    //    được căn giữa theo mỏ neo, nên ranh giới giữa 2 dòng là trung điểm Y của 2 mỏ neo liền kề.
+    //    Dòng đầu / cuối trang không có mỏ neo bên cạnh → nới tối đa EDGE_BAND_PT để không hút chữ rác.
+    const EDGE_BAND_PT = 30;
+    const bands = anchors.map((a, i) => ({
+      upper: i === 0 ? a.y + EDGE_BAND_PT : (anchors[i - 1].y + a.y) / 2,
+      lower: i === anchors.length - 1 ? a.y - EDGE_BAND_PT : (a.y + anchors[i + 1].y) / 2,
+    }));
     const buckets: PdfPositionedItem[][] = anchors.map(() => []);
 
     for (const it of tableItems) {
-      let bestIdx = -1;
-      let minDeltaY = Infinity;
-
-      for (let i = 0; i < anchors.length; i++) {
-        const dy = Math.abs(it.y - anchors[i].y);
-        if (dy < minDeltaY) {
-          minDeltaY = dy;
-          bestIdx = i;
-        }
-      }
-
-      if (bestIdx !== -1 && minDeltaY <= 16) {
-        buckets[bestIdx].push(it);
-      }
+      const idx = bands.findIndex((b) => it.y <= b.upper && it.y > b.lower);
+      if (idx !== -1) buckets[idx].push(it);
     }
 
     // 4. Trích xuất dữ liệu từng giao dịch từ bucket tương ứng
@@ -1066,15 +1158,27 @@ function parseTechcombankPositionedItems(
     }
 
     const type: "INCOME" | "EXPENSE" = isIncome ? "INCOME" : "EXPENSE";
+    const counterpartyBank = shortenBankName(tx.remitterBank);
+    // "FT26246040431935\BNK" → "FT26246040431935"
+    const referenceNo = tx.txNo.split("\\")[0].replace(/\s+/g, "").trim();
 
-    // Kết hợp Diễn giải và Đối tác nếu Đối tác có thông tin bổ sung chưa nằm trong Diễn giải
-    let fullNote = tx.details || tx.txNo || "Giao dịch Techcombank";
-    if (
-      tx.remitter &&
-      !normalizeVietnamese(fullNote).includes(normalizeVietnamese(tx.remitter))
-    ) {
-      fullNote = `${fullNote} (${tx.remitter})`;
+    // Diễn giải + phần bổ sung chưa có trong diễn giải: Đối tác, ngân hàng đối tác (trừ chính Techcombank)
+    const details = tx.details || referenceNo || "Giao dịch Techcombank";
+    const extras: string[] = [];
+    if (tx.remitter && !normalizeVietnamese(details).includes(normalizeVietnamese(tx.remitter))) {
+      extras.push(tx.remitter);
     }
+    if (counterpartyBank && counterpartyBank !== "Techcombank") extras.push(counterpartyBank);
+    const fullNote = extras.length ? `${details} (${extras.join(" · ")})` : details;
+
+    // Chuyển cho chính mình sang ngân hàng khác (VD Techcombank → TPBank của cùng chủ tài khoản)
+    const remitterKey = normalizeVietnamese(tx.remitter);
+    const isSelfTransfer =
+      Boolean(holderKey) &&
+      Boolean(counterpartyBank) &&
+      counterpartyBank !== "Techcombank" &&
+      (remitterKey === holderKey ||
+        (!remitterKey && type === "INCOME" && normalizeVietnamese(tx.details).startsWith(holderKey + " ")));
 
     const { categoryName, confidence } = classifyCategoryByKeywords(
       `${fullNote} ${tx.remitter}`,
@@ -1090,6 +1194,10 @@ function parseTechcombankPositionedItems(
       recordedAt: tx.recordedAt,
       confidence,
       tag: suggestStatementTag(fullNote, categoryName),
+      counterparty: tx.remitter || undefined,
+      counterpartyBank: counterpartyBank || undefined,
+      referenceNo: referenceNo || undefined,
+      isSelfTransfer: isSelfTransfer || undefined,
     });
 
     if (validated.success) {
@@ -1101,11 +1209,53 @@ function parseTechcombankPositionedItems(
 
   if (validTransactions.length === 0) return null;
 
+  const parsedDebit = extractedTxs.reduce((s, t) => s + (t.creditAmount ? 0 : t.debitAmount ?? 0), 0);
+  const parsedCredit = extractedTxs.reduce((s, t) => s + (t.creditAmount ?? 0), 0);
+  const cents = (n: number) => Math.round(n * 100);
+  let statementCheck: StatementCheck | undefined;
+  if (statementDebit !== null || statementCredit !== null) {
+    statementCheck = {
+      openingBalance,
+      endingBalance,
+      statementDebit,
+      statementCredit,
+      parsedDebit,
+      parsedCredit,
+      isBalanced:
+        cents(parsedDebit) === cents(statementDebit ?? 0) && cents(parsedCredit) === cents(statementCredit ?? 0),
+    };
+  } else if (openingBalance !== null && endingBalance !== null) {
+    statementCheck = {
+      openingBalance,
+      endingBalance,
+      statementDebit: null,
+      statementCredit: null,
+      parsedDebit,
+      parsedCredit,
+      isBalanced: cents(openingBalance - parsedDebit + parsedCredit) === cents(endingBalance),
+    };
+  }
+
   return {
     transactions: validTransactions,
     totalFound: extractedTxs.length,
     skipped,
+    statementCheck,
+    ignoredAppendixCount: ignoredAppendixCount || undefined,
   };
+}
+
+/** Giá trị nằm bên phải một nhãn trên cùng hàng (VD "Tên khách hàng/ Customer name:" → "PHAN HOANG NHAT") */
+function findLabelValue(items: PdfPositionedItem[], labelRe: RegExp): string | null {
+  for (const label of items) {
+    if (!labelRe.test(label.text)) continue;
+    const value = items
+      .filter((o) => o.page === label.page && o !== label && o.x > label.x && Math.abs(o.y - label.y) <= 4)
+      .sort((a, b) => a.x - b.x)[0];
+    const text = value?.text.replace(/\s+/g, " ").trim();
+    if (text && !/:\s*$/.test(text)) return text;
+  }
+  return null;
 }
 
 /**
@@ -1133,9 +1283,10 @@ export function parseTpBankPdfLocally(
 
   // ── NHÁNH 1: Sao kê Techcombank (Sổ phụ kiêm phiếu báo Nợ/Có - 8 cột ngang) ──
   const isTechcombankStatement =
-    /TECHCOMBANK|KỸ THƯƠNG VIỆT NAM|SỔ PHỤ KIÊM PHIẾU BÁO NỢ|Nợ TKTT|Có TKTT|Remitter Bank/i.test(
-      fullDocumentText
-    );
+    // Nhận diện theo CẤU TRÚC bảng (tiêu đề cột riêng của Techcombank), không theo tên ngân hàng:
+    // sao kê TPBank có thể chứa chữ "Techcombank" trong diễn giải chuyển khoản.
+    /SỔ PHỤ KIÊM PHIẾU BÁO NỢ|Nợ TKTT|Có TKTT|Remitter Bank/i.test(fullDocumentText) &&
+    /TECHCOMBANK|KỸ THƯƠNG VIỆT NAM|Nợ TKTT|Remitter Bank/i.test(fullDocumentText);
 
   if (isTechcombankStatement) {
     const tcbResult = parseTechcombankPositionedItems(items, availableCategories);
@@ -1463,6 +1614,10 @@ export function parseExcelOrCsvLocally(
       let creditCol = -1;
       let typeCol = -1;
       let catCol = -1;
+      let tagCol = -1;
+      let partyCol = -1;
+      let partyBankCol = -1;
+      let refCol = -1;
 
       for (let r = 0; r < Math.min(rows.length, 15); r++) {
         const row = rows[r].map((c) => normalizeVietnamese(String(c ?? "")));
@@ -1484,6 +1639,13 @@ export function parseExcelOrCsvLocally(
           amountCol = row.findIndex((c) => /\b(so tien|amount|gia tri)\b/.test(c));
           typeCol = row.findIndex((c) => /\b(loai|type|phan loai)\b/.test(c));
           catCol = row.findIndex((c) => /\b(danh muc|category|nhom)\b/.test(c));
+          // Cột tùy chọn: Tag / Nhãn, Đối tác, NH Đối tác, Số bút toán (VD file Excel xuất từ Techcombank)
+          tagCol = row.findIndex((c) => /^(tag|tags|nhan|the tag|tag chi tiet)$/.test(c));
+          partyBankCol = row.findIndex((c) => /\b(nh doi tac|ngan hang doi tac|remitter bank|beneficiary bank)\b/.test(c));
+          partyCol = row.findIndex(
+            (c, i) => i !== partyBankCol && /\b(doi tac|remitter|ben nhan|nguoi nhan|counterparty)\b/.test(c)
+          );
+          refCol = row.findIndex((c) => /\b(so but toan|transaction no|ma giao dich|so tham chieu|reference)\b/.test(c));
           break;
         }
       }
@@ -1557,9 +1719,22 @@ export function parseExcelOrCsvLocally(
         if (amount <= 0) continue;
         totalFound++;
 
-        const note =
-          descCol !== -1 ? String(row[descCol] ?? "").trim() : "Giao dịch nhập từ bảng tính";
+        const cellText = (col: number) => (col !== -1 ? String(row[col] ?? "").replace(/\s+/g, " ").trim() : "");
+        const details = descCol !== -1 ? String(row[descCol] ?? "").trim() : "";
+        const counterparty = cellText(partyCol);
+        const counterpartyBank = cellText(partyBankCol) ? shortenBankName(cellText(partyBankCol)) : "";
+        const referenceNo = cellText(refCol).split("\\")[0].trim();
+        // Đối tác / ngân hàng đối tác chưa có trong diễn giải → ghép vào ghi chú để không mất thông tin
+        const extras: string[] = [];
+        if (counterparty && !normalizeVietnamese(details).includes(normalizeVietnamese(counterparty))) {
+          extras.push(counterparty);
+        }
+        if (counterpartyBank) extras.push(counterpartyBank);
+        const baseNote = details || counterparty || "Giao dịch nhập từ bảng tính";
+        const note = extras.length && details ? `${details} (${extras.join(" · ")})` : baseNote;
         const explicitCat = catCol !== -1 ? String(row[catCol] ?? "").trim() : "";
+        // Tag có sẵn trong file: bỏ "#", ngoặc vuông (không phá định dạng "[Tag: ...]")
+        const explicitTag = cellText(tagCol).replace(/^#+/, "").replace(/[[\]]/g, "").trim().slice(0, 60);
 
         const { categoryName, confidence } = explicitCat
           ? { categoryName: explicitCat, confidence: 1.0 }
@@ -1572,7 +1747,10 @@ export function parseExcelOrCsvLocally(
           note,
           recordedAt: isoDate,
           confidence,
-          tag: suggestStatementTag(note, categoryName),
+          tag: explicitTag || suggestStatementTag(note, categoryName),
+          counterparty: counterparty || undefined,
+          counterpartyBank: counterpartyBank || undefined,
+          referenceNo: referenceNo || undefined,
         });
 
         if (validated.success) {

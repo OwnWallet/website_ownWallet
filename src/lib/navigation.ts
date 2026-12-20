@@ -12,6 +12,7 @@ import {
   Settings,
   FileUp,
   Landmark,
+  CalendarClock,
   type LucideIcon,
 } from "lucide-react";
 
@@ -34,6 +35,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/transactions", label: "Sổ giao dịch", icon: ArrowLeftRight },
       { href: "/income", label: "Dòng tiền định kỳ", icon: Banknote },
+      { href: "/subscriptions", label: "Chi phí & Gói đăng ký", icon: CalendarClock },
       { href: "/budget", label: "Ngân sách", icon: Wallet },
       { href: "/import", label: "Nhập sao kê", icon: FileUp },
     ],

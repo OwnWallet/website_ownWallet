@@ -2,10 +2,12 @@
 
 import { useState, useRef, useCallback, useEffect, useSyncExternalStore } from "react";
 import type { ParsedTransaction } from "@/schemas/ai-import";
+import type { StatementCheck } from "@/lib/ai/localStatementParser";
+import { applyDefaultTag, cleanTag, type DefaultTagMode } from "@/lib/import-tags";
 import ImportReview from "./ImportReview";
 import { AiStatusBadge } from "./AiStatusBadge";
 import { DEFAULT_GEMINI_MODEL, LOCAL_PARSER_MODEL, SUGGESTED_GEMINI_MODELS } from "@/lib/ai/models";
-import { Upload, FileText, Table, FileSpreadsheet, AlertTriangle, Lightbulb, Brain, Square, Clock } from "lucide-react";
+import { Upload, FileText, Table, FileSpreadsheet, AlertTriangle, Lightbulb, Brain, Square, Clock, Tag as TagIcon, X } from "lucide-react";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Persistent Background State (Giữ tiến trình khi chuyển tab trong App)
@@ -27,10 +29,54 @@ type UploadState =
       fallbackReason?: string;
       detectedBank?: string;
       detectedAccountNumber?: string;
+      statementCheck?: StatementCheck;
+      ignoredAppendixCount?: number;
     }
   | { phase: "error"; message: string };
 
 export const AI_IMPORT_STORAGE_KEY = "ownwallet_ai_import_review_v1";
+/** Tag mặc định khi import (giữ qua reload trong cùng phiên trình duyệt) */
+const DEFAULT_TAG_STORAGE_KEY = "ownwallet_import_default_tag_v1";
+
+type DefaultTagState = { tag: string; mode: DefaultTagMode };
+
+// Kho nhỏ ngoài React cho Tag mặc định: đọc sessionStorage 1 lần trên trình duyệt (SSR luôn rỗng)
+const DEFAULT_TAG_EMPTY: DefaultTagState = { tag: "", mode: "empty" };
+let defaultTagCache: DefaultTagState | null = null;
+const defaultTagListeners = new Set<() => void>();
+
+function readDefaultTag(): DefaultTagState {
+  if (defaultTagCache) return defaultTagCache;
+  defaultTagCache = DEFAULT_TAG_EMPTY;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(DEFAULT_TAG_STORAGE_KEY) ?? "null");
+    if (saved && typeof saved.tag === "string") {
+      defaultTagCache = { tag: saved.tag, mode: saved.mode === "all" ? "all" : "empty" };
+    }
+  } catch {
+    // Ignore storage error
+  }
+  return defaultTagCache;
+}
+
+function writeDefaultTag(next: DefaultTagState) {
+  defaultTagCache = next;
+  try {
+    if (cleanTag(next.tag)) sessionStorage.setItem(DEFAULT_TAG_STORAGE_KEY, JSON.stringify(next));
+    else sessionStorage.removeItem(DEFAULT_TAG_STORAGE_KEY);
+  } catch {
+    // Ignore storage error
+  }
+  defaultTagListeners.forEach((l) => l());
+}
+
+function subscribeDefaultTag(listener: () => void) {
+  defaultTagListeners.add(listener);
+  return () => {
+    defaultTagListeners.delete(listener);
+  };
+}
+
 
 let globalUploadState: UploadState = { phase: "idle" };
 let globalAbortController: AbortController | null = null;
@@ -81,6 +127,8 @@ interface ImportUploadClientProps {
   aiModel?: string;
   /** Đã cấu hình Gemini API key — mới hiện tùy chọn AI */
   aiAvailable?: boolean;
+  /** Tag người dùng hay dùng (từ lịch sử giao dịch) */
+  recentTags?: string[];
 }
 
 const FORMAT_CHIPS = [
@@ -96,9 +144,17 @@ export default function ImportUploadClient({
   defaultModel = LOCAL_PARSER_MODEL,
   aiModel = DEFAULT_GEMINI_MODEL,
   aiAvailable = false,
+  recentTags = [],
 }: ImportUploadClientProps) {
   const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const [selectedModel, setSelectedModel] = useState<string>(defaultModel);
+  // Tag mặc định giữ qua reload trong phiên (sessionStorage) — không mất khi chuyển trang
+  const { tag: defaultTag, mode: defaultTagMode } = useSyncExternalStore(
+    subscribeDefaultTag,
+    readDefaultTag,
+    () => DEFAULT_TAG_EMPTY
+  );
+  const saveDefaultTag = (tag: string, mode: DefaultTagMode) => writeDefaultTag({ tag, mode });
   const [isDragging, setIsDragging] = useState(false);
   const [now, setNow] = useState<number>(() => Date.now());
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -212,7 +268,7 @@ export default function ImportUploadClient({
 
       setGlobalState({
         phase: "review",
-        transactions: data.transactions,
+        transactions: applyDefaultTag(data.transactions as ParsedTransaction[], defaultTag, defaultTagMode),
         totalFound: data.totalFound,
         skipped: data.skipped,
         duplicateCount: data.duplicateCount ?? 0,
@@ -222,6 +278,8 @@ export default function ImportUploadClient({
         fallbackReason: data.fallbackReason,
         detectedBank: data.detectedBank,
         detectedAccountNumber: data.detectedAccountNumber,
+        statementCheck: data.statementCheck,
+        ignoredAppendixCount: data.ignoredAppendixCount,
       });
     } catch (err: unknown) {
       if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
@@ -231,7 +289,7 @@ export default function ImportUploadClient({
       const msg = err instanceof Error ? err.message : "Không thể kết nối máy chủ.";
       setGlobalState({ phase: "error", message: msg });
     }
-  }, [selectedModel]);
+  }, [selectedModel, defaultTag, defaultTagMode]);
 
   // ── Chuyển tức thì sang chế độ đọc trực tiếp không cần AI khi AI đang chạy lâu ──
   const switchToLocalParser = useCallback(() => {
@@ -301,6 +359,9 @@ export default function ImportUploadClient({
         fallbackReason={state.fallbackReason}
         detectedBank={state.detectedBank}
         detectedAccountNumber={state.detectedAccountNumber}
+        statementCheck={state.statementCheck}
+        ignoredAppendixCount={state.ignoredAppendixCount}
+        recentTags={recentTags}
         wallets={wallets}
         categories={categories}
         onReset={reset}
@@ -383,6 +444,84 @@ export default function ImportUploadClient({
               <AiStatusBadge model={selectedModel} />
             </div>
           )}
+
+          {/* ── Tag mặc định khi import (tùy chọn) ── */}
+          <div className="p-3.5 bg-white border border-border-strong/90 rounded-2xl shadow-xs space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+              <label htmlFor="import-default-tag" className="flex items-center gap-2 min-w-0 sm:w-56 shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-orange-100 text-orange-700 flex items-center justify-center shrink-0">
+                  <TagIcon size={16} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-xs font-semibold text-foreground">Tag mặc định khi import</span>
+                  <span className="block text-xs text-slate-600">Tùy chọn — VD #Công tác, #Du lịch</span>
+                </span>
+              </label>
+              <div className="flex flex-1 min-w-0 items-center rounded-lg border border-border-strong bg-card focus-within:border-orange-500 focus-within:ring-2 focus-within:ring-orange-500/15">
+                <span className="pl-2.5 text-sm font-bold text-orange-700" aria-hidden="true">#</span>
+                <input
+                  id="import-default-tag"
+                  type="text"
+                  value={defaultTag}
+                  maxLength={60}
+                  autoComplete="off"
+                  placeholder="Nhập tag áp cho file sắp tải lên..."
+                  onChange={(e) => saveDefaultTag(e.target.value.replace(/[[\]]/g, ""), defaultTagMode)}
+                  onBlur={() => saveDefaultTag(cleanTag(defaultTag), defaultTagMode)}
+                  className="w-full min-w-0 bg-transparent px-1.5 py-2 text-sm text-foreground outline-none placeholder:text-slate-500"
+                />
+                {defaultTag && (
+                  <button
+                    type="button"
+                    onClick={() => saveDefaultTag("", defaultTagMode)}
+                    className="mr-1 rounded p-1 text-slate-600 hover:bg-slate-100 hover:text-rose-700 cursor-pointer"
+                    aria-label="Xóa tag mặc định"
+                    title="Xóa tag mặc định"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold shrink-0" role="radiogroup" aria-label="Cách áp tag mặc định">
+                {([
+                  ["empty", "Chỉ dòng trống"],
+                  ["all", "Tất cả dòng"],
+                ] as const).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={defaultTagMode === mode}
+                    onClick={() => saveDefaultTag(defaultTag, mode)}
+                    className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                      defaultTagMode === mode ? "bg-white text-orange-800 font-bold shadow-2xs" : "text-slate-700 hover:text-foreground"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {recentTags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-semibold text-slate-700">Bạn hay dùng:</span>
+                {recentTags.slice(0, 10).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => saveDefaultTag(t, defaultTagMode)}
+                    className={`rounded-md border px-1.5 py-0.5 text-xs font-medium cursor-pointer ${
+                      cleanTag(defaultTag) === t
+                        ? "border-orange-400 bg-orange-100 text-orange-900"
+                        : "border-slate-300 bg-white text-slate-800 hover:border-orange-300 hover:bg-orange-50"
+                    }`}
+                  >
+                    #{t}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* Thông báo đã dừng thủ công */}
           {state.phase === "idle" && state.cancelledMessage && (
