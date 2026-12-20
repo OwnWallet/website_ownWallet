@@ -47,10 +47,12 @@ interface Props {
   email: string;
   initials: string;
   wallets?: any[];
+  /** Số đếm cần chú ý theo đường dẫn menu (VD gói đăng ký sắp đến hạn) */
+  navBadges?: Record<string, number>;
   children: React.ReactNode;
 }
 
-export function AppShell({ email, initials, wallets = [], children }: Props) {
+export function AppShell({ email, initials, wallets = [], navBadges, children }: Props) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [layoutWidth, setLayoutWidth] = useState<LayoutWidth>("adaptive");
@@ -162,6 +164,7 @@ export function AppShell({ email, initials, wallets = [], children }: Props) {
         onClose={() => setMobileSidebarOpen(false)}
         isCollapsed={isCollapsed}
         wallets={wallets}
+        navBadges={navBadges}
         sidebarWidth={sidebarWidth}
         onWidthChange={handleWidthChange}
         onResetWidth={resetSidebarWidth}

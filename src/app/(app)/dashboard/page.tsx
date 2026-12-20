@@ -21,6 +21,8 @@ import { FinancialHealthScore } from "@/components/dashboard/FinancialHealthScor
 import { FitAmount } from "@/components/ui/fit-amount";
 import { loadRecurringPatterns } from "@/lib/recurring-db";
 import { upcomingRecurring, daysUntil } from "@/lib/recurring-detector";
+import { getUpcomingSubscriptionsForDashboard } from "@/actions/subscriptions";
+import { UpcomingSubscriptionsBanner } from "@/components/dashboard/UpcomingSubscriptionsBanner";
 
 async function getDashboardData(
   userId: string,
@@ -366,6 +368,9 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
 
   const upcomingRecurringItems = upcomingRecurring(await recurringPromise).slice(0, 4);
 
+  // Gói đăng ký sắp đến hạn trả (lỗi → null, banner ẩn)
+  const upcomingSubscriptions = await getUpcomingSubscriptionsForDashboard();
+
   // Thẻ tín dụng sắp đến hạn / quá hạn thanh toán (theo thời điểm hiện tại)
   const dueCards = (wallets as any[])
     .filter((w) => ["DUE_SOON", "OVERDUE"].includes(w.credit?.statement?.status))
@@ -469,6 +474,9 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
           </Link>
         </div>
       )}
+
+      {/* Nhắc hạn trả gói đăng ký */}
+      {upcomingSubscriptions && <UpcomingSubscriptionsBanner data={upcomingSubscriptions} />}
 
       {/* Cảnh báo hạn thanh toán thẻ tín dụng */}
       {dueCards.length > 0 && (
