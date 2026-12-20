@@ -142,6 +142,14 @@ export const CATEGORY_TAGS: Record<string, string[]> = {
     "iCloud",
     "Phí AWS",
     "Server",
+    "ChatGPT",
+    "Claude",
+    "Cursor",
+    "GitHub Copilot",
+    "Gemini",
+    "Google One",
+    "YouTube Premium",
+    "Phần mềm",
   ],
   "Nhà ở & Tiền trọ": [
     "Tiền phòng",
@@ -509,6 +517,24 @@ const STATEMENT_TAG_KEYWORDS: [string[], string][] = [
   [["netflix"], "Netflix"],
   [["spotify"], "Spotify"],
   [["icloud"], "iCloud"],
+  // Dịch vụ AI / phần mềm thuê bao (quẹt thẻ quốc tế)
+  [["chatgpt", "openai"], "ChatGPT"],
+  [["anthropic", "claude ai", "claude"], "Claude"],
+  [["cursor"], "Cursor"],
+  [["github"], "GitHub Copilot"],
+  [["google one", "googleone"], "Google One"],
+  [["gemini"], "Gemini"],
+  [["midjourney"], "Midjourney"],
+  [["perplexity"], "Perplexity"],
+  [["youtube"], "YouTube Premium"],
+  [["aws", "amazon web services"], "Phí AWS"],
+  [["vercel"], "Vercel"],
+  // Cụm từ hay gặp trong nội dung chuyển khoản cá nhân
+  [["tra gop dien thoai"], "Trả góp điện thoại"],
+  [["tra gop"], "Trả góp"],
+  [["co xuong khop", "kham benh", "phong kham", "benh vien"], "Khám bệnh"],
+  [["nha thuoc", "mua thuoc"], "Thuốc men"],
+  [["chan ga", "an vat"], "Ăn vặt"],
   [["circle k", "circlek", "gs25", "familymart", "family mart", "7 eleven", "winmart", "bach hoa xanh", "coopmart", "co op mart", "lotte mart", "aeon", "emart", "sieu thi"], "Siêu thị"],
   [["cgv", "lotte cinema", "bhd star", "galaxy cinema"], "Xem phim"],
   [["nap tien dien thoai", "nap dt", "topup"], "Nạp tiền điện thoại"],
@@ -643,6 +669,28 @@ export function parseTransactionNote(
     description: text,
     debtPerson: debtPerson || null,
   };
+}
+
+/**
+ * Tag người dùng hay dùng nhất, lấy từ "[Tag: ...]" trong ghi chú giao dịch gần đây (mới nhất trước).
+ * Gộp không phân biệt hoa thường / dấu cách thừa; giữ cách viết gặp đầu tiên (mới nhất).
+ */
+export function collectRecentTags(notes: (string | null | undefined)[], limit = 25): string[] {
+  const counts = new Map<string, { tag: string; count: number; firstSeen: number }>();
+  notes.forEach((note, idx) => {
+    if (!note) return;
+    const m = note.match(/\[Tag:\s*([^\]]+)\]/i);
+    const tag = m?.[1].replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!tag) return;
+    const key = tag.toLowerCase();
+    const cur = counts.get(key);
+    if (cur) cur.count++;
+    else counts.set(key, { tag, count: 1, firstSeen: idx });
+  });
+  return [...counts.values()]
+    .sort((a, b) => b.count - a.count || a.firstSeen - b.firstSeen)
+    .slice(0, limit)
+    .map((x) => x.tag);
 }
 
 export interface TagSpendingItem {

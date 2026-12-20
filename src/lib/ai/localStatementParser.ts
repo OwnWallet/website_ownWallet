@@ -1614,6 +1614,10 @@ export function parseExcelOrCsvLocally(
       let creditCol = -1;
       let typeCol = -1;
       let catCol = -1;
+      let tagCol = -1;
+      let partyCol = -1;
+      let partyBankCol = -1;
+      let refCol = -1;
 
       for (let r = 0; r < Math.min(rows.length, 15); r++) {
         const row = rows[r].map((c) => normalizeVietnamese(String(c ?? "")));
@@ -1635,6 +1639,13 @@ export function parseExcelOrCsvLocally(
           amountCol = row.findIndex((c) => /\b(so tien|amount|gia tri)\b/.test(c));
           typeCol = row.findIndex((c) => /\b(loai|type|phan loai)\b/.test(c));
           catCol = row.findIndex((c) => /\b(danh muc|category|nhom)\b/.test(c));
+          // Cột tùy chọn: Tag / Nhãn, Đối tác, NH Đối tác, Số bút toán (VD file Excel xuất từ Techcombank)
+          tagCol = row.findIndex((c) => /^(tag|tags|nhan|the tag|tag chi tiet)$/.test(c));
+          partyBankCol = row.findIndex((c) => /\b(nh doi tac|ngan hang doi tac|remitter bank|beneficiary bank)\b/.test(c));
+          partyCol = row.findIndex(
+            (c, i) => i !== partyBankCol && /\b(doi tac|remitter|ben nhan|nguoi nhan|counterparty)\b/.test(c)
+          );
+          refCol = row.findIndex((c) => /\b(so but toan|transaction no|ma giao dich|so tham chieu|reference)\b/.test(c));
           break;
         }
       }
@@ -1708,9 +1719,22 @@ export function parseExcelOrCsvLocally(
         if (amount <= 0) continue;
         totalFound++;
 
-        const note =
-          descCol !== -1 ? String(row[descCol] ?? "").trim() : "Giao dịch nhập từ bảng tính";
+        const cellText = (col: number) => (col !== -1 ? String(row[col] ?? "").replace(/\s+/g, " ").trim() : "");
+        const details = descCol !== -1 ? String(row[descCol] ?? "").trim() : "";
+        const counterparty = cellText(partyCol);
+        const counterpartyBank = cellText(partyBankCol) ? shortenBankName(cellText(partyBankCol)) : "";
+        const referenceNo = cellText(refCol).split("\\")[0].trim();
+        // Đối tác / ngân hàng đối tác chưa có trong diễn giải → ghép vào ghi chú để không mất thông tin
+        const extras: string[] = [];
+        if (counterparty && !normalizeVietnamese(details).includes(normalizeVietnamese(counterparty))) {
+          extras.push(counterparty);
+        }
+        if (counterpartyBank) extras.push(counterpartyBank);
+        const baseNote = details || counterparty || "Giao dịch nhập từ bảng tính";
+        const note = extras.length && details ? `${details} (${extras.join(" · ")})` : baseNote;
         const explicitCat = catCol !== -1 ? String(row[catCol] ?? "").trim() : "";
+        // Tag có sẵn trong file: bỏ "#", ngoặc vuông (không phá định dạng "[Tag: ...]")
+        const explicitTag = cellText(tagCol).replace(/^#+/, "").replace(/[[\]]/g, "").trim().slice(0, 60);
 
         const { categoryName, confidence } = explicitCat
           ? { categoryName: explicitCat, confidence: 1.0 }
@@ -1723,7 +1747,10 @@ export function parseExcelOrCsvLocally(
           note,
           recordedAt: isoDate,
           confidence,
-          tag: suggestStatementTag(note, categoryName),
+          tag: explicitTag || suggestStatementTag(note, categoryName),
+          counterparty: counterparty || undefined,
+          counterpartyBank: counterpartyBank || undefined,
+          referenceNo: referenceNo || undefined,
         });
 
         if (validated.success) {

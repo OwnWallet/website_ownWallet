@@ -83,6 +83,8 @@ interface ImportReviewProps {
   statementCheck?: StatementCheck;
   /** Số dòng phụ lục (Sinh lời tự động) đã bỏ qua */
   ignoredAppendixCount?: number;
+  /** Tag người dùng hay dùng (gợi ý nhanh) */
+  recentTags?: string[];
   wallets?: ReviewWallet[];
   categories?: { id: string; name: string; type: string; color?: string; icon?: string | null }[];
   onReset: () => void;
@@ -182,6 +184,7 @@ export default function ImportReview({
   detectedAccountNumber,
   statementCheck,
   ignoredAppendixCount = 0,
+  recentTags = [],
   wallets = [],
   categories = [],
   onReset,
@@ -280,8 +283,10 @@ export default function ImportReview({
   const transferCount = rows.filter((r) => r._selected && r._isTransfer).length;
 
   // ── Tag chi tiết & ảnh hóa đơn ──
+  // Lưu nguyên văn khi đang gõ (để gõ được dấu cách giữa các từ); ô Tag tự làm sạch khi rời ô,
+  // và giá trị gửi lên máy chủ luôn qua cleanTag.
   const setRowTag = (id: string, tag: string) =>
-    setRows((prev) => prev.map((r) => (r._id === id ? { ...r, _tag: cleanTag(tag), _tagManual: true } : r)));
+    setRows((prev) => prev.map((r) => (r._id === id ? { ...r, _tag: tag, _tagManual: true } : r)));
 
   const setRowEvidence = (id: string, url: string | null) =>
     setRows((prev) => prev.map((r) => (r._id === id ? { ...r, _evidenceUrl: url } : r)));
@@ -301,10 +306,17 @@ export default function ImportReview({
     const clean = cleanTag(tag);
     setRows((prev) => prev.map((r) => (r._selected ? { ...r, _tag: clean, _tagManual: true } : r)));
   };
-  const taggedCount = rows.filter((r) => r._selected && r._tag).length;
+  const taggedCount = rows.filter((r) => r._selected && cleanTag(r._tag)).length;
+  const untaggedCount = rows.filter((r) => r._selected && !cleanTag(r._tag)).length;
+  const bulkTagChips = recentTags.filter((t) => t !== cleanTag(bulkTag)).slice(0, 8);
   const evidenceCount = rows.filter((r) => r._selected && r._evidenceUrl).length;
 
-  const [filterMode, setFilterMode] = useState<"all" | "valid" | "duplicate">("all");
+  const [filterMode, setFilterMode] = useState<"all" | "valid" | "duplicate" | "untagged">("all");
+  const [untaggedIds, setUntaggedIds] = useState<Set<string>>(() => new Set());
+  const showUntagged = () => {
+    setUntaggedIds(new Set(rows.filter((r) => !cleanTag(r._tag)).map((r) => r._id)));
+    setFilterMode("untagged");
+  };
 
   const [importResult, setImportResult] = useState<{
     success: boolean;
@@ -332,6 +344,8 @@ export default function ImportReview({
   const visibleRows = rows.filter((r) => {
     if (filterMode === "valid") return !r.duplicateInfo?.isDuplicate;
     if (filterMode === "duplicate") return Boolean(r.duplicateInfo?.isDuplicate);
+    // Giữ dòng đang được gõ tag trong danh sách: chỉ lọc theo trạng thái lúc bấm nút lọc
+    if (filterMode === "untagged") return untaggedIds.has(r._id);
     return true;
   });
 
@@ -420,7 +434,7 @@ export default function ImportReview({
               _isTransfer && _counterpartWalletId && _counterpartWalletId !== selectedWalletId
                 ? _counterpartWalletId
                 : null,
-            tag: _tag,
+            tag: cleanTag(_tag),
             evidenceUrl: _evidenceUrl,
           })
         ),
@@ -641,6 +655,7 @@ export default function ImportReview({
       id={rid(row, v)}
       tag={row._tag}
       categoryName={row._isTransfer ? "" : row.categoryName}
+      recentTags={recentTags}
       onChange={(tag) => setRowTag(row._id, tag)}
     />
   );
@@ -830,6 +845,16 @@ export default function ImportReview({
           >
             Hợp lệ ({totalValid})
           </button>
+          <button
+            type="button"
+            onClick={showUntagged}
+            className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+              filterMode === "untagged" ? "bg-white shadow-2xs text-orange-800 font-bold" : "text-slate-600 hover:text-orange-800"
+            }`}
+            title="Rà nhanh các dòng chưa gắn tag trước khi xác nhận"
+          >
+            Chưa có tag ({rows.filter((r) => !cleanTag(r._tag)).length})
+          </button>
           {totalDuplicates > 0 && (
             <button
               type="button"
@@ -961,6 +986,23 @@ export default function ImportReview({
           >
             Gán cho {selectedCount} dòng
           </button>
+          {untaggedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const clean = cleanTag(bulkTag);
+                if (!clean) return;
+                setRows((prev) =>
+                  prev.map((r) => (r._selected && !cleanTag(r._tag) ? { ...r, _tag: clean, _tagManual: true } : r))
+                );
+              }}
+              disabled={!cleanTag(bulkTag)}
+              className="whitespace-nowrap px-2.5 py-1.5 rounded-lg border border-orange-300 bg-white text-orange-800 font-semibold hover:bg-orange-100/60 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              title="Chỉ điền vào các dòng đã chọn mà chưa có tag"
+            >
+              Điền {untaggedCount} dòng trống
+            </button>
+          )}
           <button
             type="button"
             onClick={() => applyBulkTag("")}
@@ -971,6 +1013,21 @@ export default function ImportReview({
             Xóa tag
           </button>
         </div>
+        {bulkTagChips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 w-full">
+            <span className="text-xs font-semibold text-orange-900">Bạn hay dùng:</span>
+            {bulkTagChips.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setBulkTag(t)}
+                className="rounded-md border border-orange-200 bg-white px-1.5 py-0.5 text-xs font-medium text-orange-900 hover:border-orange-400 hover:bg-orange-100/60 cursor-pointer"
+              >
+                #{t}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* ── Bảng rà soát (md+) ── */}
