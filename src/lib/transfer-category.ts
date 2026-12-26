@@ -12,11 +12,10 @@ import { TRANSFER_CATEGORY_NAME } from "@/lib/finance";
 export async function getOrCreateTransferCategory(tx: any, userId: string, type: "EXPENSE" | "INCOME") {
   const existing = await tx.orm.public.Category.where({ userId, name: TRANSFER_CATEGORY_NAME }).first();
   if (existing) return existing;
-  return tx.orm.public.Category.create({
-    name: TRANSFER_CATEGORY_NAME,
-    type,
-    color: "#64748b",
-    icon: "🔁",
-    userId,
+  // upsert: 2 request cùng tạo lần đầu không làm hỏng transaction vì trùng (userId, name)
+  return tx.orm.public.Category.upsert({
+    create: { name: TRANSFER_CATEGORY_NAME, type, color: "#64748b", icon: "🔁", userId },
+    update: {},
+    conflictOn: { userId, name: TRANSFER_CATEGORY_NAME },
   });
 }

@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { toCents, fromCents } from "@/lib/money";
 import { toInstant } from "@/lib/utils";
+import { ActionError, lockOwnedRow, safeErrorMessage } from "@/lib/optimistic-update";
 import {
   InvestmentSchema,
   UpdatePriceSchema,
@@ -36,6 +37,11 @@ async function getOrCreateInvestCategory(tx: any, userId: string) {
 /** Làm tròn tiền về 2 chữ số lẻ (loại sai số dấu phẩy động, VD 0.1 × 3 = 0.30000000000000004) */
 function roundMoney(value: number): number {
   return fromCents(toCents(value));
+}
+
+/** Khử nhiễu dấu phẩy động của số lượng (0.3 − 0.1 = 0.19999999999999998) mà vẫn giữ 15 chữ số có nghĩa */
+function cleanQty(value: number): number {
+  return Number(value.toPrecision(15));
 }
 
 export async function createInvestment(formData: FormData) {
@@ -120,107 +126,109 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
   const parsed = InvestLogSchema.safeParse(rawData);
   if (!parsed.success) return { error: parsed.error.flatten().fieldErrors };
 
-  const investment = await db.orm.public.Investment
-    .where({ id: investmentId, userId })
-    .first();
-  if (!investment) return { error: "Không tìm thấy khoản đầu tư" };
-
-  const currentQty = Number(investment.quantity);
   const tradeQty = parsed.data.quantity;
-  let newQty = currentQty;
+  let newQty = 0;
   let walletName: string | null = null;
   const totalAmount = roundMoney(tradeQty * parsed.data.price);
 
-  if (parsed.data.action === "SELL" && tradeQty > currentQty) {
-    return { error: `Số lượng bán (${tradeQty}) vượt quá số lượng đang có (${currentQty})` };
-  }
-
   // Đóng gói toàn bộ trong db.transaction để đảm bảo ACID:
   // Investment update + Transaction create + InvestLog create là một đơn vị nguyên tử.
-  await db.transaction(async (tx: any) => {
-    if (parsed.data.action === "SELL") {
-      newQty = Math.max(0, currentQty - tradeQty);
+  try {
+    await db.transaction(async (tx: any) => {
+      // Khóa khoản đầu tư rồi mới kiểm tra số lượng: 2 lệnh bán song song không thể bán quá số đang có
+      const investment = await lockOwnedRow<any>(tx.orm.public.Investment, investmentId, userId);
+      if (!investment) throw new ActionError("Không tìm thấy khoản đầu tư");
+      const currentQty = Number(investment.quantity);
+      if (parsed.data.action === "SELL" && tradeQty > currentQty) {
+        throw new ActionError(`Số lượng bán (${tradeQty}) vượt quá số lượng đang có (${currentQty})`);
+      }
 
-      // Cập nhật số lượng còn lại của khoản đầu tư
-      await tx.orm.public.Investment
-        .where({ id: investmentId, userId })
-        .update({ quantity: String(newQty) });
+      if (parsed.data.action === "SELL") {
+        newQty = Math.max(0, cleanQty(currentQty - tradeQty));
 
-      // Nếu có chọn tài khoản nhận tiền
-      if (parsed.data.walletId) {
-        const wallet = await tx.orm.public.Wallet
-          .where({ id: parsed.data.walletId, userId })
-          .first();
+        // Cập nhật số lượng còn lại của khoản đầu tư
+        await tx.orm.public.Investment
+          .where({ id: investmentId, userId })
+          .update({ quantity: String(newQty) });
 
-        if (wallet) {
-          walletName = wallet.name;
+        // Nếu có chọn tài khoản nhận tiền
+        if (parsed.data.walletId) {
+          const wallet = await tx.orm.public.Wallet
+            .where({ id: parsed.data.walletId, userId })
+            .first();
 
-          // Tìm danh mục phù hợp (ưu tiên INVEST, sau đó INCOME)
-          const category = await getOrCreateInvestCategory(tx, userId);
+          if (wallet) {
+            walletName = wallet.name;
 
-          if (category) {
-            await tx.orm.public.Transaction.create({
-              amount: String(totalAmount),
-              type: "INCOME",
-              categoryId: category.id,
-              note: `Bán ${tradeQty.toLocaleString("vi-VN")} ${investment.name}${investment.ticker ? ` (${investment.ticker})` : ""}`,
-              walletId: wallet.id,
-              userId,
-              recordedAt: toInstant(parsed.data.recordedAt),
-            });
+            // Tìm danh mục phù hợp (ưu tiên INVEST, sau đó INCOME)
+            const category = await getOrCreateInvestCategory(tx, userId);
+
+            if (category) {
+              await tx.orm.public.Transaction.create({
+                amount: String(totalAmount),
+                type: "INCOME",
+                categoryId: category.id,
+                note: `Bán ${tradeQty.toLocaleString("vi-VN")} ${investment.name}${investment.ticker ? ` (${investment.ticker})` : ""}`,
+                walletId: wallet.id,
+                userId,
+                recordedAt: toInstant(parsed.data.recordedAt),
+              });
+            }
+          }
+        }
+      } else {
+        // BUY: Tăng số lượng và tính lại giá vốn trung bình
+        const currentBuyPrice = Number(investment.buyPrice);
+        const totalCost = currentQty * currentBuyPrice + tradeQty * parsed.data.price;
+        newQty = cleanQty(currentQty + tradeQty);
+        // Giá vốn trung bình: giữ tối đa 8 chữ số lẻ, loại nhiễu dấu phẩy động
+        const newAvgPrice = Number((newQty > 0 ? totalCost / newQty : parsed.data.price).toFixed(8));
+
+        await tx.orm.public.Investment
+          .where({ id: investmentId, userId })
+          .update({
+            quantity: String(newQty),
+            buyPrice: String(newAvgPrice),
+          });
+
+        // Nếu có chọn tài khoản trích tiền mua đầu tư → tạo Transaction EXPENSE để trừ số dư ví
+        if (parsed.data.walletId) {
+          const wallet = await tx.orm.public.Wallet
+            .where({ id: parsed.data.walletId, userId })
+            .first();
+
+          if (wallet) {
+            walletName = wallet.name;
+
+            const category = await getOrCreateInvestCategory(tx, userId);
+
+            if (category) {
+              await tx.orm.public.Transaction.create({
+                amount: String(totalAmount),
+                type: "EXPENSE",
+                categoryId: category.id,
+                note: `Mua thêm ${tradeQty.toLocaleString("vi-VN")} ${investment.name}${investment.ticker ? ` (${investment.ticker})` : ""}`,
+                walletId: wallet.id,
+                userId,
+                recordedAt: toInstant(parsed.data.recordedAt),
+              });
+            }
           }
         }
       }
-    } else {
-      // BUY: Tăng số lượng và tính lại giá vốn trung bình
-      const currentBuyPrice = Number(investment.buyPrice);
-      const totalCost = currentQty * currentBuyPrice + tradeQty * parsed.data.price;
-      newQty = currentQty + tradeQty;
-      // Giá vốn trung bình: giữ tối đa 8 chữ số lẻ, loại nhiễu dấu phẩy động
-      const newAvgPrice = Number((newQty > 0 ? totalCost / newQty : parsed.data.price).toFixed(8));
 
-      await tx.orm.public.Investment
-        .where({ id: investmentId, userId })
-        .update({
-          quantity: String(newQty),
-          buyPrice: String(newAvgPrice),
-        });
-
-      // Nếu có chọn tài khoản trích tiền mua đầu tư → tạo Transaction EXPENSE để trừ số dư ví
-      if (parsed.data.walletId) {
-        const wallet = await tx.orm.public.Wallet
-          .where({ id: parsed.data.walletId, userId })
-          .first();
-
-        if (wallet) {
-          walletName = wallet.name;
-
-          const category = await getOrCreateInvestCategory(tx, userId);
-
-          if (category) {
-            await tx.orm.public.Transaction.create({
-              amount: String(totalAmount),
-              type: "EXPENSE",
-              categoryId: category.id,
-              note: `Mua thêm ${tradeQty.toLocaleString("vi-VN")} ${investment.name}${investment.ticker ? ` (${investment.ticker})` : ""}`,
-              walletId: wallet.id,
-              userId,
-              recordedAt: toInstant(parsed.data.recordedAt),
-            });
-          }
-        }
-      }
-    }
-
-    // Ghi nhật ký giao dịch
-    await tx.orm.public.InvestLog.create({
-      action: parsed.data.action,
-      quantity: String(parsed.data.quantity),
-      price: String(parsed.data.price),
-      recordedAt: toInstant(parsed.data.recordedAt),
-      investmentId,
+      // Ghi nhật ký giao dịch
+      await tx.orm.public.InvestLog.create({
+        action: parsed.data.action,
+        quantity: String(parsed.data.quantity),
+        price: String(parsed.data.price),
+        recordedAt: toInstant(parsed.data.recordedAt),
+        investmentId,
+      });
     });
-  });
+  } catch (err) {
+    return { error: safeErrorMessage(err, "Không thể ghi nhận giao dịch đầu tư") };
+  }
 
   revalidatePath("/investments");
   revalidatePath("/wallets");
@@ -243,12 +251,7 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
 export async function deleteInvestment(id: string) {
   const userId = await getUserId();
   await db.transaction(async (t: any) => {
-    const relatedSources = await t.orm.public.CashFlowSource
-      .where({ userId, investmentId: id })
-      .all();
-    for (const s of relatedSources) {
-      await t.orm.public.CashFlowSource.where({ id: s.id }).update({ investmentId: null });
-    }
+    await t.orm.public.CashFlowSource.where({ userId, investmentId: id }).updateAndCount({ investmentId: null });
     await t.orm.public.Investment.where({ id, userId }).delete();
   });
   revalidatePath("/investments");
@@ -266,12 +269,7 @@ export async function deleteInvestments(ids: string[]) {
     for (const id of ids) {
       const inv = await t.orm.public.Investment.where({ id, userId }).first();
       if (!inv) continue;
-      const relatedSources = await t.orm.public.CashFlowSource
-        .where({ userId, investmentId: id })
-        .all();
-      for (const s of relatedSources) {
-        await t.orm.public.CashFlowSource.where({ id: s.id }).update({ investmentId: null });
-      }
+      await t.orm.public.CashFlowSource.where({ userId, investmentId: id }).updateAndCount({ investmentId: null });
       await t.orm.public.Investment.where({ id, userId }).delete();
       count++;
     }

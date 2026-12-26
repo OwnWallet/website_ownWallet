@@ -7,6 +7,7 @@ import { DEFAULT_CATEGORIES } from "@/lib/constants";
 import { signIn, signOut, isEmailAllowed } from "@/lib/auth";
 import { AuthError } from "next-auth";
 import { headers } from "next/headers";
+import { findUsersByEmail } from "@/lib/user-lookup";
 import { rateLimit, getClientIp, formatRetryAfter } from "@/lib/rate-limit";
 
 // Giới hạn đăng ký: tối đa 5 lần / giờ / IP
@@ -48,25 +49,31 @@ export async function register(formData: FormData): Promise<AuthState> {
   }
 
   // Kiểm tra email đã tồn tại
-  const existing = await db.orm.public.User.where({ email }).first();
-  if (existing) {
+  if ((await findUsersByEmail(email)).length > 0) {
     return { error: { email: ["Email đã được sử dụng"] } };
   }
 
   const hashedPassword = await bcrypt.hash(password, 12);
 
   // Tạo user + seed default categories trong 1 transaction
-  await db.transaction(async (tx: any) => {
-    const user = await tx.orm.public.User.create({
-      name,
-      email,
-      password: hashedPassword,
-    });
+  try {
+    await db.transaction(async (tx: any) => {
+      const user = await tx.orm.public.User.create({
+        name,
+        email,
+        password: hashedPassword,
+      });
 
-    for (const cat of DEFAULT_CATEGORIES) {
-      await tx.orm.public.Category.create({ ...cat, userId: user.id });
-    }
-  });
+      for (const cat of DEFAULT_CATEGORIES) {
+        await tx.orm.public.Category.create({ ...cat, userId: user.id });
+      }
+    });
+  } catch (err) {
+    // Bấm đăng ký 2 lần: lần sau đụng ràng buộc email duy nhất
+    if ((await findUsersByEmail(email)).length > 0) return { error: { email: ["Email đã được sử dụng"] } };
+    console.error("[auth] Đăng ký thất bại:", err);
+    return { error: "Không thể tạo tài khoản lúc này. Vui lòng thử lại sau." };
+  }
 
   return { success: true };
 }

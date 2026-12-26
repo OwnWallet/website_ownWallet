@@ -412,6 +412,17 @@ model Subscription {
   @@map("Subscription")
 }
 
+// Cấu hình hệ thống (src/lib/system-settings.ts) — bảng tự quản lý bằng SQL thô, khai báo để Prisma
+// không lập kế hoạch DROP (mất API key). Không sinh DDL.
+model SystemSetting {
+  key       String    @id
+  value     String
+  updatedAt DateTime? @default(now())
+
+  @@control(tolerated)
+  @@map("SystemSetting")
+}
+
 // Bảng tự quản lý bằng SQL thô (src/lib/category-rules-db.ts) — khai báo để Prisma
 // không lập kế hoạch DROP khi chạy `db update`/`migration plan`. Không sinh DDL.
 model CategoryRule {

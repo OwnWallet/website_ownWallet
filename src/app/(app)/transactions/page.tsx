@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { serializeData, getVNDateParts, getFilterDateRange, toInstant } from "@/lib/utils";
-import { applyWalletScope, walletStatsDb, computeWalletScopeBalances, type WalletStat } from "@/lib/tx-aggregates";
+import { TX_LIST_COLUMNS, applyWalletScope, walletStatsDb, computeWalletScopeBalances, type WalletStat } from "@/lib/tx-aggregates";
 import { ArrowLeftRight } from "lucide-react";
 import { TransactionList } from "./transaction-list";
 
@@ -75,7 +75,7 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
     : getFilterDateRange(period.month === 1 ? 12 : period.month - 1, period.month === 1 ? period.year - 1 : period.year);
 
   try {
-    let txQuery: any = db.orm.public.Transaction.where((t) => t.userId.eq(userId));
+    let txQuery: any = db.orm.public.Transaction.where({ userId });
     if (period && prevPeriod) {
       txQuery = applyWalletScope(
         txQuery
@@ -85,13 +85,16 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
       );
     }
 
-    const [txs, cats, rawWallets, statsAtOpen, statsAtClose] = await Promise.all([
+    const [txs, evidenceRows, cats, rawWallets, statsAtOpen, statsAtClose] = await Promise.all([
       txQuery
+        .select(...TX_LIST_COLUMNS)
         .include("category", (cat: any) => cat)
         .include("wallet", (w: any) => w)
         .orderBy((t: any) => t.recordedAt.desc())
         .limit(isAllTime ? ALL_TIME_LIMIT : 20000)
         .all(),
+      // Chỉ lấy id các giao dịch có ảnh — ảnh tải riêng khi bấm xem
+      txQuery.select("id").where((t: any) => t.evidenceUrl.isNotNull()).all(),
       db.orm.public.Category
         .where((c) => c.userId.eq(userId))
         .orderBy((c) => c.name.asc())
@@ -107,7 +110,8 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
 
     const opening = computeWalletScopeBalances(rawWallets as any[], statsAtOpen, initialWallet);
     const closing = computeWalletScopeBalances(rawWallets as any[], statsAtClose, initialWallet);
-    transactions = serializeData(txs);
+    const withEvidence = new Set((evidenceRows as { id: string }[]).map((r) => r.id));
+    transactions = serializeData<any[]>(txs).map((t) => ({ ...t, hasEvidence: withEvidence.has(t.id) }));
     scopeBalances = {
       opening: opening.scopeBalance,
       closing: closing.scopeBalance,

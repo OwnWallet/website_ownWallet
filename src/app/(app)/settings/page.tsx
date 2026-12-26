@@ -49,6 +49,7 @@ export default async function SettingsPage() {
           user={serializeData(safeUser)}
           categories={serializeData(categories)}
           initialAiConfig={aiConfig}
+          canSetPassword={Boolean((session as { recentGoogleAuth?: boolean }).recentGoogleAuth)}
         />
       </div>
     );

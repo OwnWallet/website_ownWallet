@@ -7,6 +7,7 @@ import { Camera, Loader2, X } from "lucide-react";
 import { getCategoryTags } from "@/lib/constants";
 import { compressImage } from "@/components/ui/evidence-upload";
 import { EvidenceModal } from "@/components/ui/evidence-modal";
+import { isSafeEvidenceDataUrl } from "@/lib/evidence";
 
 /** Dung lượng file gốc tối đa trước khi nén (giống EvidenceUpload) */
 const MAX_SOURCE_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -207,7 +208,7 @@ export function RowEvidenceCell({
     setBusy(true);
     try {
       const dataUrl = await compressImage(file);
-      if (!/^data:image\/(jpeg|jpg|png|webp|gif|heic|heif);base64,/.test(dataUrl)) {
+      if (!isSafeEvidenceDataUrl(dataUrl)) {
         toast.error("Không đọc được ảnh này, vui lòng chọn ảnh khác.");
         return;
       }

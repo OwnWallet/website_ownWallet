@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSafeEvidenceDataUrl } from "@/lib/evidence";
 
 export const TransactionSchema = z.object({
   amount: z.coerce
@@ -12,7 +13,15 @@ export const TransactionSchema = z.object({
   recordedAt: z.coerce.date({ error: "Chọn thời điểm giao dịch" }),
   goalId: z.string().optional().nullable(),
   walletId: z.string().optional().nullable(),
-  evidenceUrl: z.string().optional().nullable(),
+  // Chỉ nhận ảnh raster dạng data URL. Ảnh cũ (/api/uploads/...) được updateTransaction giữ nguyên, không đi qua đây.
+  evidenceUrl: z.preprocess(
+    (v) => (v === "" ? null : v),
+    z
+      .string()
+      .refine(isSafeEvidenceDataUrl, "Ảnh chứng từ không hợp lệ hoặc quá lớn (chỉ nhận JPG, PNG, WEBP, GIF, HEIC tối đa 3MB)")
+      .optional()
+      .nullable()
+  ),
   debtPerson: z.string().max(100).optional().nullable(),
   // z.coerce.boolean() biến chuỗi "false" thành true → parse tường minh
   syncToDebt: z

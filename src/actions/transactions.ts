@@ -9,8 +9,8 @@ import { isDebtCategory, analyzeDebtTransaction } from "@/lib/debt-sync";
 import { formatTransactionNote } from "@/lib/constants";
 import { applyDebtSync, reverseDebtLogsForTx, updateDebtLogsForTxEdit } from "@/lib/debt-sync-db";
 import { isTransfer, findTransferCounterpart, TRANSFER_PREFIX } from "@/lib/finance";
-import { addMoney } from "@/lib/money";
-import { updateWithRetry, ActionError, actionErrorMessage } from "@/lib/optimistic-update";
+import { addMoney, subMoney } from "@/lib/money";
+import { updateWithRetry, lockOwnedRow, ActionError, safeErrorMessage } from "@/lib/optimistic-update";
 
 async function getUserId(): Promise<string> {
   const session = await auth();
@@ -41,8 +41,14 @@ async function findCounterpartTx(t: any, tx: any, userId: string): Promise<any |
   return findTransferCounterpart(tx, candidates);
 }
 
-/** Xóa 1 giao dịch kèm các hiệu ứng phụ (mục tiêu, sổ nợ, trả góp thẻ) — dùng trong transaction */
-async function deleteTxWithEffects(t: any, tx: any, userId: string) {
+/**
+ * Xóa 1 giao dịch kèm các hiệu ứng phụ (mục tiêu, sổ nợ, trả góp thẻ) — dùng trong transaction.
+ * @returns false nếu giao dịch đã bị request khác xóa trước (không hoàn tác hiệu ứng phụ lần 2)
+ */
+async function deleteTxWithEffects(t: any, txId: string, userId: string): Promise<boolean> {
+  const tx = await lockOwnedRow<any>(t.orm.public.Transaction, txId, userId);
+  if (!tx) return false;
+
   // Giao dịch gốc đã chuyển đổi trả góp: xóa sẽ làm sai sao kê thẻ (gốc trả góp vẫn được tính)
   const installment = await t.orm.public.CardInstallment.where({ userId, transactionId: tx.id }).first();
   if (installment) {
@@ -50,15 +56,17 @@ async function deleteTxWithEffects(t: any, tx: any, userId: string) {
       `Giao dịch này đã được chuyển đổi trả góp ("${installment.name}"). Hãy xóa khoản trả góp ở trang Ví trước.`
     );
   }
-  // Giao dịch phí chuyển đổi: gỡ liên kết để khoản trả góp không trỏ tới giao dịch đã xóa
+  // Giao dịch phí chuyển đổi: gỡ liên kết và bỏ phí khỏi lịch trả góp — dư nợ thẻ đã giảm đúng bằng phí,
+  // giữ feeAmount sẽ làm số tiền sao kê bị tính thiếu
   const feeOf = await t.orm.public.CardInstallment.where({ userId, feeTransactionId: tx.id }).first();
   if (feeOf) {
-    await t.orm.public.CardInstallment.where({ id: feeOf.id, userId }).update({ feeTransactionId: null });
+    await t.orm.public.CardInstallment.where({ id: feeOf.id, userId }).update({ feeTransactionId: null, feeAmount: "0" });
   }
 
   await t.orm.public.Transaction.where({ id: tx.id, userId }).delete();
   if (tx.goalId) await adjustGoalSaved(t, tx.goalId, userId, -Number(tx.amount));
   await reverseDebtLogsForTx(t, tx.id, userId);
+  return true;
 }
 
 function revalidateAll() {
@@ -111,6 +119,9 @@ export async function createTransaction(formData: FormData) {
     if (!goal) {
       return { error: { goalId: ["Mục tiêu không tồn tại hoặc không thuộc quyền sở hữu"] } };
     }
+    if (data.type !== "EXPENSE") {
+      return { error: { goalId: ["Chỉ giao dịch chi (nạp tiền) mới gắn được vào mục tiêu"] } };
+    }
   }
 
   const willSyncDebt = isDebtCategory(category) && syncToDebt && !!debtPerson;
@@ -143,15 +154,8 @@ export async function createTransaction(formData: FormData) {
         userId,
       });
 
-      // Nếu liên kết Goal → tăng savedAmount
-      if (data.goalId) {
-        const goal = await tx.orm.public.Goal.where({ id: data.goalId, userId }).first();
-        if (goal) {
-          await tx.orm.public.Goal
-            .where({ id: data.goalId, userId })
-            .update({ savedAmount: String(Number(goal.savedAmount) + Number(data.amount)) });
-        }
-      }
+      // Nếu liên kết Goal → tăng savedAmount (an toàn khi có request đồng thời)
+      if (data.goalId) await adjustGoalSaved(tx, data.goalId, userId, Number(data.amount));
 
       // Đồng bộ sang Sổ nợ: lịch sử ghi vào DebtLog với ngày giao dịch thực tế
       if (willSyncDebt) {
@@ -169,30 +173,42 @@ export async function createTransaction(formData: FormData) {
         });
       }
     });
-  } catch (err: any) {
-    return { error: err?.message || "Không thể lưu giao dịch" };
+  } catch (err) {
+    return { error: safeErrorMessage(err, "Không thể lưu giao dịch") };
   }
 
   revalidateAll();
   return { success: true };
 }
 
+/** Ảnh chứng từ của 1 giao dịch — tải khi người dùng bấm xem (danh sách không kèm ảnh) */
+export async function getTransactionEvidence(id: string): Promise<string | null> {
+  const userId = await getUserId();
+  const tx = await db.orm.public.Transaction.select("evidenceUrl").where({ id, userId }).first();
+  return tx?.evidenceUrl ?? null;
+}
+
 export async function updateTransaction(id: string, formData: FormData) {
   const userId = await getUserId();
-  const raw = Object.fromEntries(formData);
-  const parsed = TransactionSchema.safeParse(raw);
+  // Kiểm tra giao dịch tồn tại và thuộc quyền sở hữu của user
+  const current = await db.orm.public.Transaction.select("id", "evidenceUrl").where({ id, userId }).first();
+  if (!current) {
+    return { error: "Không tìm thấy giao dịch" };
+  }
 
+  // Ảnh không đổi → giữ nguyên giá trị trong DB (kể cả ảnh cũ dạng /api/uploads/...).
+  // Ảnh mới thì phải qua kiểm tra của TransactionSchema.
+  const raw: Record<string, unknown> = Object.fromEntries(formData);
+  const keepEvidence = Boolean(current.evidenceUrl) && raw.evidenceUrl === current.evidenceUrl;
+  if (keepEvidence) delete raw.evidenceUrl;
+
+  const parsed = TransactionSchema.safeParse(raw);
   if (!parsed.success) {
     return { error: parsed.error.flatten().fieldErrors };
   }
 
   const data = parsed.data;
-
-  // Kiểm tra giao dịch tồn tại và thuộc quyền sở hữu của user
-  const existingTx = await db.orm.public.Transaction.where({ id, userId }).first();
-  if (!existingTx) {
-    return { error: "Không tìm thấy giao dịch" };
-  }
+  const evidenceUrl = keepEvidence ? current.evidenceUrl : data.evidenceUrl || null;
 
   // Xác thực quyền sở hữu danh mục
   const category = await db.orm.public.Category.where({ id: data.categoryId, userId }).first();
@@ -223,75 +239,87 @@ export async function updateTransaction(id: string, formData: FormData) {
     }
   }
 
-  // Chuyển khoản nội bộ: giữ 2 vế khớp nhau
-  const existingIsTransfer = isTransfer(existingTx);
-  const counterpart = existingIsTransfer ? await findCounterpartTx(db, existingTx, userId) : null;
-  if (existingIsTransfer && data.type !== existingTx.type) {
-    return { error: "Không thể đổi loại thu/chi của giao dịch chuyển khoản nội bộ. Hãy xóa và tạo lại giao dịch chuyển tiền." };
-  }
-  if (counterpart && (data.walletId || null) !== (existingTx.walletId || null)) {
-    return { error: "Không thể đổi ví của giao dịch chuyển khoản nội bộ. Hãy xóa và tạo lại giao dịch chuyển tiền." };
-  }
+  try {
+    await db.transaction(async (t: any) => {
+      // Khóa và đọc lại trong transaction: phần chênh lệch mục tiêu / sổ nợ phải tính trên số tiền mới nhất
+      const existingTx = await lockOwnedRow<any>(t.orm.public.Transaction, id, userId);
+      if (!existingTx) throw new ActionError("Không tìm thấy giao dịch");
 
-  const oldGoalId = existingTx.goalId || null;
-  const newGoalId = data.goalId || null;
-  const oldAmount = Number(existingTx.amount);
-  const newAmount = Number(data.amount);
-  const wasMarked = String(existingTx.note || "").includes(DEBT_SYNCED_MARK);
+      // Chuyển khoản nội bộ: giữ 2 vế khớp nhau
+      const existingIsTransfer = isTransfer(existingTx);
+      const counterpart = existingIsTransfer ? await findCounterpartTx(t, existingTx, userId) : null;
+      if (existingIsTransfer && data.type !== existingTx.type) {
+        throw new ActionError("Không thể đổi loại thu/chi của giao dịch chuyển khoản nội bộ. Hãy xóa và tạo lại giao dịch chuyển tiền.");
+      }
+      if (counterpart && (data.walletId || null) !== (existingTx.walletId || null)) {
+        throw new ActionError("Không thể đổi ví của giao dịch chuyển khoản nội bộ. Hãy xóa và tạo lại giao dịch chuyển tiền.");
+      }
 
-  await db.transaction(async (t: any) => {
-    // Đồng bộ Sổ nợ khi sửa giao dịch đã liên kết
-    const stillDebtLinked = isDebtCategory(category) && existingTx.type === data.type;
-    let keepMark = false;
-    if (stillDebtLinked) {
-      keepMark = await updateDebtLogsForTxEdit(t, id, userId, newAmount, data.recordedAt);
-    } else {
-      // Đổi sang danh mục không phải nợ hoặc đổi chiều tiền → gỡ khỏi Sổ nợ
-      await reverseDebtLogsForTx(t, id, userId);
-    }
+      const oldGoalId = existingTx.goalId || null;
+      // Chỉ giao dịch CHI mới gắn được mục tiêu (form ẩn ô Mục tiêu khi đổi sang THU nhưng vẫn gửi giá trị cũ).
+      // Liên kết THU có từ trước được giữ nguyên để không âm thầm đổi số đã tích lũy.
+      const requestedGoalId = data.goalId || null;
+      const isLegacyIncomeLink = existingTx.type === "INCOME" && requestedGoalId === oldGoalId;
+      const newGoalId = data.type === "EXPENSE" || isLegacyIncomeLink ? requestedGoalId : null;
+      const oldAmount = Number(existingTx.amount);
+      const newAmount = Number(data.amount);
+      const wasMarked = String(existingTx.note || "").includes(DEBT_SYNCED_MARK);
 
-    const computedNote =
-      keepMark || (wasMarked && stillDebtLinked)
-        ? note?.includes(DEBT_SYNCED_MARK)
-          ? note
-          : note
-            ? `${note} ${DEBT_SYNCED_MARK}`
-            : DEBT_SYNCED_MARK
-        : note?.replace(DEBT_SYNCED_MARK, "").trim() || null;
-    // Chuyển khoản phải luôn giữ tiền tố [TRANSFER] ở đầu, nếu không sẽ bị tính thành thu/chi thật
-    const finalNote =
-      existingIsTransfer && !String(computedNote ?? "").startsWith(TRANSFER_PREFIX)
-        ? `${TRANSFER_PREFIX} ${computedNote ?? ""}`.trim()
-        : computedNote;
+      // Đồng bộ Sổ nợ khi sửa giao dịch đã liên kết
+      const stillDebtLinked = isDebtCategory(category) && existingTx.type === data.type;
+      let keepMark = false;
+      if (stillDebtLinked) {
+        keepMark = await updateDebtLogsForTxEdit(t, id, userId, newAmount, data.recordedAt);
+      } else {
+        // Đổi sang danh mục không phải nợ hoặc đổi chiều tiền → gỡ khỏi Sổ nợ
+        await reverseDebtLogsForTx(t, id, userId);
+      }
 
-    await t.orm.public.Transaction
-      .where({ id, userId })
-      .update({
-        amount: String(data.amount),
-        type: data.type,
-        categoryId: data.categoryId,
-        note: finalNote,
-        evidenceUrl: data.evidenceUrl || null,
-        recordedAt: toInstant(data.recordedAt),
-        goalId: newGoalId,
-        walletId: data.walletId || null,
-      });
+      const computedNote =
+        keepMark || (wasMarked && stillDebtLinked)
+          ? note?.includes(DEBT_SYNCED_MARK)
+            ? note
+            : note
+              ? `${note} ${DEBT_SYNCED_MARK}`
+              : DEBT_SYNCED_MARK
+          : note?.replace(DEBT_SYNCED_MARK, "").trim() || null;
+      // Chuyển khoản phải luôn giữ tiền tố [TRANSFER] ở đầu, nếu không sẽ bị tính thành thu/chi thật
+      const finalNote =
+        existingIsTransfer && !String(computedNote ?? "").startsWith(TRANSFER_PREFIX)
+          ? `${TRANSFER_PREFIX} ${computedNote ?? ""}`.trim()
+          : computedNote;
 
-    // Vế đối ứng của chuyển khoản: đồng bộ số tiền & thời điểm để 2 vế luôn khớp
-    if (counterpart) {
       await t.orm.public.Transaction
-        .where({ id: counterpart.id, userId })
-        .update({ amount: String(data.amount), recordedAt: toInstant(data.recordedAt) });
-    }
+        .where({ id, userId })
+        .update({
+          amount: String(data.amount),
+          type: data.type,
+          categoryId: data.categoryId,
+          note: finalNote,
+          evidenceUrl,
+          recordedAt: toInstant(data.recordedAt),
+          goalId: newGoalId,
+          walletId: data.walletId || null,
+        });
 
-    // Đồng bộ Goal.savedAmount khi thay đổi goalId hoặc thay đổi số tiền (cộng/trừ an toàn đồng thời)
-    if (oldGoalId && oldGoalId === newGoalId) {
-      if (newAmount !== oldAmount) await adjustGoalSaved(t, newGoalId, userId, newAmount - oldAmount);
-    } else {
-      if (oldGoalId) await adjustGoalSaved(t, oldGoalId, userId, -oldAmount);
-      if (newGoalId) await adjustGoalSaved(t, newGoalId, userId, newAmount);
-    }
-  });
+      // Vế đối ứng của chuyển khoản: đồng bộ số tiền & thời điểm để 2 vế luôn khớp
+      if (counterpart) {
+        await t.orm.public.Transaction
+          .where({ id: counterpart.id, userId })
+          .update({ amount: String(data.amount), recordedAt: toInstant(data.recordedAt) });
+      }
+
+      // Đồng bộ Goal.savedAmount khi thay đổi goalId hoặc thay đổi số tiền (cộng/trừ an toàn đồng thời)
+      if (newGoalId && oldGoalId === newGoalId) {
+        if (newAmount !== oldAmount) await adjustGoalSaved(t, newGoalId, userId, subMoney(newAmount, oldAmount));
+      } else {
+        if (oldGoalId) await adjustGoalSaved(t, oldGoalId, userId, -oldAmount);
+        if (newGoalId) await adjustGoalSaved(t, newGoalId, userId, newAmount);
+      }
+    });
+  } catch (err) {
+    return { error: safeErrorMessage(err, "Không thể cập nhật giao dịch") };
+  }
 
   revalidateAll();
   return { success: true };
@@ -308,14 +336,11 @@ export async function deleteTransaction(id: string) {
     await db.transaction(async (t: any) => {
       // Chuyển khoản nội bộ: xóa cả vế đối ứng, nếu không tổng tiền giữa các ví sẽ lệch
       const counterpart = await findCounterpartTx(t, tx, userId);
-      await deleteTxWithEffects(t, tx, userId);
-      if (counterpart) {
-        await deleteTxWithEffects(t, counterpart, userId);
-        pairDeleted = true;
-      }
+      if (!(await deleteTxWithEffects(t, tx.id, userId))) throw new ActionError("Giao dịch này đã được xóa trước đó.");
+      if (counterpart) pairDeleted = await deleteTxWithEffects(t, counterpart.id, userId);
     });
   } catch (err) {
-    return { error: actionErrorMessage(err) };
+    return { error: safeErrorMessage(err, "Không thể xóa giao dịch") };
   }
 
   revalidateAll();
@@ -336,19 +361,18 @@ export async function deleteTransactions(ids: string[]) {
         if (!tx) continue;
 
         const counterpart = await findCounterpartTx(t, tx, userId);
-        await deleteTxWithEffects(t, tx, userId);
+        if (!(await deleteTxWithEffects(t, id, userId))) continue;
         deleted.add(id);
         count++;
 
         if (counterpart && !deleted.has(counterpart.id)) {
-          await deleteTxWithEffects(t, counterpart, userId);
+          if (await deleteTxWithEffects(t, counterpart.id, userId)) count++;
           deleted.add(counterpart.id);
-          count++;
         }
       }
     });
   } catch (err) {
-    return { error: actionErrorMessage(err) };
+    return { error: safeErrorMessage(err, "Không thể xóa giao dịch") };
   }
 
   revalidateAll();

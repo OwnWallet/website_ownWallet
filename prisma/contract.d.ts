@@ -33,7 +33,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'f0c465de0b1b9adf2902ef1259b9b3cdacffe7301873a626cd284940f129671f'>;
+  StorageHashBase<'b5ac012e825b191a082f10a3c02e0d4c12704a66993255e6447a9c105226753a'>;
 export type ExecutionHash =
   ExecutionHashBase<'563b5b651461b7b4866dd9bd74286606dfd4e3481617083f54713b54e125676b'>;
 export type ProfileHash =
@@ -386,6 +386,11 @@ export type FieldOutputTypes = {
       readonly walletId: CodecTypes['pg/text@1']['output'] | null;
       readonly categoryId: CodecTypes['pg/text@1']['output'] | null;
     };
+    readonly SystemSetting: {
+      readonly key: CodecTypes['pg/text@1']['output'];
+      readonly value: CodecTypes['pg/text@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
+    };
     readonly Transaction: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly amount: CodecTypes['pg/numeric@1']['output'];
@@ -575,6 +580,11 @@ export type FieldInputTypes = {
       readonly userId: CodecTypes['pg/text@1']['input'];
       readonly walletId: CodecTypes['pg/text@1']['input'] | null;
       readonly categoryId: CodecTypes['pg/text@1']['input'] | null;
+    };
+    readonly SystemSetting: {
+      readonly key: CodecTypes['pg/text@1']['input'];
+      readonly value: CodecTypes['pg/text@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
     };
     readonly Transaction: {
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -766,6 +776,11 @@ export type StorageColumnTypes = {
       readonly userId: CodecTypes['pg/text@1']['output'];
       readonly walletId: CodecTypes['pg/text@1']['output'] | null;
     };
+    readonly SystemSetting: {
+      readonly key: CodecTypes['pg/text@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
+      readonly value: CodecTypes['pg/text@1']['output'];
+    };
     readonly Transaction: {
       readonly amount: CodecTypes['pg/numeric@1']['output'];
       readonly categoryId: CodecTypes['pg/text@1']['output'];
@@ -955,6 +970,11 @@ export type StorageColumnInputTypes = {
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
       readonly userId: CodecTypes['pg/text@1']['input'];
       readonly walletId: CodecTypes['pg/text@1']['input'] | null;
+    };
+    readonly SystemSetting: {
+      readonly key: CodecTypes['pg/text@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
+      readonly value: CodecTypes['pg/text@1']['input'];
     };
     readonly Transaction: {
       readonly amount: CodecTypes['pg/numeric@1']['input'];
@@ -2168,6 +2188,30 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly SystemSetting: {
+              columns: {
+                readonly key: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly value: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: true;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['key'] };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
             readonly Transaction: {
               columns: {
                 readonly id: {
@@ -2629,6 +2673,10 @@ type ContractBase = Omit<
     readonly Subscription: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'Subscription';
+    };
+    readonly SystemSetting: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'SystemSetting';
     };
     readonly CategoryRule: {
       readonly namespace: 'public' & NamespaceId;
@@ -3698,6 +3746,35 @@ type ContractBase = Omit<
                 readonly userId: { readonly column: 'userId' };
                 readonly walletId: { readonly column: 'walletId' };
                 readonly categoryId: { readonly column: 'categoryId' };
+              };
+            };
+          };
+          readonly SystemSetting: {
+            readonly fields: {
+              readonly key: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly value: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'SystemSetting';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly key: { readonly column: 'key' };
+                readonly value: { readonly column: 'value' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
               };
             };
           };

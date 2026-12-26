@@ -11,6 +11,7 @@ import { upsertCategoryRules, reinforceCategoryRules } from "@/lib/category-rule
 import { TRANSFER_CATEGORY_NAME, TRANSFER_PREFIX } from "@/lib/finance";
 import { getOrCreateTransferCategory } from "@/lib/transfer-category";
 import { formatTransactionNote } from "@/lib/constants";
+import { ActionError, lockUser, safeErrorMessage } from "@/lib/optimistic-update";
 
 export interface ImportResult {
   success: boolean;
@@ -26,6 +27,9 @@ export interface ImportResult {
 
 /** Cửa sổ thời gian để coi một giao dịch có sẵn là vế đối ứng (ngân hàng và thẻ ghi sổ lệch 1–2 ngày). */
 const MIRROR_MATCH_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+
+/** Số dòng mỗi câu INSERT (tránh vượt giới hạn 65.535 tham số của Postgres) */
+const INSERT_CHUNK_SIZE = 500;
 
 /**
  * Bulk-insert các giao dịch sau khi user xem xét và confirm.
@@ -87,73 +91,6 @@ export async function confirmAiImport(
     sourceWalletName = wallet.name;
   }
 
-  // ── Lấy toàn bộ categories của user ──
-  const existingCategories = await db.orm.public.Category
-    .select("id", "name")
-    .where({ userId })
-    .all();
-
-  const categoryMap = new Map<string, string>(
-    existingCategories.map((c: { id: string; name: string }) => [c.name.toLowerCase(), c.id])
-  );
-
-  // ── Danh mục chuyển khoản nội bộ (một danh mục dùng chung cho cả chiều vào / ra) ──
-  const firstTransfer = transactions.find((t) => t.isTransfer);
-  if (firstTransfer) {
-    const transferCat = await getOrCreateTransferCategory(db, userId, firstTransfer.type);
-    categoryMap.set(TRANSFER_CATEGORY_NAME.toLowerCase(), transferCat.id);
-  }
-
-  // ── Tạo categories mới nếu cần ──
-  const missingCategoryNames = [
-    ...new Set(
-      regularTransactions
-        .map((t) => t.categoryName.toLowerCase())
-        .filter((name) => !categoryMap.has(name))
-    ),
-  ];
-
-  if (missingCategoryNames.length > 0) {
-    // Xác định type cho category mới dựa theo loại giao dịch đầu tiên dùng nó
-    for (const name of missingCategoryNames) {
-      const firstUse = regularTransactions.find(
-        (t) => t.categoryName.toLowerCase() === name
-      );
-      const isDebt = /(^|\s)(nợ|vay|mượn)(\s|$)/.test(name);
-      const catType = isDebt ? "DEBT" : firstUse?.type === "INCOME" ? "INCOME" : "EXPENSE";
-      // Giữ nguyên cách viết gốc (VD: "GrabFood"), chỉ viết hoa chữ cái đầu
-      const original = firstUse?.categoryName.trim() || name;
-      const displayName = original.charAt(0).toUpperCase() + original.slice(1);
-
-      try {
-        const newCat = await db.orm.public.Category.create({
-          name: displayName,
-          type: catType,
-          color: isDebt ? "#f59e0b" : "#94a3b8",
-          icon: isDebt ? "🤝" : "📦",
-          isDefault: false,
-          userId,
-        });
-        categoryMap.set(name, newCat.id);
-      } catch {
-        // Category đã tồn tại (race condition) — tìm lại đúng theo tên thay vì lấy ngẫu nhiên
-        const existing = await db.orm.public.Category
-          .where({ userId, name: displayName })
-          .first();
-        if (existing) {
-          categoryMap.set(name, existing.id);
-        } else {
-          // Fallback tìm kiếm case-insensitive
-          const allCats = await db.orm.public.Category.where({ userId }).all();
-          const match = allCats.find((c: any) => c.name.toLowerCase() === name);
-          if (match) {
-            categoryMap.set(name, match.id);
-          }
-        }
-      }
-    }
-  }
-
   // ── Kiểm tra tài khoản đối ứng của các dòng chuyển khoản (chống IDOR) ──
   const counterpartIds = [
     ...new Set(
@@ -177,92 +114,155 @@ export async function confirmAiImport(
     }
   }
 
-  // ── Bulk insert transactions ──
-  const transactionData = transactions.map((t) => {
-    const catId = categoryMap.get(t.categoryName.toLowerCase());
-    if (!catId) {
-      throw new Error(`Không tìm thấy category: ${t.categoryName}`);
-    }
-    const rawNote = (t.note ?? "").trim();
-    const description =
-      t.isTransfer && !rawNote.startsWith(TRANSFER_PREFIX) ? `${TRANSFER_PREFIX} ${rawNote}`.trim() : rawNote;
-    // Tag chi tiết lưu chuẩn "[Tag: ...]" (sau [TRANSFER] nếu là chuyển khoản); bỏ ngoặc vuông để không vỡ định dạng
-    const tag = (t.tag ?? "").replace(/[[\]]/g, "").trim();
-    const note = tag ? formatTransactionNote({ tag, description }) ?? "" : description;
-    return {
-      amount: String(t.amount),
-      type: t.type,
-      note,
-      recordedAt: toInstant(t.recordedAt),
-      categoryId: catId,
-      walletId: validatedWalletId,
-      userId,
-      // Ảnh hóa đơn chỉ gắn vào vế chính (vế đối ứng của chuyển khoản không nhân đôi ảnh)
-      evidenceUrl: t.evidenceUrl || null,
-    };
-  });
-
-  // ── Vế đối ứng của chuyển khoản ──
-  // Import sao kê ngân hàng có dòng trả nợ thẻ: nếu chỉ ghi phía ngân hàng thì dư nợ thẻ không giảm
-  // (tiền mất mà nợ vẫn còn). Tạo thêm vế ngược chiều trên tài khoản đối ứng — trừ khi vế đó đã có sẵn
-  // (VD đã import sao kê thẻ hoặc đã ghi "Thanh toán thẻ" trước đó) để không ghi nhận hai lần.
-  const mirrorData: typeof transactionData = [];
+  const categoryMap = new Map<string, string>();
+  let counterpartCreated = 0;
   let counterpartMatched = 0;
-  const mirrorRows = transactions.filter((t) => t.isTransfer && t.counterpartWalletId);
-  if (mirrorRows.length > 0) {
-    const times = mirrorRows.map((t) => Date.parse(t.recordedAt));
-    const fromInstant = toInstant(new Date(Math.min(...times) - MIRROR_MATCH_WINDOW_MS));
-    const toInstantEnd = toInstant(new Date(Math.max(...times) + MIRROR_MATCH_WINDOW_MS));
-    const nearby = (await db.orm.public.Transaction
-      .where((t) => t.userId.eq(userId))
-      .where((t) => t.recordedAt.gte(fromInstant))
-      .where((t) => t.recordedAt.lte(toInstantEnd))
-      .all()) as any[];
-    const used = new Set<string>();
-
-    for (const t of mirrorRows) {
-      const cpId = t.counterpartWalletId as string;
-      const mirrorType = t.type === "INCOME" ? "EXPENSE" : "INCOME";
-      const cents = toCents(t.amount);
-      const time = Date.parse(t.recordedAt);
-      const existing = nearby.find(
-        (ex) =>
-          !used.has(ex.id) &&
-          ex.walletId === cpId &&
-          ex.type === mirrorType &&
-          toCents(ex.amount) === cents &&
-          Math.abs(toDate(ex.recordedAt).getTime() - time) <= MIRROR_MATCH_WINDOW_MS
-      );
-      if (existing) {
-        used.add(existing.id);
-        counterpartMatched++;
-        continue;
-      }
-      const baseNote = (t.note ?? "").trim().replace(/^\[TRANSFER\]\s*/, "");
-      const mirrorTag = (t.tag ?? "").replace(/[[\]]/g, "").trim();
-      const direction = mirrorType === "INCOME" ? `Nhận từ ${sourceWalletName}` : `Chuyển sang ${sourceWalletName}`;
-      mirrorData.push({
-        amount: String(t.amount),
-        type: mirrorType,
-        note:
-          formatTransactionNote({
-            tag: mirrorTag,
-            description: `${TRANSFER_PREFIX} ${direction}${baseNote ? ` - ${baseNote}` : ""}`,
-          }) ?? TRANSFER_PREFIX,
-        recordedAt: toInstant(t.recordedAt),
-        categoryId: categoryMap.get(TRANSFER_CATEGORY_NAME.toLowerCase())!,
-        walletId: cpId,
-        userId,
-        evidenceUrl: null,
-      });
-    }
-  }
 
   try {
+    // Tạo danh mục, tìm vế đối ứng và ghi giao dịch là MỘT đơn vị: lỗi giữa chừng không để lại danh mục rác,
+    // và 2 lần import song song phải xếp hàng nên không tạo trùng vế đối ứng.
     await db.transaction(async (tx: any) => {
-      for (const txData of [...transactionData, ...mirrorData]) {
-        await tx.orm.public.Transaction.create(txData);
+      await lockUser(tx, userId);
+
+      // ── Lấy toàn bộ categories của user ──
+      const existingCategories = await tx.orm.public.Category
+        .select("id", "name")
+        .where({ userId })
+        .all();
+
+      for (const c of existingCategories as { id: string; name: string }[]) categoryMap.set(c.name.toLowerCase(), c.id);
+
+      // ── Danh mục chuyển khoản nội bộ (một danh mục dùng chung cho cả chiều vào / ra) ──
+      const firstTransfer = transactions.find((t) => t.isTransfer);
+      if (firstTransfer) {
+        const transferCat = await getOrCreateTransferCategory(tx, userId, firstTransfer.type);
+        categoryMap.set(TRANSFER_CATEGORY_NAME.toLowerCase(), transferCat.id);
       }
+
+      // ── Tạo categories mới nếu cần ──
+      const missingCategoryNames = [
+        ...new Set(
+          regularTransactions
+            .map((t) => t.categoryName.toLowerCase())
+            .filter((name) => !categoryMap.has(name))
+        ),
+      ];
+
+      if (missingCategoryNames.length > 0) {
+        // Xác định type cho category mới dựa theo loại giao dịch đầu tiên dùng nó
+        for (const name of missingCategoryNames) {
+          const firstUse = regularTransactions.find(
+            (t) => t.categoryName.toLowerCase() === name
+          );
+          const isDebt = /(^|\s)(nợ|vay|mượn)(\s|$)/.test(name);
+          const catType = isDebt ? "DEBT" : firstUse?.type === "INCOME" ? "INCOME" : "EXPENSE";
+          // Giữ nguyên cách viết gốc (VD: "GrabFood"), chỉ viết hoa chữ cái đầu
+          const original = firstUse?.categoryName.trim() || name;
+          const displayName = original.charAt(0).toUpperCase() + original.slice(1);
+
+          // upsert: danh mục cùng tên vừa được tạo ở nơi khác thì dùng lại, không làm hỏng cả lần import
+          const cat = await tx.orm.public.Category.upsert({
+            create: {
+              name: displayName,
+              type: catType,
+              color: isDebt ? "#f59e0b" : "#94a3b8",
+              icon: isDebt ? "🤝" : "📦",
+              isDefault: false,
+              userId,
+            },
+            update: {},
+            conflictOn: { userId, name: displayName },
+          });
+          categoryMap.set(name, cat.id);
+        }
+      }
+
+      // ── Bulk insert transactions ──
+      const transactionData = transactions.map((t) => {
+        const catId = categoryMap.get(t.categoryName.toLowerCase());
+        if (!catId) {
+          throw new ActionError(`Không tìm thấy danh mục: ${t.categoryName}`);
+        }
+        const rawNote = (t.note ?? "").trim();
+        const description =
+          t.isTransfer && !rawNote.startsWith(TRANSFER_PREFIX) ? `${TRANSFER_PREFIX} ${rawNote}`.trim() : rawNote;
+        // Tag chi tiết lưu chuẩn "[Tag: ...]" (sau [TRANSFER] nếu là chuyển khoản); bỏ ngoặc vuông để không vỡ định dạng
+        const tag = (t.tag ?? "").replace(/[[\]]/g, "").trim();
+        const note = tag ? formatTransactionNote({ tag, description }) ?? "" : description;
+        return {
+          amount: String(t.amount),
+          type: t.type,
+          note,
+          recordedAt: toInstant(t.recordedAt),
+          categoryId: catId,
+          walletId: validatedWalletId,
+          userId,
+          // Ảnh hóa đơn chỉ gắn vào vế chính (vế đối ứng của chuyển khoản không nhân đôi ảnh)
+          evidenceUrl: t.evidenceUrl || null,
+        };
+      });
+
+      // ── Vế đối ứng của chuyển khoản ──
+      // Import sao kê ngân hàng có dòng trả nợ thẻ: nếu chỉ ghi phía ngân hàng thì dư nợ thẻ không giảm
+      // (tiền mất mà nợ vẫn còn). Tạo thêm vế ngược chiều trên tài khoản đối ứng — trừ khi vế đó đã có sẵn
+      // (VD đã import sao kê thẻ hoặc đã ghi "Thanh toán thẻ" trước đó) để không ghi nhận hai lần.
+      const mirrorData: typeof transactionData = [];
+      const mirrorRows = transactions.filter((t) => t.isTransfer && t.counterpartWalletId);
+      if (mirrorRows.length > 0) {
+        const times = mirrorRows.map((t) => Date.parse(t.recordedAt));
+        const fromInstant = toInstant(new Date(Math.min(...times) - MIRROR_MATCH_WINDOW_MS));
+        const toInstantEnd = toInstant(new Date(Math.max(...times) + MIRROR_MATCH_WINDOW_MS));
+        const nearby = (await tx.orm.public.Transaction
+          .select("id", "walletId", "type", "amount", "recordedAt")
+          .where((t: any) => t.userId.eq(userId))
+          .where((t: any) => t.recordedAt.gte(fromInstant))
+          .where((t: any) => t.recordedAt.lte(toInstantEnd))
+          .all()) as any[];
+        const used = new Set<string>();
+
+        for (const t of mirrorRows) {
+          const cpId = t.counterpartWalletId as string;
+          const mirrorType = t.type === "INCOME" ? "EXPENSE" : "INCOME";
+          const cents = toCents(t.amount);
+          const time = Date.parse(t.recordedAt);
+          const existing = nearby.find(
+            (ex) =>
+              !used.has(ex.id) &&
+              ex.walletId === cpId &&
+              ex.type === mirrorType &&
+              toCents(ex.amount) === cents &&
+              Math.abs(toDate(ex.recordedAt).getTime() - time) <= MIRROR_MATCH_WINDOW_MS
+          );
+          if (existing) {
+            used.add(existing.id);
+            counterpartMatched++;
+            continue;
+          }
+          const baseNote = (t.note ?? "").trim().replace(/^\[TRANSFER\]\s*/, "");
+          const mirrorTag = (t.tag ?? "").replace(/[[\]]/g, "").trim();
+          const direction = mirrorType === "INCOME" ? `Nhận từ ${sourceWalletName}` : `Chuyển sang ${sourceWalletName}`;
+          mirrorData.push({
+            amount: String(t.amount),
+            type: mirrorType,
+            note:
+              formatTransactionNote({
+                tag: mirrorTag,
+                description: `${TRANSFER_PREFIX} ${direction}${baseNote ? ` - ${baseNote}` : ""}`,
+              }) ?? TRANSFER_PREFIX,
+            recordedAt: toInstant(t.recordedAt),
+            categoryId: categoryMap.get(TRANSFER_CATEGORY_NAME.toLowerCase())!,
+            walletId: cpId,
+            userId,
+            evidenceUrl: null,
+          });
+        }
+      }
+
+      const allRows = [...transactionData, ...mirrorData];
+      for (let i = 0; i < allRows.length; i += INSERT_CHUNK_SIZE) {
+        await tx.orm.public.Transaction.createAndCount(allRows.slice(i, i + INSERT_CHUNK_SIZE));
+      }
+      counterpartCreated = mirrorData.length;
     });
 
     // Số dư ví / thẻ tín dụng ảnh hưởng mọi trang tài chính
@@ -295,13 +295,12 @@ export async function confirmAiImport(
 
     return {
       success: true,
-      imported: transactionData.length,
+      imported: transactions.length,
       learnedRules,
-      counterpartCreated: mirrorData.length,
+      counterpartCreated,
       counterpartMatched,
     };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Lỗi không xác định";
-    return { success: false, imported: 0, error: message };
+    return { success: false, imported: 0, error: safeErrorMessage(err, "Không thể nhập giao dịch. Chưa có dữ liệu nào được lưu, vui lòng thử lại.") };
   }
 }

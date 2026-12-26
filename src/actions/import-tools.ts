@@ -86,7 +86,7 @@ export async function getAiStatus(requestedModel?: string, force = false): Promi
     return { state: "error", model, message: "Tên model không hợp lệ", checkedAt: now };
   }
 
-  const apiKey = (await getSystemSetting("GEMINI_API_KEY", process.env.GEMINI_API_KEY || "")).trim();
+  const apiKey = (await getSystemSetting("GEMINI_API_KEY")).trim();
   if (!apiKey) {
     return {
       state: "unconfigured",

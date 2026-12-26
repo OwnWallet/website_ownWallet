@@ -36,6 +36,7 @@ export async function reconcileTransactionsWithDb(
   let existingTxs: any[] = [];
   try {
     existingTxs = await db.orm.public.Transaction
+      .select("id", "amount", "type", "note", "recordedAt", "categoryId")
       .where((t: any) => t.userId.eq(userId))
       .where((t: any) => t.recordedAt.gte(minDateInstant))
       .where((t: any) => t.recordedAt.lte(maxDateInstant))

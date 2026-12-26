@@ -7,10 +7,10 @@ import { getWallets } from "@/actions/wallets";
 import { getAutoRolloverBudgets } from "@/lib/budget-rollover";
 import { formatCurrency, formatCurrencyCompact, formatDateTime, calcPercent, formatMetric, getFilterDateRange, getVNDateParts, toInstant, toDate, serializeData, maskAccountNumber } from "@/lib/utils";
 import { BUDGET_WARNING_THRESHOLD } from "@/lib/constants";
-import { isTransfer, percentOf } from "@/lib/finance";
-import { getWalletKind } from "@/lib/credit-card";
-import { addMoney, subMoney } from "@/lib/money";
-import { applyWalletScope, walletStatsDb, computeWalletScopeBalances } from "@/lib/tx-aggregates";
+import { isRealFlow, percentOf } from "@/lib/finance";
+import { getCreditDebt, getWalletKind } from "@/lib/credit-card";
+import { addMoney, subMoney, sumMoney } from "@/lib/money";
+import { TX_LIST_COLUMNS, applyWalletScope, walletStatsDb, computeWalletScopeBalances } from "@/lib/tx-aggregates";
 import { TrendingUp, TrendingDown, Wallet, AlertTriangle, ArrowUpRight, ArrowDownLeft, CreditCard, Repeat } from "lucide-react";
 import Link from "next/link";
 import { DashboardChart } from "@/components/ui/DashboardChart";
@@ -59,6 +59,7 @@ async function getDashboardData(
     const windowStart = new Date(Math.min(sixMonthsAgoMs, prevFromMs, fromMs));
     const windowTxQuery = applyWalletScope(
       db.orm.public.Transaction
+        .select(...TX_LIST_COLUMNS)
         .where((t) => t.userId.eq(userId))
         .where((t) => t.recordedAt.gte(toInstant(windowStart)))
         .where((t) => t.recordedAt.lte(toInstantVal)),
@@ -69,7 +70,7 @@ async function getDashboardData(
       investments,
       allDebts,
       autoBudgetResult,
-      goals,
+      allGoals,
       realWallets,
       allPriorAndCurrentTxs,
       walletStatsAtOpen,
@@ -88,7 +89,6 @@ async function getDashboardData(
       db.orm.public.Goal
         .where((t) => t.userId.eq(userId))
         .orderBy((t) => t.deadline.asc())
-        .limit(4)
         .all(),
       getWallets(),
       // Giao dịch trong cửa sổ hiển thị kèm Category và Wallet
@@ -104,6 +104,7 @@ async function getDashboardData(
     ]);
 
     const debts = (allDebts as any[]).slice(0, 5);
+    const goals = (allGoals as any[]).slice(0, 4);
     const monthTransactions = (allPriorAndCurrentTxs as any[]).filter((t) => {
       const recMs = toDate(t.recordedAt).getTime();
       return recMs >= fromMs && recMs <= toMs;
@@ -116,13 +117,14 @@ async function getDashboardData(
     });
 
     const isAllWallets = !walletId || walletId === "ALL";
+    // Thu/chi thật: bỏ nợ, đầu tư, tiết kiệm; chuyển khoản chỉ tính khi xem riêng một ví
+    const isReal = (t: any) => isRealFlow(t, t.category?.type, { includeTransfers: !isAllWallets });
     let income = 0;
     let expense = 0;
     const spentMap = new Map<string, number>();
 
     monthTransactions.forEach((t: any) => {
-      const isInternalTransfer = isAllWallets && isTransfer(t);
-      if (isInternalTransfer) return;
+      if (!isReal(t)) return;
 
       const amt = Number(t.amount);
       if (t.type === "INCOME") {
@@ -140,8 +142,7 @@ async function getDashboardData(
       const recMs = toDate(t.recordedAt).getTime();
       const amt = Number(t.amount);
       if (recMs >= prevFromMs && recMs <= prevToMs) {
-        const isInternalTransfer = isAllWallets && isTransfer(t);
-        if (!isInternalTransfer) {
+        if (isReal(t)) {
           if (t.type === "INCOME") prevPeriodIncome = addMoney(prevPeriodIncome, amt);
           else if (t.type === "EXPENSE") prevPeriodExpense = addMoney(prevPeriodExpense, amt);
         }
@@ -174,8 +175,7 @@ async function getDashboardData(
     // Spending by category for pie chart
     const categorySpendMap = new Map<string, { name: string; color: string; icon: string; value: number }>();
     for (const tx of categoryData as any[]) {
-      if (tx.type !== "EXPENSE") continue;
-      if (isAllWallets && isTransfer(tx)) continue;
+      if (tx.type !== "EXPENSE" || !isReal(tx)) continue;
       const cat = tx.category;
       const key = cat?.id ?? "__none__";
       const existing = categorySpendMap.get(key);
@@ -204,7 +204,7 @@ async function getDashboardData(
       monthlyMap.set(key, { month: label, income: 0, expense: 0 });
     }
     for (const tx of historicalTx as any[]) {
-      if (isAllWallets && isTransfer(tx)) continue;
+      if (!isReal(tx)) continue;
       const { year: y, month: m } = getVNDateParts(tx.recordedAt);
       const key = `${y}-${String(m).padStart(2, "0")}`;
       const entry = monthlyMap.get(key);
@@ -232,15 +232,45 @@ async function getDashboardData(
     const creditCardDebt = closingScope.creditDebt;
     const scopeKind = closingScope.scopeKind;
 
+    // Tài sản ròng: LUÔN là hiện tại, trên mọi ví — không phụ thuộc bộ lọc ví / tháng
+    // (đầu tư và nợ chỉ có giá trị hiện tại; trộn với số dư ví của tháng cũ sẽ ra con số vô nghĩa)
+    const walletBalanceNow = (w: any) => Number(w.currentBalance ?? w.balance ?? 0);
+    const cashNow = sumMoney((realWallets as any[]).filter((w) => getWalletKind(w) !== "CREDIT").map(walletBalanceNow));
+    const cardDebtNow = sumMoney(
+      (realWallets as any[]).filter((w) => getWalletKind(w) === "CREDIT").map((w) => getCreditDebt(walletBalanceNow(w)))
+    );
+    const goalsSaved = sumMoney((allGoals as any[]).map((g) => Number(g.savedAmount)));
+    const netWorth = {
+      cash: cashNow,
+      goals: goalsSaved,
+      investments: totalInvestmentValue,
+      receivables: totalReceivableDebt,
+      cardDebt: cardDebtNow,
+      payables: totalOutstandingDebt,
+      total: subMoney(
+        sumMoney([cashNow, goalsSaved, totalInvestmentValue, totalReceivableDebt]),
+        addMoney(cardDebtNow, totalOutstandingDebt)
+      ),
+    };
+
+    // Chi tiêu bình quân tháng để tính quỹ dự phòng: 3 tháng đủ gần nhất, không dùng tháng đang dở / tổng cả năm
+    const recentFullMonths = cashFlowTrend.slice(0, -1).slice(-3).map((m) => m.expense).filter((v) => v > 0);
+    const monthlyExpenseAvg =
+      month === "ALL"
+        ? expense / Math.max(1, new Set(monthTransactions.map((t: any) => getVNDateParts(t.recordedAt).month)).size)
+        : recentFullMonths.length > 0
+          ? sumMoney(recentFullMonths) / recentFullMonths.length
+          : expense;
+
     // Budget health for score
     const budgetHealth = budgetsWithSpend.map((b: any) => ({
       spent: b.spent,
       limitAmount: b.limitAmount,
     }));
 
-    // Same transfer rule as the KPI cards, so the daily chart sums match them.
+    // Cùng quy tắc thu/chi thật với thẻ KPI để tổng biểu đồ ngày khớp nhau
     const plainMonthTransactions = monthTransactions
-      .filter((t: any) => !(isAllWallets && isTransfer(t)))
+      .filter(isReal)
       .map((t: any) => ({
       id: t.id,
       amount: Number(t.amount),
@@ -290,11 +320,11 @@ async function getDashboardData(
       spendingByCategory,
       cashFlowTrend,
       totalOutstandingDebt,
-      totalReceivableDebt,
       totalWalletBalance,
-      totalInvestmentValue,
       creditCardDebt,
       budgetHealth,
+      netWorth,
+      monthlyExpenseAvg,
     };
   } catch (error) {
     // Rethrow so (app)/error.tsx shows a retry state instead of misleading all-zero figures.
@@ -345,11 +375,11 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     spendingByCategory,
     cashFlowTrend,
     totalOutstandingDebt,
-    totalReceivableDebt,
-    totalInvestmentValue,
     totalWalletBalance,
     creditCardDebt,
     budgetHealth,
+    netWorth,
+    monthlyExpenseAvg,
   } = await getDashboardData(
     session.user.id,
     filterDate.from,
@@ -399,7 +429,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       bgCard: "bg-emerald-50/60 border-emerald-200/80",
       icon: TrendingUp,
       prefix: "+",
-      desc: filterDate.label,
+      desc: `${filterDate.label} · không gồm nợ, đầu tư, tiết kiệm`,
     },
     {
       label: "Chi tiêu",
@@ -410,7 +440,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       bgCard: "bg-rose-50/60 border-rose-200/80",
       icon: TrendingDown,
       prefix: "-",
-      desc: filterDate.label,
+      desc: `${filterDate.label} · không gồm nợ, đầu tư, tiết kiệm`,
     },
     {
       label: `${balanceLabel} (${currShortLabel})`,
@@ -624,11 +654,10 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
             income={income}
             expense={expense}
             totalDebt={addMoney(totalOutstandingDebt, creditCardDebt)}
-            totalReceivable={totalReceivableDebt}
             totalWalletBalance={totalWalletBalance}
-            creditCardDebt={creditCardDebt}
-            totalInvestmentValue={totalInvestmentValue}
+            netWorth={netWorth}
             budgets={budgetHealth}
+            monthlyExpenseAvg={monthlyExpenseAvg}
           />
         </Card>
 

@@ -5,6 +5,7 @@ import type { ParsedTransaction } from "@/schemas/ai-import";
 import type { StatementCheck } from "@/lib/ai/localStatementParser";
 import { applyDefaultTag, cleanTag, type DefaultTagMode } from "@/lib/import-tags";
 import ImportReview from "./ImportReview";
+import { purgeOtherUsersImportStorage, readImportStorage, writeImportStorage } from "./import-storage";
 import { AiStatusBadge } from "./AiStatusBadge";
 import { DEFAULT_GEMINI_MODEL, LOCAL_PARSER_MODEL, SUGGESTED_GEMINI_MODELS } from "@/lib/ai/models";
 import { Upload, FileText, Table, FileSpreadsheet, AlertTriangle, Lightbulb, Brain, Square, Clock, Tag as TagIcon, X } from "lucide-react";
@@ -34,56 +35,19 @@ type UploadState =
     }
   | { phase: "error"; message: string };
 
-export const AI_IMPORT_STORAGE_KEY = "ownwallet_ai_import_review_v1";
-/** Tag mặc định khi import (giữ qua reload trong cùng phiên trình duyệt) */
-const DEFAULT_TAG_STORAGE_KEY = "ownwallet_import_default_tag_v1";
-
 type DefaultTagState = { tag: string; mode: DefaultTagMode };
 
-// Kho nhỏ ngoài React cho Tag mặc định: đọc sessionStorage 1 lần trên trình duyệt (SSR luôn rỗng)
 const DEFAULT_TAG_EMPTY: DefaultTagState = { tag: "", mode: "empty" };
-let defaultTagCache: DefaultTagState | null = null;
-const defaultTagListeners = new Set<() => void>();
+const IDLE_STATE: UploadState = { phase: "idle" };
 
-function readDefaultTag(): DefaultTagState {
-  if (defaultTagCache) return defaultTagCache;
-  defaultTagCache = DEFAULT_TAG_EMPTY;
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(DEFAULT_TAG_STORAGE_KEY) ?? "null");
-    if (saved && typeof saved.tag === "string") {
-      defaultTagCache = { tag: saved.tag, mode: saved.mode === "all" ? "all" : "empty" };
-    }
-  } catch {
-    // Ignore storage error
-  }
-  return defaultTagCache;
-}
-
-function writeDefaultTag(next: DefaultTagState) {
-  defaultTagCache = next;
-  try {
-    if (cleanTag(next.tag)) sessionStorage.setItem(DEFAULT_TAG_STORAGE_KEY, JSON.stringify(next));
-    else sessionStorage.removeItem(DEFAULT_TAG_STORAGE_KEY);
-  } catch {
-    // Ignore storage error
-  }
-  defaultTagListeners.forEach((l) => l());
-}
-
-function subscribeDefaultTag(listener: () => void) {
-  defaultTagListeners.add(listener);
-  return () => {
-    defaultTagListeners.delete(listener);
-  };
-}
-
-
-let globalUploadState: UploadState = { phase: "idle" };
+// Trạng thái ngoài React (giữ tiến trình khi chuyển trang). Luôn thuộc về MỘT người dùng (globalOwner):
+// component của người dùng khác chỉ thấy trạng thái rỗng cho tới khi claimOwner() dọn dữ liệu cũ.
+let globalOwner: string | null = null;
+let globalUploadState: UploadState = IDLE_STATE;
+let globalDefaultTag: DefaultTagState = DEFAULT_TAG_EMPTY;
 let globalAbortController: AbortController | null = null;
 let globalLastFile: File | null = null;
 const stateListeners = new Set<() => void>();
-
-const IDLE_STATE: UploadState = { phase: "idle" };
 
 function subscribe(listener: () => void) {
   stateListeners.add(listener);
@@ -92,34 +56,48 @@ function subscribe(listener: () => void) {
   };
 }
 
-function getSnapshot(): UploadState {
-  return globalUploadState;
-}
-
-function getServerSnapshot(): UploadState {
-  return IDLE_STATE;
+function notify() {
+  stateListeners.forEach((listener) => listener());
 }
 
 function setGlobalState(next: UploadState) {
   globalUploadState = next;
-  if (typeof window !== "undefined") {
-    try {
-      if (next.phase === "review") {
-        sessionStorage.setItem(AI_IMPORT_STORAGE_KEY, JSON.stringify(next));
-      } else if (next.phase === "idle" || next.phase === "error") {
-        sessionStorage.removeItem(AI_IMPORT_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore sessionStorage quota errors
-    }
+  if (globalOwner) {
+    if (next.phase === "review") writeImportStorage("review", globalOwner, next);
+    else if (next.phase === "idle" || next.phase === "error") writeImportStorage("review", globalOwner, null);
   }
-  stateListeners.forEach((listener) => listener());
+  notify();
+}
+
+function setDefaultTag(next: DefaultTagState) {
+  globalDefaultTag = next;
+  if (globalOwner) writeImportStorage("defaultTag", globalOwner, cleanTag(next.tag) ? next : null);
+  notify();
+}
+
+/** Gắn trạng thái import với người dùng hiện tại; đổi tài khoản thì hủy phân tích dở và khôi phục dữ liệu của chính họ */
+function claimOwner(userId: string) {
+  if (globalOwner === userId) return;
+  globalAbortController?.abort();
+  globalAbortController = null;
+  globalLastFile = null;
+  globalOwner = userId;
+  purgeOtherUsersImportStorage(userId);
+
+  const review = readImportStorage("review", userId) as UploadState | null;
+  globalUploadState = review?.phase === "review" && Array.isArray(review.transactions) ? review : IDLE_STATE;
+  const tag = readImportStorage("defaultTag", userId) as Partial<DefaultTagState> | null;
+  globalDefaultTag =
+    typeof tag?.tag === "string" ? { tag: tag.tag, mode: tag.mode === "all" ? "all" : "empty" } : DEFAULT_TAG_EMPTY;
+  notify();
 }
 
 const ACCEPTED = ".pdf,.xlsx,.xls,.csv";
 const MAX_MB = 10;
 
 interface ImportUploadClientProps {
+  /** Người dùng đang đăng nhập — trạng thái import được tách riêng theo tài khoản */
+  userId: string;
   wallets?: { id: string; name: string; type?: string | null; bankName?: string | null; accountNumber?: string | null }[];
   categories?: { id: string; name: string; type: string; color?: string; icon?: string | null }[];
   defaultModel?: string;
@@ -139,6 +117,7 @@ const FORMAT_CHIPS = [
 ];
 
 export default function ImportUploadClient({
+  userId,
   wallets = [],
   categories = [],
   defaultModel = LOCAL_PARSER_MODEL,
@@ -146,35 +125,25 @@ export default function ImportUploadClient({
   aiAvailable = false,
   recentTags = [],
 }: ImportUploadClientProps) {
-  const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const state = useSyncExternalStore(
+    subscribe,
+    () => (globalOwner === userId ? globalUploadState : IDLE_STATE),
+    () => IDLE_STATE
+  );
   const [selectedModel, setSelectedModel] = useState<string>(defaultModel);
   // Tag mặc định giữ qua reload trong phiên (sessionStorage) — không mất khi chuyển trang
   const { tag: defaultTag, mode: defaultTagMode } = useSyncExternalStore(
-    subscribeDefaultTag,
-    readDefaultTag,
+    subscribe,
+    () => (globalOwner === userId ? globalDefaultTag : DEFAULT_TAG_EMPTY),
     () => DEFAULT_TAG_EMPTY
   );
-  const saveDefaultTag = (tag: string, mode: DefaultTagMode) => writeDefaultTag({ tag, mode });
+  const saveDefaultTag = (tag: string, mode: DefaultTagMode) => setDefaultTag({ tag, mode });
   const [isDragging, setIsDragging] = useState(false);
   const [now, setNow] = useState<number>(() => Date.now());
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Đồng bộ trạng thái từ sessionStorage khi mount nếu đang ở trạng thái idle
-  useEffect(() => {
-    if (globalUploadState.phase === "idle" && typeof window !== "undefined") {
-      try {
-        const saved = sessionStorage.getItem(AI_IMPORT_STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved) as UploadState;
-          if (parsed && parsed.phase === "review" && Array.isArray(parsed.transactions)) {
-            setGlobalState(parsed);
-          }
-        }
-      } catch {
-        // Ignore parse error
-      }
-    }
-  }, []);
+  // Nhận quyền sở hữu trạng thái và khôi phục phiên rà soát dở (nếu có) từ sessionStorage
+  useEffect(() => claimOwner(userId), [userId]);
 
   // Bộ đếm thời gian thực khi đang tải lên hoặc phân tích
   useEffect(() => {
@@ -364,6 +333,7 @@ export default function ImportUploadClient({
         recentTags={recentTags}
         wallets={wallets}
         categories={categories}
+        onImported={() => writeImportStorage("review", userId, null)}
         onReset={reset}
       />
     );

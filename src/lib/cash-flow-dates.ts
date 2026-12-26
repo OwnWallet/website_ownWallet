@@ -5,6 +5,20 @@
  */
 export type CashFlowFrequencyValue = "MONTHLY" | "BIWEEKLY" | "WEEKLY" | "QUARTERLY" | "YEARLY" | "ONE_TIME";
 
+const PERIODS_PER_YEAR: Record<CashFlowFrequencyValue, number> = {
+  WEEKLY: 52,
+  BIWEEKLY: 26,
+  MONTHLY: 12,
+  QUARTERLY: 4,
+  YEARLY: 1,
+  ONE_TIME: 0, // khoản một lần không lặp lại → không quy đổi thành số tiền hằng tháng
+};
+
+/** Quy đổi một khoản định kỳ ra số tiền bình quân mỗi tháng */
+export function toMonthlyAmount(amount: number, frequency: CashFlowFrequencyValue): number {
+  return (amount * (PERIODS_PER_YEAR[frequency] ?? 12)) / 12;
+}
+
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 function addMonthsKeepDay(vn: Date, months: number, targetDay: number): Date {

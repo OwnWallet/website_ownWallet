@@ -28,23 +28,12 @@ export async function upsertBudget(formData: FormData) {
     return { error: { categoryId: ["Danh mục không tồn tại hoặc không thuộc quyền sở hữu"] } };
   }
 
-  const existing = await db.orm.public.Budget
-    .where({ userId, categoryId, month, year })
-    .first();
-
-  if (existing) {
-    await db.orm.public.Budget
-      .where({ id: existing.id, userId })
-      .update({ limitAmount: String(limitAmount) });
-  } else {
-    await db.orm.public.Budget.create({
-      userId,
-      categoryId,
-      limitAmount: String(limitAmount),
-      month,
-      year,
-    });
-  }
+  // 1 câu INSERT ... ON CONFLICT DO UPDATE → bấm "Lưu" 2 lần không lỗi trùng khóa
+  await db.orm.public.Budget.upsert({
+    create: { userId, categoryId, limitAmount: String(limitAmount), month, year },
+    update: { limitAmount: String(limitAmount) },
+    conflictOn: { userId, categoryId, month, year },
+  });
 
   revalidatePath("/budget");
   revalidatePath("/dashboard");

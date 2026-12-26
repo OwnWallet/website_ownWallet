@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useState, useRef } from "react";
-import { UploadCloud, Image as ImageIcon, X, Loader2, ExternalLink } from "lucide-react";
+import { UploadCloud, Image as ImageIcon, X, Loader2, ZoomIn } from "lucide-react";
 import { toast } from "sonner";
+import { EvidenceModal } from "@/components/ui/evidence-modal";
+import { isSafeEvidenceDataUrl } from "@/lib/evidence";
 
 interface EvidenceUploadProps {
   value?: string | null;
@@ -18,8 +20,8 @@ interface EvidenceUploadProps {
  */
 export async function compressImage(file: File, maxDim = 1200, quality = 0.82): Promise<string> {
   return new Promise((resolve, reject) => {
-    // Nếu là file SVG hoặc GIF, giữ nguyên để không làm mất vector hoặc animation
-    if (file.type === "image/svg+xml" || file.type === "image/gif") {
+    // GIF giữ nguyên để không mất ảnh động
+    if (file.type === "image/gif") {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result as string);
       reader.onerror = reject;
@@ -79,11 +81,12 @@ export async function compressImage(file: File, maxDim = 1200, quality = 0.82): 
 export function EvidenceUpload({ value, onChange, disabled }: EvidenceUploadProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [isPreviewing, setIsPreviewing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   async function handleFile(file: File) {
-    if (!file.type.startsWith("image/")) {
-      toast.error("Vui lòng chọn file hình ảnh (JPG, PNG, WEBP,...)");
+    if (!file.type.startsWith("image/") || file.type === "image/svg+xml") {
+      toast.error("Vui lòng chọn file hình ảnh (JPG, PNG, WEBP, GIF, HEIC)");
       return;
     }
 
@@ -97,7 +100,11 @@ export function EvidenceUpload({ value, onChange, disabled }: EvidenceUploadProp
       // 1. Tối ưu nén ảnh trực tiếp trên trình duyệt
       const compressedDataUrl = await compressImage(file);
 
-      // 2. Gán trực tiếp dữ liệu ảnh an toàn
+      // 2. Kiểm tra giống server để báo lỗi ngay, thay vì lỗi lúc lưu giao dịch
+      if (!isSafeEvidenceDataUrl(compressedDataUrl)) {
+        toast.error("Không đọc được ảnh này hoặc ảnh sau khi nén vẫn lớn hơn 3MB. Vui lòng chọn ảnh khác.");
+        return;
+      }
       onChange(compressedDataUrl);
       toast.success("Đã đính kèm ảnh bằng chứng giao dịch thành công!");
     } catch (err: unknown) {
@@ -152,8 +159,8 @@ export function EvidenceUpload({ value, onChange, disabled }: EvidenceUploadProp
   }
 
   function handleViewOriginal() {
-    if (!value) return;
-    window.open(value, "_blank", "noopener,noreferrer");
+    // Trình duyệt chặn mở data: URL ở tab mới → xem trong hộp thoại
+    if (value) setIsPreviewing(true);
   }
 
   return (
@@ -166,6 +173,7 @@ export function EvidenceUpload({ value, onChange, disabled }: EvidenceUploadProp
         onChange={handleFileChange}
         className="hidden"
       />
+      <EvidenceModal isOpen={isPreviewing} onClose={() => setIsPreviewing(false)} imageUrl={value} />
 
       {value ? (
         <div className="relative group rounded-xl overflow-hidden border border-border/80 bg-card p-3 shadow-2xs">
@@ -199,7 +207,7 @@ export function EvidenceUpload({ value, onChange, disabled }: EvidenceUploadProp
                   onClick={handleViewOriginal}
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
                 >
-                  <ExternalLink size={11} />
+                  <ZoomIn size={11} />
                   <span>Xem ảnh phóng to</span>
                 </button>
                 <button

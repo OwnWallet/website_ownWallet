@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { GoalSchema, GoalContributionSchema } from "@/schemas/goal";
 import { toInstant } from "@/lib/utils";
 import { addMoney } from "@/lib/money";
-import { updateWithRetry, ActionError, actionErrorMessage } from "@/lib/optimistic-update";
+import { updateWithRetry, lockOwnedRow, ActionError, actionErrorMessage } from "@/lib/optimistic-update";
 
 async function getUserId() {
   const session = await auth();
@@ -61,20 +61,20 @@ export async function contributeToGoal(goalId: string, formData: FormData) {
 
   // Luôn dùng danh mục SAVINGS (tạo nếu chưa có) — KHÔNG lấy một danh mục chi tiêu bất kỳ,
   // vì như vậy tiền nạp mục tiêu bị tính thành chi tiêu và làm lệch ngân sách của danh mục đó.
-  let savingsCategory = await db.orm.public.Category
-    .where({ userId, type: "SAVINGS" })
-    .first();
-
-  if (!savingsCategory) {
-    savingsCategory = await db.orm.public.Category.create({
-      name: "Tiết kiệm & Mục tiêu",
-      type: "SAVINGS",
-      icon: "🎯",
-      color: "#10b981",
-      isDefault: true,
-      userId,
-    });
-  }
+  const savingsCategory =
+    (await db.orm.public.Category.where({ userId, type: "SAVINGS" }).first()) ??
+    (await db.orm.public.Category.upsert({
+      create: {
+        name: "Tiết kiệm & Mục tiêu",
+        type: "SAVINGS",
+        icon: "🎯",
+        color: "#10b981",
+        isDefault: true,
+        userId,
+      },
+      update: {},
+      conflictOn: { userId, name: "Tiết kiệm & Mục tiêu" },
+    }));
 
   // Xác định ví trích tiền (nếu truyền "NONE" thì chỉ ghi tăng mục tiêu, nếu truyền ID ví thì trừ ví đó)
   const requestedWalletId = formData.get("walletId")?.toString() || null;
@@ -97,6 +97,8 @@ export async function contributeToGoal(goalId: string, formData: FormData) {
 
   try {
     await db.transaction(async (tx: any) => {
+      // Khóa mục tiêu trước khi tạo giao dịch trỏ tới nó (cùng thứ tự khóa với deleteGoal)
+      if (!(await lockOwnedRow(tx.orm.public.Goal, goalId, userId))) throw new ActionError("Không tìm thấy mục tiêu");
       await tx.orm.public.Transaction.create({
         amount: String(parsed.data.amount),
         type: "EXPENSE",
@@ -132,10 +134,12 @@ export async function deleteGoal(id: string) {
   if (!goal) return { error: "Không tìm thấy mục tiêu" };
 
   await db.transaction(async (tx: any) => {
-    // Gỡ liên kết goalId khỏi các giao dịch liên quan để tránh vi phạm Foreign Key constraint
+    // Khóa mục tiêu trước để không có lần nạp mới chen vào giữa lúc gỡ liên kết và xóa
+    await lockOwnedRow(tx.orm.public.Goal, id, userId);
+    // Gỡ liên kết goalId khỏi TẤT CẢ các giao dịch liên quan để tránh vi phạm Foreign Key constraint
     await tx.orm.public.Transaction
       .where({ goalId: id, userId })
-      .update({ goalId: null });
+      .updateAndCount({ goalId: null });
 
     await tx.orm.public.Goal.where({ id, userId }).delete();
   });

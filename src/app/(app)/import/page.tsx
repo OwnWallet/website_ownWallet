@@ -2,6 +2,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { pageTitle } from "@/lib/navigation";
 import type { Metadata } from "next";
 import ImportUploadClient from "./ImportUploadClient";
+import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { serializeData } from "@/lib/utils";
@@ -21,6 +22,7 @@ export const metadata: Metadata = {
 
 export default async function ImportPage() {
   const session = await auth();
+  if (!session?.user?.id) redirect("/login");
   let wallets: any[] = [];
   let categories: any[] = [];
   // Mặc định đọc tự động không cần AI; Gemini chỉ là tùy chọn khi đã cấu hình API key
@@ -28,34 +30,32 @@ export default async function ImportPage() {
   let aiAvailable = false;
   let recentTags: string[] = [];
 
-  if (session?.user?.id) {
-    try {
-      const [rawWallets, rawCategories, settingModel, apiKey, recentNotes] = await Promise.all([
-        db.orm.public.Wallet
-          .where((w) => w.userId.eq(session.user.id))
-          .orderBy((w) => w.createdAt.asc())
-          .all(),
-        db.orm.public.Category
-          .where((c) => c.userId.eq(session.user.id))
-          .orderBy((c) => c.name.asc())
-          .all(),
-        getSystemSetting("GEMINI_MODEL", process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL),
-        getSystemSetting("GEMINI_API_KEY", process.env.GEMINI_API_KEY || ""),
-        db.orm.public.Transaction
-          .select("note")
-          .where({ userId: session.user.id })
-          .orderBy((t: any) => t.recordedAt.desc())
-          .limit(RECENT_TAG_SOURCE_LIMIT)
-          .all(),
-      ]);
-      recentTags = collectRecentTags((recentNotes as { note: string | null }[]).map((r) => r.note));
-      wallets = serializeData(rawWallets);
-      categories = serializeData(rawCategories);
-      aiModel = settingModel.trim() || DEFAULT_GEMINI_MODEL;
-      aiAvailable = apiKey.trim().length > 10;
-    } catch (err) {
-      console.error("Failed to load wallets or categories for import:", err);
-    }
+  try {
+    const [rawWallets, rawCategories, settingModel, apiKey, recentNotes] = await Promise.all([
+      db.orm.public.Wallet
+        .where((w) => w.userId.eq(session.user.id))
+        .orderBy((w) => w.createdAt.asc())
+        .all(),
+      db.orm.public.Category
+        .where((c) => c.userId.eq(session.user.id))
+        .orderBy((c) => c.name.asc())
+        .all(),
+      getSystemSetting("GEMINI_MODEL", DEFAULT_GEMINI_MODEL),
+      getSystemSetting("GEMINI_API_KEY"),
+      db.orm.public.Transaction
+        .select("note")
+        .where({ userId: session.user.id })
+        .orderBy((t: any) => t.recordedAt.desc())
+        .limit(RECENT_TAG_SOURCE_LIMIT)
+        .all(),
+    ]);
+    recentTags = collectRecentTags((recentNotes as { note: string | null }[]).map((r) => r.note));
+    wallets = serializeData(rawWallets);
+    categories = serializeData(rawCategories);
+    aiModel = settingModel.trim() || DEFAULT_GEMINI_MODEL;
+    aiAvailable = apiKey.trim().length > 10;
+  } catch (err) {
+    console.error("Failed to load wallets or categories for import:", err);
   }
 
   return (
@@ -69,6 +69,7 @@ export default async function ImportPage() {
       />
 
       <ImportUploadClient
+        userId={session.user.id}
         wallets={wallets}
         categories={categories}
         defaultModel={LOCAL_PARSER_MODEL}

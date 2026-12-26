@@ -1,29 +1,19 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
+import { getPgPool } from "@/lib/pg-pool";
+import { decryptSecret, encryptSecret, isEncrypted } from "@/lib/secret-box";
 
-let _pool: Pool | null = null;
+/** Pool dùng chung cho SQL thuần (cùng pool với Prisma) */
+export const getPool = getPgPool;
 
-export function getPool(): Pool | null {
-  if (!process.env.DATABASE_URL) return null;
-  if (!_pool) {
-    const isLocal =
-      process.env.DATABASE_URL.includes("localhost") ||
-      process.env.DATABASE_URL.includes("127.0.0.1");
+/** Các cấu hình bí mật: mã hóa trước khi lưu DB */
+const SECRET_KEYS = new Set(["GEMINI_API_KEY"]);
 
-    _pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
-      ssl: isLocal ? undefined : { rejectUnauthorized: false },
-      max: 5,
-      idleTimeoutMillis: 10000,
-      connectionTimeoutMillis: 5000,
-      keepAlive: true,
-    });
-    // Kết nối nhàn rỗi bị server DB cắt chỉ bị loại khỏi pool, không làm sập tiến trình
-    _pool.on("error", (err) => {
-      console.warn("[system-settings] Kết nối nhàn rỗi bị đóng:", err.message);
-    });
-  }
-  return _pool;
-}
+/**
+ * Cache ngắn trong bộ nhớ: đổi cấu hình ở một instance thì các instance khác nhận được sau tối đa 30 giây.
+ * (Trước đây ghi thẳng vào process.env nên instance khác giữ giá trị cũ vĩnh viễn.)
+ */
+const CACHE_TTL_MS = 30_000;
+const cache = new Map<string, { value: string | null; expiresAt: number }>();
 
 let _tableEnsured = false;
 async function ensureTable(pool: Pool): Promise<void> {
@@ -42,56 +32,52 @@ async function ensureTable(pool: Pool): Promise<void> {
   }
 }
 
-/**
- * Lấy cấu hình hệ thống (ưu tiên biến môi trường process.env, sau đó đến cơ sở dữ liệu)
- */
-export async function getSystemSetting(key: string, defaultValue = ""): Promise<string> {
-  // Nếu đã có sẵn trong process.env và không rỗng
-  if (process.env[key] && process.env[key]!.trim().length > 0) {
-    return process.env[key]!;
-  }
+/** Giá trị trong DB; null = chưa lưu hoặc không đọc được */
+async function readStored(key: string): Promise<string | null> {
+  const cached = cache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
 
   const pool = getPool();
-  if (!pool) return defaultValue;
-
+  if (!pool) return null;
   try {
     await ensureTable(pool);
-    const res = await pool.query<{ value: string }>(
-      'SELECT "value" FROM "SystemSetting" WHERE "key" = $1 LIMIT 1',
-      [key]
-    );
-    if (res.rows.length > 0 && res.rows[0].value) {
-      const val = res.rows[0].value;
-      process.env[key] = val;
-      return val;
+    const res = await pool.query<{ value: string }>('SELECT "value" FROM "SystemSetting" WHERE "key" = $1 LIMIT 1', [key]);
+    let value: string | null = res.rows[0]?.value?.trim() || null;
+    // Giá trị cũ lưu dạng văn bản thuần vẫn đọc được; sẽ được mã hóa ở lần lưu kế tiếp
+    if (value && isEncrypted(value)) {
+      value = decryptSecret(value, key);
+      if (value === null) {
+        console.error(`[SystemSetting] Không giải mã được "${key}" (AUTH_SECRET đã đổi?). Hãy nhập lại trong Cài đặt.`);
+      }
     }
+    cache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+    return value;
   } catch (err) {
     console.error(`[SystemSetting] Lỗi khi đọc cấu hình "${key}":`, err);
+    return null;
   }
-
-  return defaultValue;
 }
 
 /**
- * Lưu cấu hình hệ thống vào cơ sở dữ liệu và đồng bộ vào process.env
+ * Lấy cấu hình hệ thống: giá trị lưu trong Cài đặt (DB) → biến môi trường → mặc định.
+ * DB đứng trước để thay đổi trên giao diện luôn có hiệu lực, kể cả khi server có sẵn biến môi trường.
  */
+export async function getSystemSetting(key: string, defaultValue = ""): Promise<string> {
+  return (await readStored(key)) || process.env[key]?.trim() || defaultValue;
+}
+
+/** Lưu cấu hình hệ thống vào cơ sở dữ liệu (cấu hình bí mật được mã hóa) */
 export async function setSystemSetting(key: string, value: string): Promise<void> {
-  // Luôn cập nhật runtime process.env
-  process.env[key] = value;
-
   const pool = getPool();
-  if (!pool) return;
+  if (!pool) throw new Error("DATABASE_URL chưa được cấu hình");
 
-  try {
-    await ensureTable(pool);
-    await pool.query(
-      `INSERT INTO "SystemSetting" ("key", "value", "updatedAt")
-       VALUES ($1, $2, CURRENT_TIMESTAMP)
-       ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = CURRENT_TIMESTAMP`,
-      [key, value]
-    );
-  } catch (err) {
-    console.error(`[SystemSetting] Lỗi khi lưu cấu hình "${key}" vào DB:`, err);
-    throw new Error(`Không thể lưu cấu hình vào cơ sở dữ liệu: ${(err as any)?.message || err}`);
-  }
+  const stored = SECRET_KEYS.has(key) ? encryptSecret(value, key) : value;
+  await ensureTable(pool);
+  await pool.query(
+    `INSERT INTO "SystemSetting" ("key", "value", "updatedAt")
+     VALUES ($1, $2, CURRENT_TIMESTAMP)
+     ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = CURRENT_TIMESTAMP`,
+    [key, stored]
+  );
+  cache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
 }

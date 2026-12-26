@@ -87,6 +87,8 @@ interface ImportReviewProps {
   recentTags?: string[];
   wallets?: ReviewWallet[];
   categories?: { id: string; name: string; type: string; color?: string; icon?: string | null }[];
+  /** Đã lưu xong: xóa bản rà soát tạm để tải lại trang không nhập lại lần nữa */
+  onImported: () => void;
   onReset: () => void;
 }
 
@@ -187,6 +189,7 @@ export default function ImportReview({
   recentTags = [],
   wallets = [],
   categories = [],
+  onImported,
   onReset,
 }: ImportReviewProps) {
   const router = useRouter();
@@ -442,11 +445,7 @@ export default function ImportReview({
 
       setImportResult(result);
       if (result.success) {
-        try {
-          sessionStorage.removeItem("ownwallet_ai_import_review_v1");
-        } catch {
-          // Ignore storage error
-        }
+        onImported();
         setTimeout(() => {
           onReset();
           router.push("/transactions");

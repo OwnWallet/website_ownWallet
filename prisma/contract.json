@@ -48,6 +48,10 @@
       "model": "Subscription",
       "namespace": "public"
     },
+    "SystemSetting": {
+      "model": "SystemSetting",
+      "namespace": "public"
+    },
     "Transaction": {
       "model": "Transaction",
       "namespace": "public"
@@ -2108,6 +2112,47 @@
               },
               "namespaceId": "public",
               "table": "Subscription"
+            }
+          },
+          "SystemSetting": {
+            "fields": {
+              "key": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "value": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "key": {
+                  "column": "key"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                },
+                "value": {
+                  "column": "value"
+                }
+              },
+              "namespaceId": "public",
+              "table": "SystemSetting"
             }
           },
           "Transaction": {
@@ -4322,6 +4367,38 @@
               },
               "uniques": []
             },
+            "SystemSetting": {
+              "columns": {
+                "key": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamptz",
+                  "nullable": true
+                },
+                "value": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                }
+              },
+              "control": "tolerated",
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "key"
+                ]
+              },
+              "uniques": []
+            },
             "Transaction": {
               "checks": [
                 {
@@ -4889,7 +4966,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "f0c465de0b1b9adf2902ef1259b9b3cdacffe7301873a626cd284940f129671f"
+    "storageHash": "b5ac012e825b191a082f10a3c02e0d4c12704a66993255e6447a9c105226753a"
   },
   "execution": {
     "executionHash": "563b5b651461b7b4866dd9bd74286606dfd4e3481617083f54713b54e125676b",
