@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { ExternalLink, Download, FileText, X } from "lucide-react";
 import {
   Dialog,
@@ -25,7 +25,9 @@ export function EvidenceModal({
   title = "Bằng chứng giao dịch",
   subtitle,
 }: EvidenceModalProps) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   if (!imageUrl) return null;
+  const downloadUrl = imageUrl.startsWith("/api/evidence/") ? `${imageUrl}?download=1` : imageUrl;
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -55,7 +57,7 @@ export function EvidenceModal({
               <ExternalLink size={16} />
             </button>}
             <a
-              href={imageUrl}
+              href={downloadUrl}
               download="transaction-evidence"
               className="p-2 text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted transition-colors"
               title="Tải ảnh về"
@@ -75,12 +77,19 @@ export function EvidenceModal({
 
         {/* Image Preview Container */}
         <div className="relative flex-1 min-h-0 p-4 bg-muted/20 flex items-center justify-center overflow-auto">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={imageUrl}
-            alt={title}
-            className="max-h-full max-w-full object-contain rounded-lg shadow-sm border border-border/60"
-          />
+          {failedUrl === imageUrl ? (
+            <p role="alert" className="text-sm text-muted-foreground text-center py-8">
+              Không tải được ảnh. Hãy đóng và mở lại, hoặc tải ảnh về để xem.
+            </p>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={imageUrl}
+              alt={title}
+              onError={() => setFailedUrl(imageUrl)}
+              className="max-h-full max-w-full object-contain rounded-lg shadow-sm border border-border/60"
+            />
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -34,9 +34,15 @@ export async function findCounterpartTx(t: any, tx: any, userId: string): Promis
 
 /**
  * Xóa 1 giao dịch kèm các hiệu ứng phụ (mục tiêu, sổ nợ, trả góp thẻ) — dùng trong transaction.
+ * @param removedEvidence nhận ảnh chứng từ của giao dịch đã xóa — người gọi dọn bằng deleteEvidence SAU khi commit
  * @returns false nếu giao dịch đã bị request khác xóa trước (không hoàn tác hiệu ứng phụ lần 2)
  */
-export async function deleteTxWithEffects(t: any, txId: string, userId: string): Promise<boolean> {
+export async function deleteTxWithEffects(
+  t: any,
+  txId: string,
+  userId: string,
+  removedEvidence: (string | null)[]
+): Promise<boolean> {
   const tx = await lockOwnedRow<any>(t.orm.public.Transaction, txId, userId);
   if (!tx) return false;
 
@@ -59,5 +65,6 @@ export async function deleteTxWithEffects(t: any, txId: string, userId: string):
   await reverseDebtLogsForTx(t, tx.id, userId);
   // Nhật ký đầu tư vẫn giữ, chỉ gỡ liên kết tới giao dịch ví vừa xóa
   await t.orm.public.InvestLog.where({ txId: tx.id }).updateAndCount({ txId: null });
+  removedEvidence.push(tx.evidenceUrl ?? null);
   return true;
 }

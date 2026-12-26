@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { evidenceViewPath } from "@/lib/evidence";
 import { serializeData } from "@/lib/utils";
 import { notFound, redirect } from "next/navigation";
 import { EditTransactionForm } from "./edit-form";
@@ -39,7 +40,11 @@ export default async function EditTransactionPage({ params }: Props) {
 
   return (
     <EditTransactionForm
-      transaction={serializeData(transaction)}
+      transaction={serializeData({
+        ...transaction,
+        // Không gửi ảnh / khóa lưu trữ xuống trình duyệt, chỉ gửi đường dẫn xem ảnh
+        evidenceUrl: transaction.evidenceUrl ? evidenceViewPath(transaction.id) : null,
+      })}
       categories={serializeData(categories)}
       goals={serializeData(goals)}
       wallets={serializeData(rawWallets)}

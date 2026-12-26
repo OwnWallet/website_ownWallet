@@ -41,3 +41,8 @@ export function isSafeEvidenceDataUrl(value: string): boolean {
     return false;
   }
 }
+
+/** Đường dẫn xem ảnh của một giao dịch — route tự kiểm tra chủ sở hữu */
+export function evidenceViewPath(transactionId: string): string {
+  return `/api/evidence/${encodeURIComponent(transactionId)}`;
+}
