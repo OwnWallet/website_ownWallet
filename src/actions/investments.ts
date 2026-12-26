@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { toCents, fromCents } from "@/lib/money";
 import { toInstant } from "@/lib/utils";
 import { ActionError, lockOwnedRow, safeErrorMessage } from "@/lib/optimistic-update";
+import { deleteEvidence } from "@/lib/evidence-storage";
 import { deleteTxWithEffects } from "@/lib/tx-effects";
 import {
   InvestmentSchema,
@@ -267,7 +268,7 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
  * @param removeWalletTx xóa luôn các giao dịch ví đã sinh ra khi mua/bán (hoàn lại số dư ví);
  *   false = giữ lại, tiền coi như vẫn đã chi/thu
  */
-async function removeInvestment(t: any, id: string, userId: string, removeWalletTx: boolean): Promise<{ found: boolean; txRemoved: number }> {
+async function removeInvestment(t: any, id: string, userId: string, removeWalletTx: boolean, removedEvidence: (string | null)[] = []): Promise<{ found: boolean; txRemoved: number }> {
   const inv = await lockOwnedRow<any>(t.orm.public.Investment, id, userId);
   if (!inv) return { found: false, txRemoved: 0 };
 
@@ -275,7 +276,7 @@ async function removeInvestment(t: any, id: string, userId: string, removeWallet
   if (removeWalletTx) {
     const logs = (await t.orm.public.InvestLog.select("id", "txId").where({ investmentId: id }).all()) as { txId: string | null }[];
     for (const txId of new Set(logs.map((l) => l.txId))) {
-      if (txId && (await deleteTxWithEffects(t, txId, userId))) txRemoved++;
+      if (txId && (await deleteTxWithEffects(t, txId, userId, removedEvidence))) txRemoved++;
     }
   }
   await t.orm.public.CashFlowSource.where({ userId, investmentId: id }).updateAndCount({ investmentId: null });
@@ -290,15 +291,17 @@ function revalidateAfterDelete() {
 export async function deleteInvestment(id: string, options: { removeWalletTx?: boolean } = {}) {
   const userId = await getUserId();
   let txRemoved = 0;
+  const removedEvidence: (string | null)[] = [];
   try {
     await db.transaction(async (t: any) => {
-      const res = await removeInvestment(t, id, userId, options.removeWalletTx === true);
+      const res = await removeInvestment(t, id, userId, options.removeWalletTx === true, removedEvidence);
       if (!res.found) throw new ActionError("Không tìm thấy khoản đầu tư");
       txRemoved = res.txRemoved;
     });
   } catch (err) {
     return { error: safeErrorMessage(err, "Không thể xóa khoản đầu tư") };
   }
+  await deleteEvidence(userId, removedEvidence);
   revalidateAfterDelete();
   return { success: true as const, txRemoved };
 }

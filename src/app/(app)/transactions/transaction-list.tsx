@@ -29,7 +29,7 @@ import {
  toDate,
 } from "@/lib/utils";
 import { isRealFlow, isTransfer } from "@/lib/finance";
-import { deleteTransaction, deleteTransactions, getTransactionEvidence } from "@/actions/transactions";
+import { deleteTransaction, deleteTransactions } from "@/actions/transactions";
 import { BulkActionBar } from "@/components/ui/bulk-action-bar";
 import {
   Search,
@@ -53,6 +53,7 @@ import {
 } from "lucide-react";
 import { WalletBadge } from "@/components/ui/wallet-badge";
 import { EvidenceModal } from "@/components/ui/evidence-modal";
+import { evidenceViewPath } from "@/lib/evidence";
 import { isDebtCategory, extractDebtPerson } from "@/lib/debt-sync";
 import { parseTransactionNote } from "@/lib/constants";
 import { FitAmount } from "@/components/ui/fit-amount";
@@ -126,21 +127,12 @@ export function TransactionList({
     subtitle: string;
   } | null>(null);
 
-  const openEvidence = async (tx: TransactionItem) => {
-    try {
-      const url = await getTransactionEvidence(tx.id);
-      if (!url) {
-        toast.error("Giao dịch này không còn ảnh đính kèm");
-        return;
-      }
-      setSelectedEvidence({
-        url,
-        title: tx.note || tx.description || "Bằng chứng giao dịch",
-        subtitle: `${tx.type === "INCOME" ? "+" : "-"}${formatCurrency(Number(tx.amount))} • ${formatDate(tx.recordedAt)}`,
-      });
-    } catch {
-      toast.error("Không tải được ảnh. Vui lòng thử lại.");
-    }
+  const openEvidence = (tx: TransactionItem) => {
+    setSelectedEvidence({
+      url: evidenceViewPath(tx.id),
+      title: tx.note || tx.description || "Bằng chứng giao dịch",
+      subtitle: `${tx.type === "INCOME" ? "+" : "-"}${formatCurrency(Number(tx.amount))} • ${formatDate(tx.recordedAt)}`,
+    });
   };
 
   const toggleSelectOne = (id: string) => {

@@ -11,6 +11,8 @@ import { applyDebtSync, reverseDebtLogsForTx, updateDebtLogsForTxEdit } from "@/
 import { instantMs, isTransfer, TRANSFER_PREFIX } from "@/lib/finance";
 import { subMoney } from "@/lib/money";
 import { lockOwnedRow, ActionError, safeErrorMessage } from "@/lib/optimistic-update";
+import { evidenceViewPath } from "@/lib/evidence";
+import { deleteEvidence, storeEvidence } from "@/lib/evidence-storage";
 import { adjustGoalSaved, deleteTxWithEffects, findCounterpartTx } from "@/lib/tx-effects";
 
 async function getUserId(): Promise<string> {
@@ -90,7 +92,10 @@ export async function createTransaction(formData: FormData) {
     }
   }
 
+  let evidenceUrl: string | null = null;
   try {
+    // Tải ảnh trước khi mở transaction để không giữ khóa DB trong lúc chờ mạng
+    evidenceUrl = await storeEvidence(userId, data.evidenceUrl);
     await db.transaction(async (tx: any) => {
       const finalNote = willSyncDebt ? (note ? `${note} ${DEBT_SYNCED_MARK}` : DEBT_SYNCED_MARK) : note;
 
@@ -99,7 +104,7 @@ export async function createTransaction(formData: FormData) {
         type: data.type,
         categoryId: data.categoryId,
         note: finalNote,
-        evidenceUrl: data.evidenceUrl || null,
+        evidenceUrl,
         recordedAt: toInstant(data.recordedAt),
         goalId: data.goalId || null,
         walletId: data.walletId || null,
@@ -126,18 +131,12 @@ export async function createTransaction(formData: FormData) {
       }
     });
   } catch (err) {
+    await deleteEvidence(userId, [evidenceUrl]);
     return { error: safeErrorMessage(err, "Không thể lưu giao dịch") };
   }
 
   revalidateAll();
   return { success: true };
-}
-
-/** Ảnh chứng từ của 1 giao dịch — tải khi người dùng bấm xem (danh sách không kèm ảnh) */
-export async function getTransactionEvidence(id: string): Promise<string | null> {
-  const userId = await getUserId();
-  const tx = await db.orm.public.Transaction.select("evidenceUrl").where({ id, userId }).first();
-  return tx?.evidenceUrl ?? null;
 }
 
 export async function updateTransaction(id: string, formData: FormData) {
@@ -148,10 +147,12 @@ export async function updateTransaction(id: string, formData: FormData) {
     return { error: "Không tìm thấy giao dịch" };
   }
 
-  // Ảnh không đổi → giữ nguyên giá trị trong DB (kể cả ảnh cũ dạng /api/uploads/...).
+  // Ảnh không đổi (form gửi lại đường dẫn xem ảnh) → giữ nguyên giá trị trong DB.
   // Ảnh mới thì phải qua kiểm tra của TransactionSchema.
   const raw: Record<string, unknown> = Object.fromEntries(formData);
-  const keepEvidence = Boolean(current.evidenceUrl) && raw.evidenceUrl === current.evidenceUrl;
+  // (Trang mở từ trước khi deploy có thể còn gửi nguyên giá trị cũ — trùng khớp thì cũng là không đổi.)
+  const keepEvidence =
+    Boolean(current.evidenceUrl) && (raw.evidenceUrl === evidenceViewPath(id) || raw.evidenceUrl === current.evidenceUrl);
   if (keepEvidence) delete raw.evidenceUrl;
 
   const parsed = TransactionSchema.safeParse(raw);
@@ -160,7 +161,6 @@ export async function updateTransaction(id: string, formData: FormData) {
   }
 
   const data = parsed.data;
-  const evidenceUrl = keepEvidence ? current.evidenceUrl : data.evidenceUrl || null;
 
   // Xác thực quyền sở hữu danh mục
   const category = await db.orm.public.Category.where({ id: data.categoryId, userId }).first();
@@ -191,7 +191,10 @@ export async function updateTransaction(id: string, formData: FormData) {
     }
   }
 
+  let newEvidence: string | null = null;
+  let replacedEvidence: string | null = null;
   try {
+    if (!keepEvidence) newEvidence = await storeEvidence(userId, data.evidenceUrl);
     await db.transaction(async (t: any) => {
       // Khóa và đọc lại trong transaction: phần chênh lệch mục tiêu / sổ nợ phải tính trên số tiền mới nhất
       const existingTx = await lockOwnedRow<any>(t.orm.public.Transaction, id, userId);
@@ -248,7 +251,7 @@ export async function updateTransaction(id: string, formData: FormData) {
           type: data.type,
           categoryId: data.categoryId,
           note: finalNote,
-          evidenceUrl,
+          evidenceUrl: keepEvidence ? existingTx.evidenceUrl : newEvidence,
           recordedAt: toInstant(data.recordedAt),
           goalId: newGoalId,
           walletId: data.walletId || null,
@@ -270,10 +273,13 @@ export async function updateTransaction(id: string, formData: FormData) {
         if (oldGoalId) await adjustGoalSaved(t, oldGoalId, userId, -oldAmount);
         if (newGoalId) await adjustGoalSaved(t, newGoalId, userId, newAmount);
       }
+      if (!keepEvidence) replacedEvidence = existingTx.evidenceUrl ?? null;
     });
   } catch (err) {
+    await deleteEvidence(userId, [newEvidence]);
     return { error: safeErrorMessage(err, "Không thể cập nhật giao dịch") };
   }
+  await deleteEvidence(userId, [replacedEvidence]);
 
   revalidateAll();
   return { success: true };
@@ -286,16 +292,18 @@ export async function deleteTransaction(id: string) {
   if (!tx) return { error: "Không tìm thấy giao dịch" };
 
   let pairDeleted = false;
+  const removedEvidence: (string | null)[] = [];
   try {
     await db.transaction(async (t: any) => {
       // Chuyển khoản nội bộ: xóa cả vế đối ứng, nếu không tổng tiền giữa các ví sẽ lệch
       const counterpart = await findCounterpartTx(t, tx, userId);
-      if (!(await deleteTxWithEffects(t, tx.id, userId))) throw new ActionError("Giao dịch này đã được xóa trước đó.");
-      if (counterpart) pairDeleted = await deleteTxWithEffects(t, counterpart.id, userId);
+      if (!(await deleteTxWithEffects(t, tx.id, userId, removedEvidence))) throw new ActionError("Giao dịch này đã được xóa trước đó.");
+      if (counterpart) pairDeleted = await deleteTxWithEffects(t, counterpart.id, userId, removedEvidence);
     });
   } catch (err) {
     return { error: safeErrorMessage(err, "Không thể xóa giao dịch") };
   }
+  await deleteEvidence(userId, removedEvidence);
 
   revalidateAll();
   return { success: true, pairDeleted };
@@ -307,6 +315,7 @@ export async function deleteTransactions(ids: string[]) {
 
   let count = 0;
   const deleted = new Set<string>();
+  const removedEvidence: (string | null)[] = [];
   try {
     await db.transaction(async (t: any) => {
       for (const id of ids) {
@@ -315,12 +324,12 @@ export async function deleteTransactions(ids: string[]) {
         if (!tx) continue;
 
         const counterpart = await findCounterpartTx(t, tx, userId);
-        if (!(await deleteTxWithEffects(t, id, userId))) continue;
+        if (!(await deleteTxWithEffects(t, id, userId, removedEvidence))) continue;
         deleted.add(id);
         count++;
 
         if (counterpart && !deleted.has(counterpart.id)) {
-          if (await deleteTxWithEffects(t, counterpart.id, userId)) count++;
+          if (await deleteTxWithEffects(t, counterpart.id, userId, removedEvidence)) count++;
           deleted.add(counterpart.id);
         }
       }
@@ -328,6 +337,7 @@ export async function deleteTransactions(ids: string[]) {
   } catch (err) {
     return { error: safeErrorMessage(err, "Không thể xóa giao dịch") };
   }
+  await deleteEvidence(userId, removedEvidence);
 
   revalidateAll();
   return { success: true, count };

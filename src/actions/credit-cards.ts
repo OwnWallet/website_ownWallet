@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { deleteEvidence } from "@/lib/evidence-storage";
 import { formatCurrency, serializeData, toDate, toInstant } from "@/lib/utils";
 import { fromCents, toCents } from "@/lib/money";
 import { TRANSFER_CATEGORY_NAME } from "@/lib/finance";
@@ -220,12 +221,16 @@ export async function deleteInstallment(id: string) {
   const inst = await db.orm.public.CardInstallment.where({ id, userId }).first();
   if (!inst) return { error: "Không tìm thấy khoản trả góp" };
 
+  let feeEvidence: string | null = null;
   await db.transaction(async (tx: any) => {
     if (inst.feeTransactionId) {
+      const feeTx = await tx.orm.public.Transaction.select("evidenceUrl").where({ id: inst.feeTransactionId, userId }).first();
+      feeEvidence = feeTx?.evidenceUrl ?? null;
       await tx.orm.public.Transaction.where({ id: inst.feeTransactionId, userId }).delete();
     }
     await tx.orm.public.CardInstallment.where({ id, userId }).delete();
   });
+  await deleteEvidence(userId, [feeEvidence]);
 
   revalidatePath("/", "layout");
   return { success: true as const };

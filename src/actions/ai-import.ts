@@ -8,6 +8,7 @@ import { ConfirmImportSchema } from "@/schemas/ai-import";
 import { revalidatePath } from "next/cache";
 import { collectCorrections } from "@/lib/category-rules";
 import { upsertCategoryRules, reinforceCategoryRules } from "@/lib/category-rules-db";
+import { deleteEvidence, storeEvidenceBatch } from "@/lib/evidence-storage";
 import { isTransfer, TRANSFER_CATEGORY_NAME, TRANSFER_PREFIX } from "@/lib/finance";
 import { getOrCreateTransferCategory } from "@/lib/transfer-category";
 import { formatTransactionNote } from "@/lib/constants";
@@ -117,8 +118,13 @@ export async function confirmAiImport(
   const categoryMap = new Map<string, string>();
   let counterpartCreated = 0;
   let counterpartMatched = 0;
+  let evidence: (string | null)[] = [];
+  let committed = false;
 
   try {
+    // Tải ảnh hóa đơn trước khi mở transaction để không giữ khóa DB trong lúc chờ mạng
+    evidence = await storeEvidenceBatch(userId, transactions.map((t) => t.evidenceUrl));
+
     // Tạo danh mục, tìm vế đối ứng và ghi giao dịch là MỘT đơn vị: lỗi giữa chừng không để lại danh mục rác,
     // và 2 lần import song song phải xếp hàng nên không tạo trùng vế đối ứng.
     await db.transaction(async (tx: any) => {
@@ -178,7 +184,7 @@ export async function confirmAiImport(
       }
 
       // ── Bulk insert transactions ──
-      const transactionData = transactions.map((t) => {
+      const transactionData = transactions.map((t, index) => {
         const catId = categoryMap.get(t.categoryName.toLowerCase());
         if (!catId) {
           throw new ActionError(`Không tìm thấy danh mục: ${t.categoryName}`);
@@ -198,7 +204,7 @@ export async function confirmAiImport(
           walletId: validatedWalletId,
           userId,
           // Ảnh hóa đơn chỉ gắn vào vế chính (vế đối ứng của chuyển khoản không nhân đôi ảnh)
-          evidenceUrl: t.evidenceUrl || null,
+          evidenceUrl: evidence[index],
           transferGroupId: null as string | null,
         };
       });
@@ -277,6 +283,7 @@ export async function confirmAiImport(
       }
       counterpartCreated = mirrorData.length;
     });
+    committed = true;
 
     // Số dư ví / thẻ tín dụng ảnh hưởng mọi trang tài chính
     revalidatePath("/", "layout");
@@ -314,6 +321,7 @@ export async function confirmAiImport(
       counterpartMatched,
     };
   } catch (err: unknown) {
+    if (!committed) await deleteEvidence(userId, evidence);
     return { success: false, imported: 0, error: safeErrorMessage(err, "Không thể nhập giao dịch. Chưa có dữ liệu nào được lưu, vui lòng thử lại.") };
   }
 }
