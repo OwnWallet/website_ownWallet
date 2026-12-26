@@ -5,6 +5,8 @@ export const TransactionSchema = z.object({
   amount: z.coerce
     .number({ error: "Số tiền không hợp lệ" })
     .positive("Số tiền phải lớn hơn 0"),
+  /** Số tiền theo đồng tiền của ví ngoại tệ */
+  originalAmount: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().positive().max(1e12).optional()),
   type: z.enum(["INCOME", "EXPENSE"] as const, { error: "Chọn loại giao dịch" }),
   categoryId: z.string().min(1, "Chọn danh mục"),
   tag: z.string().max(50, "Tag tối đa 50 ký tự").optional().nullable(),
@@ -22,6 +24,17 @@ export const TransactionSchema = z.object({
       .optional()
       .nullable()
   ),
+  /** Nhãn tự đặt: mảng JSON. Không gửi = giữ nguyên */
+  labels: z
+    .preprocess((v) => {
+      if (typeof v !== "string") return v;
+      try {
+        return JSON.parse(v);
+      } catch {
+        return null;
+      }
+    }, z.array(z.string().max(100)).max(20))
+    .optional(),
   debtPerson: z.string().max(100).optional().nullable(),
   // z.coerce.boolean() biến chuỗi "false" thành true → parse tường minh
   syncToDebt: z

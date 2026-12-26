@@ -1,9 +1,8 @@
 "use client";
 
 
-import { DialogA11y } from "@/components/ui/dialog-a11y";
-import { useState, useEffect, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { ModalFrame } from "@/components/ui/modal-frame";
+import { useState, useSyncExternalStore } from "react";
 import {
   RefreshCw,
   CheckCircle2,
@@ -160,15 +159,6 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
     setIsOpen(true);
     loadCandidates();
   };
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = originalOverflow;
-    };
-  }, [isOpen]);
 
   const toggleSelectOne = (txId: string) => {
     setSelectedTxIds((prev) => {
@@ -381,7 +371,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
         <button
           type="button"
           onClick={handleOpen}
-          className="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-2xs hover:shadow-xs flex items-center gap-2 border border-border bg-card hover:bg-slate-100 dark:hover:bg-slate-800 text-foreground active:scale-95"
+          className="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-2xs hover:shadow-xs flex items-center gap-2 border border-border bg-card hover:bg-slate-100 text-foreground active:scale-95"
           title="Đồng bộ các giao dịch danh mục Vay & Cho vay vào sổ nợ"
         >
           <RefreshCw size={14} className="text-amber-500 shrink-0" />
@@ -389,14 +379,8 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
         </button>
       )}
 
-      {mounted && isOpen && typeof document !== "undefined" && createPortal(
-        <DialogA11y onClose={() => setIsOpen(false)}>
-<div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-backdrop-in">
-          <div
-            className="bg-card border border-border shadow-2xl rounded-2xl max-w-3xl w-full flex flex-col max-h-[92dvh] overflow-hidden animate-scale-in text-foreground"
-            role="dialog"
-            aria-modal="true"
-          >
+      {mounted && isOpen && (
+        <ModalFrame onClose={() => setIsOpen(false)} className="bg-card border border-border shadow-2xl rounded-2xl max-w-3xl flex flex-col max-h-[92dvh] overflow-hidden text-foreground">
             {/* Modal Header */}
             <div className="p-4 sm:p-5 border-b border-border flex items-start justify-between gap-2 bg-card shrink-0">
               <div className="flex items-center gap-3 min-w-0">
@@ -416,7 +400,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                 type="button"
                 disabled={submitting}
                 onClick={() => setIsOpen(false)}
-                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
                 aria-label="Đóng"
               >
                 <X size={18} />
@@ -434,7 +418,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                 </div>
               ) : summary?.totalFound === 0 ? (
                 <div className="py-12 flex flex-col items-center justify-center gap-3 text-center">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-muted-foreground flex items-center justify-center text-xl">
+                  <div className="w-12 h-12 rounded-2xl bg-slate-100 text-muted-foreground flex items-center justify-center text-xl">
                     🔍
                   </div>
                   <div>
@@ -447,7 +431,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
               ) : (
                 <>
                   {summary?.isLimited && (
-                    <div className="p-3 rounded-xl border border-orange-400/30 bg-orange-500/8 flex items-start gap-2 text-xs text-orange-700 dark:text-orange-400">
+                    <div className="p-3 rounded-xl border border-orange-400/30 bg-orange-500/8 flex items-start gap-2 text-xs text-orange-700">
                       <AlertCircle size={14} className="shrink-0 mt-0.5" />
                       <span>
                         <strong>Lưu ý:</strong> Hệ thống chỉ quét 2,000 giao dịch gần nhất. Các giao dịch cũ hơn có thể chưa được hiển thị.
@@ -456,7 +440,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                   )}
 
                   {fallbackCount > 0 && (
-                    <div className="p-3 rounded-xl border border-yellow-400/30 bg-yellow-500/8 flex items-start gap-2 text-xs text-yellow-700 dark:text-yellow-400">
+                    <div className="p-3 rounded-xl border border-yellow-400/30 bg-yellow-500/8 flex items-start gap-2 text-xs text-yellow-700">
                       <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                       <div>
                         <span className="font-semibold">Lưu ý:</span>{" "}
@@ -509,7 +493,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                     </div>
 
                     {/* Trùng lặp */}
-                    <div className="p-2.5 rounded-xl border border-border bg-slate-50 dark:bg-slate-800/40 space-y-0.5">
+                    <div className="p-2.5 rounded-xl border border-border bg-slate-50 space-y-0.5">
                       <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
                         <span className="flex items-center gap-1">
                           <ShieldCheck size={13} /> Đã vào sổ
@@ -531,7 +515,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                         className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           activeTab === "actionable"
                             ? "bg-primary text-white font-bold"
-                            : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
+                            : "text-muted-foreground hover:bg-slate-100"
                         }`}
                       >
                         Cần xử lý ({actionableList.length})
@@ -542,7 +526,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                         className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           activeTab === "create"
                             ? "bg-emerald-600 text-white font-bold"
-                            : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
+                            : "text-muted-foreground hover:bg-slate-100"
                         }`}
                       >
                         Mới ({summary?.toCreateCount})
@@ -553,7 +537,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                         className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           activeTab === "merge"
                             ? "bg-amber-600 text-white font-bold"
-                            : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
+                            : "text-muted-foreground hover:bg-slate-100"
                         }`}
                       >
                         Gộp ({summary?.toMergeCount})
@@ -564,7 +548,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                         className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           activeTab === "payment"
                             ? "bg-blue-600 text-white font-bold"
-                            : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
+                            : "text-muted-foreground hover:bg-slate-100"
                         }`}
                       >
                         Trả nợ ({summary?.toPaymentCount ?? 0})
@@ -575,7 +559,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                         className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           activeTab === "duplicate"
                             ? "bg-slate-700 text-white font-bold"
-                            : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
+                            : "text-muted-foreground hover:bg-slate-100"
                         }`}
                       >
                         Đã vào sổ ({summary?.duplicateCount})
@@ -641,7 +625,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                             key={c.txId}
                             className={`p-3.5 rounded-xl border transition-all flex flex-col gap-2.5 text-xs ${
                               isDup
-                                ? "opacity-75 bg-slate-50 dark:bg-slate-900/40 border-border"
+                                ? "opacity-75 bg-slate-50 border-border"
                                 : isSelected
                                 ? "border-primary/50 bg-primary/5 shadow-2xs"
                                 : "border-border bg-card"
@@ -703,8 +687,8 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                                   <span
                                     className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
                                       c.direction === "OWE"
-                                        ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400"
-                                        : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400"
+                                        ? "bg-rose-100 text-rose-700 "
+                                        : "bg-emerald-100 text-emerald-700 "
                                     }`}
                                   >
                                     {c.direction === "OWE" ? "Tôi đi vay" : "Cho vay"}
@@ -767,7 +751,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
 
                             {/* Status and Action description banner */}
                             {isDup ? (
-                              <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+                              <div className="p-2 rounded-lg bg-slate-100 text-[11px] text-muted-foreground flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-1.5 min-w-0">
                                   <ShieldCheck size={13} className="text-emerald-600 shrink-0" />
                                   <span>Đã được đồng bộ trước đó. Tự động loại trừ để chống trùng lặp.</span>
@@ -776,7 +760,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                                   type="button"
                                   disabled={isUnlinking}
                                   onClick={() => handleUnlink(c.txId)}
-                                  className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 border border-rose-300/40 dark:border-rose-700/40 transition-colors cursor-pointer"
+                                  className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold text-rose-600 hover:bg-rose-500/10 border border-rose-300/40 transition-colors cursor-pointer"
                                   title="Hủy liên kết để đồng bộ lại"
                                 >
                                   {isUnlinking ? (
@@ -788,7 +772,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                                 </button>
                               </div>
                             ) : cfg.actionType === "MERGE" ? (
-                              <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-400 flex items-center justify-between flex-wrap gap-1">
+                              <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 flex items-center justify-between flex-wrap gap-1">
                                 <span className="flex items-center gap-1 font-semibold">
                                   <Layers size={13} /> Sẽ cộng thêm +{formatCurrency(c.amount)} vào khoản nợ cũ
                                 </span>
@@ -799,13 +783,13 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                                 )}
                               </div>
                             ) : cfg.actionType === "PAYMENT" ? (
-                              <div className="p-2 rounded-lg bg-blue-500/10 border border-blue-500/20 text-[11px] text-blue-700 dark:text-blue-400 flex items-center justify-between flex-wrap gap-1">
+                              <div className="p-2 rounded-lg bg-blue-500/10 border border-blue-500/20 text-[11px] text-blue-700 flex items-center justify-between flex-wrap gap-1">
                                 <span className="flex items-center gap-1 font-semibold">
                                   <Check size={13} /> Sẽ ghi nhận thanh toán {formatCurrency(c.amount)} vào khoản nợ
                                 </span>
                               </div>
                             ) : (
-                              <div className="p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1 font-semibold">
+                              <div className="p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-700 flex items-center gap-1 font-semibold">
                                 <UserPlus size={12} />
                                 <span>Sẽ tạo một khoản nợ mới với số tiền {formatCurrency(c.amount)}</span>
                               </div>
@@ -873,7 +857,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                       Đã chọn <strong className="text-foreground">{selectedCount}</strong> / {actionableList.length} giao dịch
                     </span>
                     {fallbackCount > 0 && (
-                      <span className="text-yellow-600 dark:text-yellow-500 text-[11px]">
+                      <span className="text-yellow-600 text-[11px]">
                         ⚠️ {fallbackCount} giao dịch chưa rõ tên đối tác (vui lòng kiểm tra lại)
                       </span>
                     )}
@@ -886,7 +870,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                   type="button"
                   disabled={submitting}
                   onClick={() => setIsOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   Hủy
                 </button>
@@ -915,10 +899,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-</DialogA11y>,
-        document.body
+          </ModalFrame>
       )}
 
       {/* Delete confirmation — z-index raised above the sync modal (z-[100]) */}

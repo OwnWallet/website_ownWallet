@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, useTransition, useRef } from "react";
+import { useState, useTransition } from "react";
 import { Trash2, Plus, PiggyBank, Loader2, Edit2 } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency, formatMetric } from "@/lib/utils";
 import { BUDGET_WARNING_THRESHOLD, BUDGET_DANGER_THRESHOLD } from "@/lib/constants";
-import { upsertBudget, deleteBudget, deleteBudgets } from "@/actions/budgets";
+import { upsertBudget, deleteBudget, deleteBudgets, updateCategoryBudgetConfig } from "@/actions/budgets";
+import { BUDGET_GROUPS, BUDGET_GROUP_LABEL, type BudgetGroup, type BudgetPace, type RolloverMode } from "@/lib/budget-insights";
 import { BulkActionBar } from "@/components/ui/bulk-action-bar";
+import { ModalFrame } from "@/components/ui/modal-frame";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
 import {
   AlertDialog,
@@ -34,6 +36,10 @@ export interface BudgetItemData {
   limit: number;
   spent: number;
   percent: number;
+  pace: BudgetPace | null;
+  budgetGroup: BudgetGroup;
+  rolloverMode: RolloverMode;
+  rolloverCap: number | null;
 }
 
 interface BudgetListClientProps {
@@ -62,29 +68,30 @@ export function BudgetListClient({
     typeof filterMonth === "number" ? filterMonth : new Date().getMonth() + 1
   );
   const [isPending, startTransition] = useTransition();
-  const formRef = useRef<HTMLDivElement>(null);
+  const [editTarget, setEditTarget] = useState<BudgetItemData | null>(null);
+  const [editLimit, setEditLimit] = useState<number | string>("");
+  const [editCap, setEditCap] = useState<number | string>("");
 
   const handleCategoryChange = (catId: string) => {
     setSelectedCatId(catId);
     const existing = budgets.find(
       (b) => b.categoryId === catId && (isMonthAll ? b.month === selectedMonth : true)
     );
-    if (existing) {
-      setLimitVal(existing.baseLimit ?? existing.limit);
-    }
+    setLimitVal(existing ? existing.baseLimit ?? existing.limit : "");
   };
 
   const handleEditBudget = (b: BudgetItemData) => {
-    setSelectedCatId(b.categoryId);
-    setLimitVal(b.baseLimit ?? b.limit);
-    if (isMonthAll) setSelectedMonth(b.month);
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setEditTarget(b);
+    setEditLimit(b.baseLimit ?? b.limit);
+    setEditCap(b.rolloverCap ?? "");
   };
 
-  const handleUpsertSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+  const saveBudget = (fd: FormData, onSaved: () => void, configCategoryId?: string) => {
     startTransition(async () => {
+      if (configCategoryId) {
+        const config = await updateCategoryBudgetConfig(configCategoryId, fd);
+        if (config.error) return void toast.error(config.error);
+      }
       const res = await upsertBudget(fd);
       if ((res as any)?.error) {
         const err = (res as any).error;
@@ -92,9 +99,16 @@ export function BudgetListClient({
         toast.error(String(msg));
       } else {
         toast.success("Đã lưu thiết lập ngân sách thành công");
-        setSelectedCatId("");
-        setLimitVal("");
+        onSaved();
       }
+    });
+  };
+
+  const handleUpsertSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    saveBudget(new FormData(e.currentTarget), () => {
+      setSelectedCatId("");
+      setLimitVal("");
     });
   };
 
@@ -161,7 +175,9 @@ export function BudgetListClient({
                 : null;
 
               const isSelected = selectedIds.has(b.id);
-              const hasRollover = (b.rolloverAmount ?? 0) > 0;
+              const rollover = b.rolloverAmount ?? 0;
+              const hasRollover = rollover !== 0;
+              const rolloverText = `${rollover > 0 ? "+" : "−"}${formatCurrency(Math.abs(rollover))}`;
 
               return (
                 <div
@@ -204,8 +220,8 @@ export function BudgetListClient({
                           </span>
                         )}
                         {hasRollover && (
-                          <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded-md inline-block mt-0.5">
-                            +Dư T{b.prevMonth}/{b.prevYear}: +{formatCurrency(b.rolloverAmount!)}
+                          <span className="text-[11px] font-semibold text-slate-700 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded-md inline-block mt-0.5">
+                            {rollover > 0 ? "Dư" : "Vượt"} T{b.prevMonth}/{b.prevYear}: {rolloverText}
                           </span>
                         )}
                       </div>
@@ -254,7 +270,7 @@ export function BudgetListClient({
                     {hasRollover && (
                       <div className="text-[11px] text-muted-foreground mb-2 flex justify-end text-right">
                         <span>
-                          (Gốc: {formatCurrency(b.baseLimit ?? b.limit)} + Dư T{b.prevMonth}: {formatCurrency(b.rolloverAmount!)})
+                          (Gốc: {formatCurrency(b.baseLimit ?? b.limit)}, tháng trước chuyển sang: {rolloverText})
                         </span>
                       </div>
                     )}
@@ -279,6 +295,13 @@ export function BudgetListClient({
                         {formatMetric(b.percent)}%
                       </span>
                     </div>
+                    {b.pace && b.spent < b.limit && (
+                      <p className={`mt-2 text-xs ${b.pace.projectedOver > 0 ? "text-amber-800 font-semibold" : "text-muted-foreground"}`}>
+                        {b.pace.projectedOver > 0
+                          ? `Giữ nhịp này sẽ vượt ${formatCurrency(b.pace.projectedOver)}. Nên chi tối đa ${formatCurrency(b.pace.safePerDay)} mỗi ngày.`
+                          : `Được chi ${formatCurrency(b.pace.safePerDay)} mỗi ngày`}
+                      </p>
+                    )}
                   </div>
                 </div>
               );
@@ -289,7 +312,6 @@ export function BudgetListClient({
 
       {/* Add / Upsert Budget Form */}
       <div
-        ref={formRef}
         className="card bg-gradient-to-br from-orange-50/40 to-white border-orange-200/60"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
@@ -390,6 +412,77 @@ export function BudgetListClient({
         </form>
       </div>
 
+      {/* Sửa hạn mức tại chỗ */}
+      {editTarget && (
+        <ModalFrame
+          onClose={() => setEditTarget(null)}
+          aria-labelledby="edit-budget-title"
+          className="bg-card border border-border shadow-2xl rounded-2xl max-w-md p-5 sm:p-6 max-h-[90dvh] overflow-y-auto"
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveBudget(new FormData(e.currentTarget), () => setEditTarget(null), editTarget.categoryId);
+            }}
+          >
+            <div>
+              <h2 id="edit-budget-title" className="text-lg font-bold text-foreground">
+                Hạn mức {editTarget.categoryName}
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Áp dụng từ tháng {editTarget.month}/{editTarget.year}, các tháng sau tự kế thừa.
+              </p>
+            </div>
+            <input type="hidden" name="categoryId" value={editTarget.categoryId} />
+            <input type="hidden" name="month" value={editTarget.month} />
+            <input type="hidden" name="year" value={editTarget.year} />
+            <div>
+              <label htmlFor="edit-budget-limit" className="form-label form-label-required">Hạn mức gốc (₫)</label>
+              <SmartCurrencyInput
+                id="edit-budget-limit"
+                name="limitAmount"
+                value={editLimit}
+                onChangeValue={(val) => setEditLimit(val)}
+                className="form-input"
+                showQuickButtons
+                showWordsPreview
+                required
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-border pt-4">
+              <div>
+                <label htmlFor="budget-group" className="form-label">Nhóm 50/30/20</label>
+                <select id="budget-group" name="budgetGroup" defaultValue={editTarget.budgetGroup} className="form-input">
+                  {BUDGET_GROUPS.filter((g) => g !== "SAVINGS").map((g) => <option key={g} value={g}>{BUDGET_GROUP_LABEL[g]}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="budget-rollover" className="form-label">Sang tháng sau</label>
+                <select id="budget-rollover" name="rolloverMode" defaultValue={editTarget.rolloverMode} className="form-input">
+                  <option value="POSITIVE">Cộng phần còn dư</option>
+                  <option value="FULL">Cộng phần dư, trừ phần vượt</option>
+                  <option value="NONE">Không cộng dồn</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="budget-cap" className="form-label">Cộng dồn tối đa (bỏ trống nếu không giới hạn)</label>
+                <SmartCurrencyInput id="budget-cap" name="rolloverCap" value={editCap} onChangeValue={setEditCap} className="form-input" />
+              </div>
+              <p className="sm:col-span-2 text-xs text-muted-foreground">Nhóm và cách cộng dồn áp dụng cho mọi tháng của danh mục, kể cả các tháng đã qua.</p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditTarget(null)} className="btn-secondary py-2 px-4 text-sm">
+                Hủy
+              </button>
+              <button type="submit" disabled={isPending} className="btn-primary py-2 px-4 text-sm disabled:opacity-60">
+                {isPending ? "Đang lưu..." : "Lưu hạn mức"}
+              </button>
+            </div>
+          </form>
+        </ModalFrame>
+      )}
+
       {/* Bulk Action Bar */}
       <BulkActionBar
         selectedCount={selectedIds.size}
@@ -412,7 +505,7 @@ export function BudgetListClient({
           <AlertDialogHeader>
             <AlertDialogTitle className="text-rose-600">Xác nhận xóa ngân sách</AlertDialogTitle>
             <AlertDialogDescription>
-              Bạn có chắc chắn muốn xóa ngân sách cho danh mục &ldquo;{deleteSingleTarget?.categoryName}&rdquo;? Hành động này không thể hoàn tác.
+              Bỏ ngân sách danh mục &ldquo;{deleteSingleTarget?.categoryName}&rdquo; từ tháng {deleteSingleTarget?.month}/{deleteSingleTarget?.year} trở đi? Hạn mức của các tháng trước vẫn được giữ.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { formatCurrency, toDate } from "@/lib/utils";
+import { formatAxisMoney, formatCurrency, getVNDateParts } from "@/lib/utils";
 import { motion } from "framer-motion";
 
 interface Transaction {
@@ -17,20 +17,20 @@ interface Props {
 
 export function DashboardChart({ transactions }: Props) {
   const data = useMemo(() => {
-    // Group transactions by day
+    // Gom nhóm theo ngày giờ Việt Nam (UTC+7)
     const grouped = transactions.reduce((acc, tx) => {
-      const d = toDate(tx.recordedAt);
-      const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const displayDate = d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+      const { year, month, day } = getVNDateParts(tx.recordedAt);
+      const dayKey = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const displayDate = `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`;
 
       if (!acc[dayKey]) {
-        acc[dayKey] = { dayKey, date: displayDate, income: 0, expense: 0, timestamp: d.getTime() };
+        acc[dayKey] = { dayKey, date: displayDate, income: 0, expense: 0 };
       }
       const amt = Number(tx.amount);
       if (tx.type === "INCOME") acc[dayKey].income += amt;
       else if (tx.type === "EXPENSE") acc[dayKey].expense += amt;
       return acc;
-    }, {} as Record<string, { dayKey: string, date: string, income: number, expense: number, timestamp: number }>);
+    }, {} as Record<string, { dayKey: string; date: string; income: number; expense: number }>);
 
     // Sort by date chronologically
     return Object.values(grouped).sort((a, b) => a.dayKey.localeCompare(b.dayKey));
@@ -76,8 +76,8 @@ export function DashboardChart({ transactions }: Props) {
             axisLine={false} 
             tickLine={false} 
             tick={{ fill: "#334155", fontSize: 12, fontWeight: 500 }}
-            tickFormatter={(value) => `${(value / 1000).toLocaleString("vi-VN")}k`}
-            width={54}
+            tickFormatter={formatAxisMoney}
+            width={58}
           />
           <Tooltip 
             contentStyle={{
@@ -89,7 +89,7 @@ export function DashboardChart({ transactions }: Props) {
               color: "#090d16",
               padding: "10px 14px",
             }}
-            formatter={(value: any) => [formatCurrency(Number(value)), ""]}
+            formatter={(value: any, name: any) => [formatCurrency(Number(value)), String(name ?? "")]}
             labelStyle={{ color: "#0f172a", fontWeight: 700, marginBottom: "4px" }}
           />
           <Area 

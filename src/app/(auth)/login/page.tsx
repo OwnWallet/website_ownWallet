@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { loginAction } from "@/actions/auth";
 import { ArrowRight, Loader2, AlertCircle, ShieldCheck } from "lucide-react";
+import { PasswordInput } from "@/components/ui/password-input";
 
 function LoginForm() {
   const [state, formAction, isPending] = useActionState(loginAction, null);
@@ -33,6 +34,7 @@ function LoginForm() {
       : null);
 
   const registered = searchParams.get("registered");
+  const resetDone = searchParams.get("reset");
 
   return (
     <main className="min-h-screen flex items-center justify-center p-4 bg-[var(--background)]">
@@ -63,6 +65,13 @@ function LoginForm() {
             <div className="flex items-center gap-2.5 p-3.5 mb-6 text-sm text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-lg animate-fade-in">
               <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>Đăng ký tài khoản thành công. Vui lòng đăng nhập.</span>
+            </div>
+          )}
+
+          {resetDone && !errorMessage && (
+            <div className="flex items-center gap-2.5 p-3.5 mb-6 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg animate-fade-in">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.</span>
             </div>
           )}
 
@@ -157,11 +166,16 @@ function LoginForm() {
                 >
                   Mật khẩu
                 </label>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-semibold text-orange-700 hover:text-orange-800 hover:underline"
+                >
+                  Quên mật khẩu?
+                </Link>
               </div>
-              <input
+              <PasswordInput
                 id="password"
                 name="password"
-                type="password"
                 autoComplete="current-password"
                 required
                 placeholder="••••••••"
@@ -172,7 +186,7 @@ function LoginForm() {
             <button
               type="submit"
               disabled={isPending}
-              className="w-full mt-2 py-2.5 px-4 bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 active:from-orange-700 active:to-amber-700 disabled:opacity-50 text-white font-medium text-sm rounded-lg flex items-center justify-center gap-2 transition-all shadow-md shadow-orange-600/20 cursor-pointer"
+              className="w-full mt-2 py-2.5 px-4 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground font-medium text-sm rounded-lg flex items-center justify-center gap-2 transition-all shadow-md shadow-orange-600/20 cursor-pointer"
             >
               {isPending ? (
                 <>

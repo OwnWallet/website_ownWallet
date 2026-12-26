@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useCallback, useEffect, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { useState, useCallback, useSyncExternalStore } from "react";
 import { History, X, Link2, Loader2, ExternalLink, AlertCircle, Scissors } from "lucide-react";
 import Link from "next/link";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils";
 import { getDebtLogs, splitDebtByLog } from "@/actions/debts";
 import { toast } from "sonner";
-import { DialogA11y } from "@/components/ui/dialog-a11y";
+import { ModalFrame } from "@/components/ui/modal-frame";
 
 type DebtLogWithTx = {
   id: string;
@@ -95,6 +94,8 @@ export function DebtLogModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [splittingLogId, setSplittingLogId] = useState<string | null>(null);
+  /** Dòng "Cộng thêm" đang được tách và tên đối tác của khoản nợ mới */
+  const [splitDraft, setSplitDraft] = useState<{ logId: string; person: string } | null>(null);
   const mounted = useMounted();
 
   const loadLogs = useCallback(async () => {
@@ -114,14 +115,15 @@ export function DebtLogModal({
     loadLogs();
   };
 
-  const handleClose = () => setOpen(false);
+  const handleClose = () => {
+    setOpen(false);
+    setSplitDraft(null);
+  };
 
-  const handleSplitLog = async (logId: string) => {
-    const newPerson = window.prompt(
-      `Nhập tên đối tác cho khoản nợ mới tách (mặc định: ${debtPerson}):`,
-      debtPerson
-    );
-    if (newPerson === null) return;
+  const handleSplitLog = async () => {
+    const logId = splitDraft?.logId;
+    const newPerson = splitDraft?.person.trim();
+    if (!logId || !newPerson || splittingLogId) return;
     setSplittingLogId(logId);
     try {
       const res = await splitDebtByLog(debtId, logId, newPerson);
@@ -129,6 +131,7 @@ export function DebtLogModal({
         toast.error(res.error);
       } else {
         toast.success(`Đã tách khoản nợ thành công!`);
+        setSplitDraft(null);
         await loadLogs();
       }
     } catch (err) {
@@ -140,14 +143,6 @@ export function DebtLogModal({
   };
 
   // Lock body scroll when open
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
-  }, [open]);
-
-  // ESC to close + focus trap: handled by <DialogA11y> below
 
   const remaining = debtAmount !== undefined && debtPaidAmount !== undefined
     ? Math.max(0, debtAmount - debtPaidAmount)
@@ -174,20 +169,13 @@ export function DebtLogModal({
   return (
     <>
       {trigger}
-      {createPortal(
-        <DialogA11y onClose={handleClose}>
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-backdrop-in">
-          {/* Backdrop click to close */}
-          <div className="absolute inset-0" onClick={handleClose} aria-hidden />
-
-          {/* Modal panel */}
-          <div
-            className="relative bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg max-h-[85dvh] flex flex-col overflow-hidden animate-scale-in z-10"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="debt-log-title"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {(
+        <ModalFrame
+          onClose={handleClose}
+          dismissOnBackdrop
+          aria-labelledby="debt-log-title"
+          className="bg-card border border-border rounded-2xl shadow-2xl max-w-lg max-h-[85dvh] flex flex-col overflow-hidden"
+        >
             {/* Header */}
             <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-border shrink-0">
               <div className="flex items-center gap-3 min-w-0">
@@ -205,7 +193,7 @@ export function DebtLogModal({
                 type="button"
                 onClick={handleClose}
                 aria-label="Đóng"
-                className="shrink-0 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-muted-foreground hover:text-foreground cursor-pointer"
+                className="shrink-0 p-1.5 rounded-lg hover:bg-slate-100 transition-colors text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -213,7 +201,7 @@ export function DebtLogModal({
 
             {/* Summary strip */}
             {(debtAmount !== undefined || totalPaid > 0) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 bg-slate-50 dark:bg-slate-800/40 border-b border-border/60 text-xs shrink-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 bg-slate-50 border-b border-border/60 text-xs shrink-0">
                 {debtAmount !== undefined && (
                   <div className="flex items-center gap-1 whitespace-nowrap">
                     <span className="text-muted-foreground">Tổng nợ:</span>
@@ -307,7 +295,7 @@ export function DebtLogModal({
                           </div>
 
                           {/* Description box */}
-                          <div className="text-xs text-foreground bg-white/70 dark:bg-slate-900/60 rounded-xl p-3 border border-border/70 space-y-1">
+                          <div className="text-xs text-foreground bg-white/70 rounded-xl p-3 border border-border/70 space-y-1">
                             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
                               <span className="flex items-center gap-1 text-primary">
                                 <span>📝</span>
@@ -332,7 +320,7 @@ export function DebtLogModal({
 
                           {/* Linked transaction card */}
                           {log.txId && (
-                            <div className="rounded-lg border border-border/70 bg-white/60 dark:bg-slate-900/40 overflow-hidden">
+                            <div className="rounded-lg border border-border/70 bg-white/60 overflow-hidden">
                               <div className="flex flex-wrap items-center justify-between px-3 py-2 gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
                                   <Link2 size={11} className="text-muted-foreground shrink-0" />
@@ -396,8 +384,8 @@ export function DebtLogModal({
                               <button
                                 type="button"
                                 disabled={splittingLogId === log.id}
-                                onClick={() => handleSplitLog(log.id)}
-                                className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 px-2 py-1 rounded-md border border-rose-200 dark:border-rose-800 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                onClick={() => setSplitDraft({ logId: log.id, person: debtPerson })}
+                                className="text-[10px] font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2 py-1 rounded-md border border-rose-200 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
                                 title="Tách đợt gộp này thành một khoản nợ riêng biệt"
                               >
                                 {splittingLogId === log.id ? (
@@ -425,6 +413,46 @@ export function DebtLogModal({
               )}
             </div>
 
+            {splitDraft && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSplitLog();
+                }}
+                className="px-5 py-3 border-t border-border bg-muted/40 shrink-0 space-y-2"
+              >
+                <label htmlFor="split-person" className="block text-xs font-semibold text-foreground">
+                  Tên đối tác của khoản nợ mới tách
+                  {" "}({formatCurrency(Number(logs.find((l) => l.id === splitDraft.logId)?.amount ?? 0))})
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    id="split-person"
+                    autoFocus
+                    required
+                    maxLength={100}
+                    value={splitDraft.person}
+                    onChange={(e) => setSplitDraft({ ...splitDraft, person: e.target.value })}
+                    className="flex-1 min-w-40 rounded-lg border border-border-strong bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSplitDraft(null)}
+                    className="px-3 py-2 rounded-lg border border-border text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={splittingLogId !== null || !splitDraft.person.trim()}
+                    className="px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
+                  >
+                    {splittingLogId ? "Đang tách..." : "Tách khoản nợ"}
+                  </button>
+                </div>
+              </form>
+            )}
+
             {/* Footer */}
             <div className="px-5 py-3 border-t border-border shrink-0 flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-muted-foreground">
@@ -433,15 +461,12 @@ export function DebtLogModal({
               <button
                 type="button"
                 onClick={handleClose}
-                className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer px-3 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer px-3 py-1.5 rounded-lg hover:bg-slate-100"
               >
                 Đóng
               </button>
             </div>
-          </div>
-        </div>
-        </DialogA11y>,
-        document.body
+          </ModalFrame>
       )}
     </>
   );

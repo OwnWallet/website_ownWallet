@@ -4,13 +4,13 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { toInstant, toDate, serializeData, getFilterDateRange, getVNDateParts } from "@/lib/utils";
-import { computeNextDate, toMonthlyAmount } from "@/lib/cash-flow-dates";
+import { toMonthlyAmount } from "@/lib/cash-flow-dates";
 import { getOccurrencesInRange } from "@/lib/subscriptions";
 import {
   CashFlowSourceSchema,
   CollectCashFlowSchema,
 } from "@/schemas/cash-flow";
-import { ActionError, actionErrorMessage } from "@/lib/optimistic-update";
+import { postCashFlow } from "@/lib/recurring-post";
 
 async function getUserId(): Promise<string> {
   const session = await auth();
@@ -161,6 +161,7 @@ export async function createCashFlowSource(formData: FormData) {
     walletId: parsed.data.walletId ?? null,
     categoryId: parsed.data.categoryId ?? null,
     investmentId: parsed.data.investmentId ?? null,
+    autoPost: parsed.data.autoPost,
     userId,
   });
 
@@ -205,6 +206,7 @@ export async function updateCashFlowSource(id: string, formData: FormData) {
     walletId: parsed.data.walletId ?? null,
     categoryId: parsed.data.categoryId ?? null,
     investmentId: parsed.data.investmentId ?? null,
+    autoPost: parsed.data.autoPost,
   });
 
   revalidatePath("/income");
@@ -239,108 +241,10 @@ export async function deleteCashFlowSource(id: string) {
 
 export async function collectCashFlow(formData: FormData) {
   const userId = await getUserId();
-  const raw = Object.fromEntries(formData);
-  const parsed = CollectCashFlowSchema.safeParse(raw);
+  const parsed = CollectCashFlowSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.flatten().fieldErrors };
-
-  const source = await db.orm.public.CashFlowSource.where({ id: parsed.data.sourceId, userId }).first();
-  if (!source) return { error: "Không tìm thấy nguồn dòng tiền" };
-
-  // Khoản một lần đã ghi nhận sẽ bị tắt — không cho ghi nhận lại
-  if (source.frequency === "ONE_TIME" && !source.isActive) {
-    return { error: "Khoản một lần này đã được ghi nhận hoặc đang tạm dừng." };
-  }
-
-  const wallet = await db.orm.public.Wallet.where({ id: parsed.data.walletId, userId }).first();
-  if (!wallet) return { error: "Không tìm thấy ví nhận tiền" };
-
-  const actualAmount = parsed.data.actualAmount;
-  const receivedDate = parsed.data.receivedDate;
-
-  // Kiểm tra nguồn dòng tiền là Thu nhập định kỳ hay Hóa đơn chi tiêu định kỳ ([BILL])
-  const linkedCat = source.categoryId
-    ? await db.orm.public.Category.where({ id: source.categoryId, userId }).first()
-    : null;
-  const isBill = Boolean(
-    (typeof source.note === "string" && source.note.startsWith("[BILL]")) ||
-      linkedCat?.type === "EXPENSE"
-  );
-  const targetTxType = isBill ? "EXPENSE" : "INCOME";
-
-  // Tìm danh mục tương ứng
-  let categoryId = source.categoryId;
-  if (!categoryId) {
-    const cat = await db.orm.public.Category
-      .where({ userId, type: targetTxType })
-      .first();
-    if (cat) categoryId = cat.id;
-  }
-
-  // Tính ngày nhận tiếp theo
-  const currentExpected = toDate(source.nextExpectedDate);
-  const { nextDate, isCompleted } = computeNextDate(
-    currentExpected,
-    source.frequency as any,
-    source.dayOfMonth
-  );
-
-  try {
-    await db.transaction(async (tx: any) => {
-      // 0. "Chiếm" kỳ này trước: chỉ cập nhật nếu ngày dự kiến vẫn là ngày vừa đọc.
-      // Bấm "Đã nhận" 2 lần → lần 2 không khớp → hủy, không tạo giao dịch trùng.
-      // (Khoản ONE_TIME không đổi ngày mà chỉ tắt isActive → phải so sánh cả isActive.)
-      const claimed = await tx.orm.public.CashFlowSource
-        .where({ id: source.id, userId, isActive: source.isActive, nextExpectedDate: source.nextExpectedDate })
-        .updateAndCount(isCompleted ? { isActive: false } : { nextExpectedDate: toInstant(nextDate) });
-      if (!claimed) {
-        throw new ActionError("Khoản này vừa được ghi nhận. Vui lòng tải lại trang.");
-      }
-
-      // 1. Luôn tạo Transaction INCOME/EXPENSE (currentBalance của ví tự tính qua bảng Transaction).
-      // KHÔNG sửa trực tiếp Wallet.balance — đó là số dư đầu kỳ; sửa sẽ làm lệch số dư lũy kế lịch sử.
-      let resolvedCategoryId = categoryId;
-      if (!resolvedCategoryId) {
-        const created = await tx.orm.public.Category.create({
-          name: isBill ? "Hóa đơn định kỳ" : "Thu nhập định kỳ",
-          type: targetTxType,
-          color: isBill ? "#be123c" : "#047857",
-          icon: isBill ? "🧾" : "💰",
-          userId,
-        });
-        resolvedCategoryId = created.id;
-      }
-
-      await tx.orm.public.Transaction.create({
-        amount: String(actualAmount),
-        type: targetTxType,
-        note:
-          parsed.data.note?.trim() ||
-          (isBill ? `Thanh toán hóa đơn định kỳ: ${source.name}` : `Thu từ dòng tiền: ${source.name}`),
-        recordedAt: toInstant(receivedDate),
-        walletId: wallet.id,
-        categoryId: resolvedCategoryId,
-        userId,
-      });
-
-      // (Ngày dự kiến kế tiếp / tạm dừng ONE_TIME đã được cập nhật ở bước 0)
-    });
-  } catch (err) {
-    return { error: actionErrorMessage(err) };
-  }
-
-  revalidatePath("/income");
-  revalidatePath("/wallets");
-  revalidatePath("/dashboard");
-  revalidatePath("/transactions");
-  revalidatePath("/reports");
-
-  return {
-    success: true,
-    isBill,
-    sourceName: source.name,
-    actualAmount,
-    walletName: wallet.name,
-    nextExpectedDate: nextDate.toISOString(),
-    isCompleted,
-  };
+  const res = await postCashFlow(userId, parsed.data);
+  if ("error" in res) return res;
+  for (const path of ["/income", "/wallets", "/dashboard", "/transactions", "/reports"]) revalidatePath(path);
+  return res;
 }

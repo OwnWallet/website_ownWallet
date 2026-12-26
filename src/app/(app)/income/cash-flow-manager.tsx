@@ -1,9 +1,8 @@
 "use client";
 
 
-import { DialogA11y } from "@/components/ui/dialog-a11y";
-import { useEffect, useState, useTransition, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { ModalFrame } from "@/components/ui/modal-frame";
+import { useState, useTransition, useSyncExternalStore } from "react";
 import {
   Banknote,
   TrendingUp,
@@ -49,7 +48,11 @@ function useMounted() {
   );
 }
 
+/** overview: thẻ số liệu + lịch 30 ngày · income: nguồn thu · bills: hóa đơn cố định */
+type CashFlowView = "overview" | "income" | "bills";
+
 interface CashFlowManagerProps {
+  view: CashFlowView;
   sourcesData: {
     sources: any[];
     upcomingInflows: any[];
@@ -139,8 +142,11 @@ function cleanBillNote(note?: string | null): string {
   return note.replace(/^\[BILL\]\s*/i, "").trim();
 }
 
-export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
-  const { sources, upcomingInflows, summary, wallets, categories, investments } = sourcesData;
+export function CashFlowManager({ sourcesData, view }: CashFlowManagerProps) {
+  const { upcomingInflows, summary, wallets, categories, investments } = sourcesData;
+
+  const isBillView = view === "bills";
+  const sources = sourcesData.sources.filter((s) => Boolean(s.isBill) === isBillView);
 
   const [activeTab, setActiveTab] = useState<string>("ALL");
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -158,16 +164,6 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
   const mounted = useMounted();
 
   // Khóa cuộn trang nền khi một trong hai modal tự viết đang mở
-  const isAnyModalOpen = isFormOpen || collectTarget !== null;
-  useEffect(() => {
-    if (!isAnyModalOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [isAnyModalOpen]);
-
   // Form state
   const [formIsBill, setFormIsBill] = useState(false);
   const [formName, setFormName] = useState("");
@@ -180,6 +176,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
   const [formInvestmentId, setFormInvestmentId] = useState<string>("");
   const [formCategoryId, setFormCategoryId] = useState<string>("");
   const [formNote, setFormNote] = useState<string>("");
+  const [formAutoPost, setFormAutoPost] = useState(false);
 
   const openCreateModal = (asBill = false) => {
     setEditingSource(null);
@@ -202,6 +199,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
     setFormInvestmentId("");
     setFormCategoryId("");
     setFormNote("");
+    setFormAutoPost(false);
     setIsFormOpen(true);
   };
 
@@ -223,6 +221,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
     setFormInvestmentId(source.investmentId || "");
     setFormCategoryId(source.categoryId || "");
     setFormNote(cleanBillNote(source.note));
+    setFormAutoPost(Boolean(source.autoPost));
     setIsFormOpen(true);
   };
 
@@ -240,24 +239,24 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
 
   const filteredSources = sources.filter((s) => {
     if (activeTab === "ALL") return true;
-    if (activeTab === "ACTIVE") return s.isActive;
     if (activeTab === "PAUSED") return !s.isActive;
-    if (activeTab === "BILL") return Boolean(s.isBill);
-    return !s.isBill && s.type === activeTab;
+    return s.type === activeTab;
   });
 
   return (
     <div className="space-y-6">
+      {!isBillView && (
+      <>
       {/* 4 Thẻ KPI Dòng Tiền Sẽ Có (Expected Cash Inflows) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* KPI 1: Tổng dòng tiền dự kiến tháng này */}
         <div className="p-4 sm:p-5 min-w-0 rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent relative overflow-hidden group hover:border-emerald-500/60 transition-all shadow-xs">
           <div className="flex items-center justify-between gap-2 mb-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 min-w-0">
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5 min-w-0">
               <Calendar size={14} className="text-emerald-500 shrink-0" />
               Dự kiến về trong tháng này
             </span>
-            <span className="shrink-0 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+            <span className="shrink-0 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-300">
               Tháng {new Date().getMonth() + 1}
             </span>
           </div>
@@ -265,7 +264,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
             <FitAmount>+{formatCurrency(summary.totalExpectedThisMonth)}</FitAmount>
           </p>
           <p className="text-xs text-muted-foreground mt-2">
-            Từ {summary.activeCount} nguồn dòng tiền đang bật
+            Từ {sources.filter((s) => s.isActive).length} nguồn thu đang bật
           </p>
         </div>
 
@@ -295,7 +294,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
             </span>
             <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold text-muted-foreground">/ tháng</span>
           </div>
-          <p className="text-2xl font-black text-purple-600 dark:text-purple-400 tracking-tight min-w-0">
+          <p className="text-2xl font-black text-purple-600 tracking-tight min-w-0">
             <FitAmount>+{formatCurrency(summary.totalMonthlyInvestmentYield)}</FitAmount>
           </p>
           <p className="text-xs text-muted-foreground mt-2">
@@ -312,7 +311,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
             </span>
             <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold text-muted-foreground">/ tháng</span>
           </div>
-          <p className="text-2xl font-black text-blue-600 dark:text-blue-400 tracking-tight min-w-0">
+          <p className="text-2xl font-black text-blue-600 tracking-tight min-w-0">
             <FitAmount>+{formatCurrency(summary.totalMonthlyRental + summary.totalMonthlyOther)}</FitAmount>
           </p>
           <p className="text-xs text-muted-foreground mt-2">
@@ -320,8 +319,10 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
           </p>
         </div>
       </div>
+      </>
+      )}
 
-      {/* DÒNG TIỀN SẮP ĐẾN HẠN TRONG 30 NGÀY TỚI (UPCOMING TIMELINE) */}
+      {view === "overview" && (
       <div className="p-5 sm:p-6 rounded-2xl border border-border bg-card shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border pb-3">
           <div>
@@ -354,7 +355,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
         </div>
 
         {upcomingInflows.length === 0 ? (
-          <div className="text-center py-10 px-4 rounded-xl border border-dashed border-border/80 bg-slate-50/50 dark:bg-slate-900/30 space-y-2">
+          <div className="text-center py-10 px-4 rounded-xl border border-dashed border-border/80 bg-slate-50/50 space-y-2">
             <Calendar size={28} className="mx-auto text-muted-foreground opacity-60" />
             <p className="text-xs font-medium text-muted-foreground">
               Không có khoản dòng tiền hoặc hóa đơn nào dự kiến trong 30 ngày tới.
@@ -382,18 +383,18 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               );
 
               let badgeText = `${formatDate(nextDate)}`;
-              let badgeColor = "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
+              let badgeColor = "bg-slate-100 text-slate-700 ";
               if (diffDays === 0) {
                 badgeText = item.isBill ? "Đến hạn hôm nay 🔔" : "Hôm nay về 🎉";
                 badgeColor = item.isBill
-                  ? "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 font-bold animate-pulse"
-                  : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold animate-pulse";
+                  ? "bg-rose-100 text-rose-800 font-bold animate-pulse"
+                  : "bg-emerald-100 text-emerald-800 font-bold animate-pulse";
               } else if (diffDays === 1) {
                 badgeText = item.isBill ? "Hạn ngày mai" : "Ngày mai về";
-                badgeColor = "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 font-semibold";
+                badgeColor = "bg-amber-100 text-amber-800 font-semibold";
               } else if (diffDays < 0) {
                 badgeText = `Đã quá ${Math.abs(diffDays)} ngày`;
-                badgeColor = "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 font-bold";
+                badgeColor = "bg-rose-100 text-rose-800 font-bold";
               } else {
                 badgeText = `Còn ${diffDays} ngày (${nextDate.getDate()}/${nextDate.getMonth() + 1})`;
               }
@@ -429,7 +430,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                         {item.name}
                       </h4>
                       {item.investment && (
-                        <p className="text-[11px] text-purple-600 dark:text-purple-400 mt-0.5 font-medium flex items-center gap-1 truncate">
+                        <p className="text-[11px] text-purple-600 mt-0.5 font-medium flex items-center gap-1 truncate">
                           <span>📈 Khoản đầu tư:</span>
                           <strong>{item.investment.name}</strong>
                           {item.investment.ticker && ` (${item.investment.ticker})`}
@@ -482,17 +483,20 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
           </div>
         )}
       </div>
+      )}
 
-      {/* DANH SÁCH QUẢN LÝ CÁC NGUỒN DÒNG TIỀN (SOURCES MANAGER) */}
+      {view !== "overview" && (
       <div className="p-5 sm:p-6 rounded-2xl border border-border bg-card shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border pb-3">
           <div>
             <h3 className="font-bold text-base sm:text-lg text-foreground flex items-center gap-2">
               <Banknote size={18} className="text-primary shrink-0" />
-              <span>Danh Mục Dòng Tiền & Hóa Đơn Định Kỳ ({sources.length})</span>
+              <span>{isBillView ? "Hóa đơn cố định" : "Nguồn thu định kỳ"} ({sources.length})</span>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Cấu hình lương định kỳ, cổ tức đầu tư, cho thuê và hóa đơn cố định hàng tháng
+              {isBillView
+                ? `Tiền nhà, điện nước, trả góp... — khoảng ${formatCurrency(summary.totalMonthlyFixedBills ?? 0)} mỗi tháng`
+                : "Lương, cổ tức đầu tư, cho thuê và các khoản thu lặp lại"}
             </p>
           </div>
 
@@ -500,22 +504,31 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
           <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
+              onClick={() => openCreateModal(isBillView)}
+              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1 cursor-pointer"
+            >
+              <Plus size={14} /> {isBillView ? "Thêm hóa đơn" : "Thêm nguồn thu"}
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab("ALL")}
               className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "ALL"
                   ? "bg-primary text-primary-foreground"
-                  : "bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground"
+                  : "bg-slate-100 text-muted-foreground hover:text-foreground"
               }`}
             >
               Tất cả ({sources.length})
             </button>
+            {!isBillView && (
+            <>
             <button
               type="button"
               onClick={() => setActiveTab("SALARY")}
               className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "SALARY"
                   ? "bg-emerald-600 text-white"
-                  : "bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground"
+                  : "bg-slate-100 text-muted-foreground hover:text-foreground"
               }`}
             >
               Lương
@@ -526,7 +539,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "INVESTMENT_DIVIDEND"
                   ? "bg-purple-600 text-white"
-                  : "bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground"
+                  : "bg-slate-100 text-muted-foreground hover:text-foreground"
               }`}
             >
               Đầu tư
@@ -537,29 +550,20 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "RENTAL"
                   ? "bg-blue-600 text-white"
-                  : "bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground"
+                  : "bg-slate-100 text-muted-foreground hover:text-foreground"
               }`}
             >
               Cho thuê
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("BILL")}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                activeTab === "BILL"
-                  ? "bg-rose-600 text-white"
-                  : "bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              🧾 Hóa đơn ({sources.filter((s) => s.isBill).length})
-            </button>
+            </>
+            )}
             <button
               type="button"
               onClick={() => setActiveTab("PAUSED")}
               className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "PAUSED"
                   ? "bg-slate-700 text-white"
-                  : "bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground"
+                  : "bg-slate-100 text-muted-foreground hover:text-foreground"
               }`}
             >
               Tạm dừng ({sources.filter((s) => !s.isActive).length})
@@ -572,7 +576,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
             <p>Chưa có mục nào trong phân loại này.</p>
             <button
               type="button"
-              onClick={() => openCreateModal(activeTab === "BILL")}
+              onClick={() => openCreateModal(isBillView)}
               className="font-bold text-primary hover:underline cursor-pointer"
             >
               + Thêm mới ngay
@@ -593,8 +597,8 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                   key={source.id}
                   className={`p-4 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                     source.isActive
-                      ? "border-border/80 bg-slate-50/50 dark:bg-slate-900/30 hover:bg-slate-50 dark:hover:bg-slate-900/60"
-                      : "border-border/40 bg-slate-100/40 dark:bg-slate-900/10 opacity-70"
+                      ? "border-border/80 bg-slate-50/50 hover:bg-slate-50"
+                      : "border-border/40 bg-slate-100/40 opacity-70"
                   }`}
                 >
                   <div className="flex items-start gap-3 min-w-0">
@@ -623,11 +627,11 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                         >
                           {conf.label}
                         </span>
-                        <span className="text-[10px] text-muted-foreground px-2 py-0.5 rounded-full bg-slate-200/60 dark:bg-slate-800">
+                        <span className="text-[10px] text-muted-foreground px-2 py-0.5 rounded-full bg-slate-200/60">
                           {FREQUENCY_LABELS[source.frequency] || source.frequency}
                         </span>
                         {!source.isActive && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 ">
                             ⏸ Đang tạm dừng
                           </span>
                         )}
@@ -644,7 +648,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                           </span>
                         )}
                         {source.investment && (
-                          <span className="text-purple-600 dark:text-purple-400 font-medium">
+                          <span className="text-purple-600 font-medium">
                             Từ đầu tư: <strong>{source.investment.name}</strong>
                           </span>
                         )}
@@ -691,8 +695,8 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                         }}
                         className={`p-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                           source.isActive
-                            ? "text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
-                            : "text-muted-foreground hover:bg-slate-200 dark:hover:bg-slate-800"
+                            ? "text-emerald-600 hover:bg-emerald-50"
+                            : "text-muted-foreground hover:bg-slate-200"
                         }`}
                         title={source.isActive ? "Bấm để tạm dừng" : "Bấm để kích hoạt lại"}
                       >
@@ -703,7 +707,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                       <button
                         type="button"
                         onClick={() => openEditModal(source)}
-                        className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-slate-100 transition-colors cursor-pointer"
                         title="Chỉnh sửa"
                       >
                         <Pencil size={14} />
@@ -713,7 +717,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                       <button
                         type="button"
                         onClick={() => setDeleteTargetId(source.id)}
-                        className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                         title="Xóa"
                       >
                         <Trash2 size={14} />
@@ -726,16 +730,11 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
           </div>
         )}
       </div>
+      )}
 
       {/* MODAL THÊM / SỬA NGUỒN DÒNG TIỀN HOẶC HÓA ĐƠN ĐỊNH KỲ */}
-      {mounted && isFormOpen && typeof document !== "undefined" && createPortal(
-        <DialogA11y onClose={() => setIsFormOpen(false)}>
-<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-backdrop-in">
-          <div
-            className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain animate-scale-in"
-            role="dialog"
-            aria-modal="true"
-          >
+      {mounted && isFormOpen && (
+        <ModalFrame onClose={() => setIsFormOpen(false)} className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain">
             <div className="flex justify-between items-center gap-2 border-b border-border pb-3">
               <div className="min-w-0">
                 <h3 className="font-bold text-base sm:text-lg text-foreground flex items-center gap-2">
@@ -755,7 +754,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               <button
                 type="button"
                 onClick={() => setIsFormOpen(false)}
-                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 ✕
               </button>
@@ -779,7 +778,13 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                   return;
                 }
 
+                if (formAutoPost && !formWalletId) {
+                  toast.warning("Chọn ví để tự ghi giao dịch");
+                  return;
+                }
+
                 const fd = new FormData();
+                fd.set("autoPost", String(formAutoPost));
                 fd.set("name", formName.trim());
                 fd.set("amount", String(formAmount));
                 fd.set("type", formIsBill ? "OTHER" : formType);
@@ -827,7 +832,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               className="space-y-4"
             >
               {/* Chuyển đổi Thu nhập định kỳ vs Hóa đơn định kỳ */}
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-border">
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 border border-border">
                 <button
                   type="button"
                   onClick={() => {
@@ -958,7 +963,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               </div>
 
               {/* Ngày nhận / thanh toán */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-border">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end p-3.5 rounded-xl bg-slate-50 border border-border">
                 {formFrequency === "MONTHLY" && (
                   <div>
                     <label className="block text-xs font-semibold text-muted-foreground mb-1">
@@ -1031,6 +1036,11 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                 )}
               </div>
 
+              <label className="flex items-start gap-2.5 text-sm cursor-pointer">
+                <input type="checkbox" checked={formAutoPost} onChange={(e) => setFormAutoPost(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary" />
+                <span>Tự ghi giao dịch với số tiền này khi đến ngày</span>
+              </label>
+
               {/* Ghi chú */}
               <div>
                 <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
@@ -1055,7 +1065,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                   type="button"
                   disabled={isPending}
                   onClick={() => setIsFormOpen(false)}
-                  className="px-4 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   Hủy
                 </button>
@@ -1077,21 +1087,12 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-</DialogA11y>,
-        document.body
+          </ModalFrame>
       )}
 
       {/* MODAL 1-CLICK: GHI NHẬN TIỀN VỀ HOẶC THANH TOÁN HÓA ĐƠN */}
-      {mounted && collectTarget && typeof document !== "undefined" && createPortal(
-        <DialogA11y onClose={() => setCollectTarget(null)}>
-<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-backdrop-in">
-          <div
-            className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain animate-scale-in"
-            role="dialog"
-            aria-modal="true"
-          >
+      {mounted && collectTarget && (
+        <ModalFrame onClose={() => setCollectTarget(null)} className="bg-card border border-border shadow-2xl rounded-2xl max-w-md p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain">
             <div className="flex justify-between items-start gap-2 border-b border-border pb-3">
               <div className="min-w-0">
                 <h3 className="font-bold text-base sm:text-lg text-foreground flex items-center gap-2">
@@ -1111,7 +1112,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               <button
                 type="button"
                 onClick={() => setCollectTarget(null)}
-                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 ✕
               </button>
@@ -1141,9 +1142,9 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                 startTransition(async () => {
                   try {
                     const res = await collectCashFlow(fd);
-                    if (res?.error || !res?.actualAmount) {
+                    if ("error" in res) {
                       toast.error(
-                        typeof res?.error === "string" ? res.error : "Không thể thực hiện giao dịch. Vui lòng thử lại."
+                        typeof res.error === "string" ? res.error : "Không thể thực hiện giao dịch. Vui lòng thử lại."
                       );
                     } else {
                       toast.success(
@@ -1227,8 +1228,8 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
               <div
                 className={`p-3 rounded-xl border text-xs space-y-1 ${
                   collectTarget.isBill
-                    ? "bg-rose-50/70 dark:bg-rose-950/30 border-rose-200/80 text-rose-800 dark:text-rose-200"
-                    : "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200/80 text-emerald-800 dark:text-emerald-200"
+                    ? "bg-rose-50/70 border-rose-200/80 text-rose-800"
+                    : "bg-emerald-50/70 border-emerald-200/80 text-emerald-800"
                 }`}
               >
                 <p className="font-bold flex items-center gap-1.5">
@@ -1246,7 +1247,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                   type="button"
                   disabled={isPending}
                   onClick={() => setCollectTarget(null)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   Hủy
                 </button>
@@ -1268,10 +1269,7 @@ export function CashFlowManager({ sourcesData }: CashFlowManagerProps) {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-</DialogA11y>,
-        document.body
+          </ModalFrame>
       )}
 
       {/* CONFIRM DELETE DIALOG */}

@@ -2,6 +2,7 @@
 // KHÔNG đặt trong file "use server": hàm nhận userId làm tham số nên nếu là server action,
 // client có thể gọi trực tiếp với userId của người khác.
 import { db } from "@/lib/db";
+import { rolloverAmount as carryOver } from "@/lib/budget-insights";
 import { isTransfer, percentOf } from "@/lib/finance";
 
 export interface EnrichedBudgetItem {
@@ -24,6 +25,9 @@ export interface EnrichedBudgetItem {
     color: string;
     icon: string | null;
     type: string;
+    budgetGroup?: string | null;
+    rolloverMode?: string;
+    rolloverCap?: number | string | null;
   } | null;
 }
 
@@ -147,6 +151,7 @@ export async function getAutoRolloverBudgets(
     const endYM = Math.max(lastConfiguredYM, autoInheritTargetYM);
     const catInfo = list[0].category ? serializeData(list[0].category) : null;
 
+    const cap = list[0].category?.rolloverCap == null ? null : Number(list[0].category.rolloverCap);
     let lastBaseLimit = Number(list[0].limitAmount);
     let prevEffectiveLimit = 0;
     let prevSpent = 0;
@@ -160,13 +165,19 @@ export async function getAutoRolloverBudgets(
       if (dbRecord) {
         lastBaseLimit = Number(dbRecord.limitAmount);
       }
+      // Hạn mức 0 = mốc "dừng ngân sách từ tháng này": không kế thừa, không cộng dồn, cho tới lần đặt lại
+      if (lastBaseLimit <= 0) {
+        hasPrev = false;
+        continue;
+      }
 
       const baseLimit = lastBaseLimit;
-      const rolloverAmount = hasPrev ? Math.max(0, prevEffectiveLimit - prevSpent) : 0;
-      const effectiveLimit = baseLimit + rolloverAmount;
+      const rolloverAmount = hasPrev ? carryOver(prevEffectiveLimit, prevSpent, list[0].category?.rolloverMode, cap) : 0;
+      // Trừ dần phần vượt tháng trước (chế độ FULL) nhưng không để hạn mức âm
+      const effectiveLimit = Math.max(0, baseLimit + rolloverAmount);
       const spent = spentCatMonthMap.get(`${catId}_${y}_${m}`) ?? 0;
       const remaining = effectiveLimit - spent;
-      const percent = percentOf(spent, effectiveLimit);
+      const percent = effectiveLimit > 0 ? percentOf(spent, effectiveLimit) : spent > 0 ? 100 : 0;
 
       const prevMonth = m === 1 ? 12 : m - 1;
       const prevYear = m === 1 ? y - 1 : y;

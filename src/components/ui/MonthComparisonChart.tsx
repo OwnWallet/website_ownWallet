@@ -14,15 +14,17 @@ import { formatCurrency, formatMetric } from "@/lib/utils";
 
 interface MonthData {
   month: string;
+  period: string;
   income: number;
   expense: number;
 }
 
 interface Props {
   data: MonthData[];
+  onSelect?: (item: MonthData, type: "INCOME" | "EXPENSE") => void;
 }
 
-export function MonthComparisonChart({ data }: Props) {
+export function MonthComparisonChart({ data, onSelect }: Props) {
   if (data.length === 0) {
     return (
       <div className="h-[280px] flex items-center justify-center text-muted-foreground text-sm border border-dashed rounded-xl border-border">
@@ -59,14 +61,14 @@ export function MonthComparisonChart({ data }: Props) {
               fontSize: "12px",
               color: "#0f172a",
             }}
-            formatter={(value: any) => [formatCurrency(Number(value)), ""]}
+            formatter={(value: any, name: any) => [formatCurrency(Number(value)), name === "income" ? "Thu nhập" : "Chi tiêu"]}
           />
           <Legend
             wrapperStyle={{ fontSize: "12px", paddingTop: "10px" }}
             formatter={(val) => (val === "income" ? "Thu nhập" : "Chi tiêu")}
           />
-          <Bar dataKey="income" name="income" fill="#059669" radius={[6, 6, 0, 0]} maxBarSize={36} />
-          <Bar dataKey="expense" name="expense" fill="#e11d48" radius={[6, 6, 0, 0]} maxBarSize={36} />
+          <Bar dataKey="income" name="income" fill="#059669" radius={[6, 6, 0, 0]} maxBarSize={36} cursor={onSelect ? "pointer" : undefined} onClick={(bar: any) => bar?.payload && onSelect?.(bar.payload, "INCOME")} />
+          <Bar dataKey="expense" name="expense" fill="#e11d48" radius={[6, 6, 0, 0]} maxBarSize={36} cursor={onSelect ? "pointer" : undefined} onClick={(bar: any) => bar?.payload && onSelect?.(bar.payload, "EXPENSE")} />
         </BarChart>
       </ResponsiveContainer>
     </div>

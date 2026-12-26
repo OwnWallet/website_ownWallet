@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { evidenceViewPath } from "@/lib/evidence";
+import { tagsByTransaction } from "@/lib/tags-db";
 import { serializeData } from "@/lib/utils";
 import { notFound, redirect } from "next/navigation";
 import { EditTransactionForm } from "./edit-form";
@@ -16,7 +17,7 @@ export default async function EditTransactionPage({ params }: Props) {
 
   const { id } = await params;
 
-  const [transaction, categories, goals, rawWallets] = await Promise.all([
+  const [transaction, categories, goals, rawWallets, { tags, byTx }] = await Promise.all([
     db.orm.public.Transaction
       .where({ id, userId })
       .first(),
@@ -32,6 +33,7 @@ export default async function EditTransactionPage({ params }: Props) {
       .where({ userId })
       .orderBy((w) => w.createdAt.asc())
       .all(),
+    tagsByTransaction(userId),
   ]);
 
   if (!transaction) {
@@ -45,7 +47,10 @@ export default async function EditTransactionPage({ params }: Props) {
         // Không gửi ảnh / khóa lưu trữ xuống trình duyệt, chỉ gửi đường dẫn xem ảnh
         evidenceUrl: transaction.evidenceUrl ? evidenceViewPath(transaction.id) : null,
       })}
-      categories={serializeData(categories)}
+      // Danh mục đã ẩn chỉ hiện khi giao dịch này đang dùng nó
+      categories={serializeData((categories as any[]).filter((c) => !c.isHidden || c.id === transaction.categoryId))}
+      labels={(byTx.get(id) ?? []).map((t) => t.name)}
+      labelNames={tags.map((t) => t.name)}
       goals={serializeData(goals)}
       wallets={serializeData(rawWallets)}
     />

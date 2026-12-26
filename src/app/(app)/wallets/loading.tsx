@@ -1,0 +1,11 @@
+import { CardGridSkeleton, KpiRowSkeleton, PageHeaderSkeleton } from "@/components/ui/route-skeletons";
+
+export default function WalletsLoading() {
+  return (
+    <div className="space-y-6 w-full">
+      <PageHeaderSkeleton />
+      <KpiRowSkeleton cols={3} />
+      <CardGridSkeleton count={6} />
+    </div>
+  );
+}

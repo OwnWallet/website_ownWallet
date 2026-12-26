@@ -1,110 +1,34 @@
-import { PageHeader } from "@/components/layout/PageHeader";
-import { pageTitle } from "@/lib/navigation";
-import { auth } from "@/lib/auth";
-import { redirect } from "next/navigation";
 import Link from "next/link";
-import { getCashFlowData } from "@/actions/income";
-import { getCashFlowSources } from "@/actions/cash-flow";
+import type { getCashFlowData } from "@/actions/income";
+import type { getCashFlowSources } from "@/actions/cash-flow";
 import { CashFlowManager } from "./cash-flow-manager";
 import { RecurringSuggestions, type RecurringItem } from "./recurring-suggestions";
-import { loadRecurringPatterns, buildRecurringItems } from "@/lib/recurring-db";
 import { formatCurrency, formatCurrencyCompact, formatMetric } from "@/lib/utils";
 import { FitAmount } from "@/components/ui/fit-amount";
 import {
-  Banknote,
-  Wallet,
   ArrowDownRight,
   ArrowUpRight,
   AlertTriangle,
   Lightbulb,
   CheckCircle2,
-  Plus,
   ArrowRight,
-  HandCoins,
   Receipt,
   Layers,
 } from "lucide-react";
 
-export const metadata = {
-  title: pageTitle("/income"),
-  description: "Dòng tiền tương lai (tiền lương, đầu tư sinh dòng tiền), vị thế tiền mặt & đệm an toàn tài chính",
-};
-
-export default async function CashFlowPage() {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/login");
-
-  let data: Awaited<ReturnType<typeof getCashFlowData>>;
-  let sourcesData: Awaited<ReturnType<typeof getCashFlowSources>>;
-  let recurringItems: RecurringItem[] = [];
-
-  try {
-    const [fetchedData, fetchedSources] = await Promise.all([
-      getCashFlowData(),
-      getCashFlowSources(),
-    ]);
-    data = fetchedData;
-    sourcesData = fetchedSources;
-
-    // Phát hiện khoản lặp lại là tính năng phụ — lỗi không làm hỏng trang
-    try {
-      const patterns = await loadRecurringPatterns(session.user.id);
-      const categoryNameById = new Map<string, string>(
-        (sourcesData.categories as any[]).map((c) => [c.id, c.name])
-      );
-      recurringItems = buildRecurringItems(patterns, sourcesData.sources as any[], categoryNameById);
-    } catch (err) {
-      console.error("Failed to detect recurring transactions:", err);
-    }
-  } catch (error) {
-    console.error("Failed to fetch cash flow data:", error);
-    return (
-      <div className="empty-state py-12">
-        <span className="empty-state-icon text-3xl">⚠️</span>
-        <p className="empty-state-title text-rose-600 font-bold mt-2">
-          Không thể tải dữ liệu dòng tiền. Vui lòng thử lại sau.
-        </p>
-      </div>
-    );
-  }
-
+export function OverviewTab({
+  data,
+  sourcesData,
+  recurringItems,
+}: {
+  data: Awaited<ReturnType<typeof getCashFlowData>>;
+  sourcesData: Awaited<ReturnType<typeof getCashFlowSources>>;
+  recurringItems: RecurringItem[];
+}) {
   const totalAllCash = data.totalLiquidCash + data.totalSavingsAndEmergency;
 
   return (
-    <div className="space-y-7 animate-fade-in w-full pb-12">
-      {/* Page Header */}
-      <PageHeader
-        icon={Banknote}
-        title={pageTitle("/income")}
-        subtitle="Kế hoạch dòng tiền tương lai (lương, cổ tức đầu tư), thanh khoản & đệm sinh tồn tài chính"
-        iconClassName="bg-gradient-to-br from-emerald-500 to-teal-600"
-        actions={
-          <>
-            <Link
-            href="/wallets"
-            className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-border bg-card hover:bg-slate-100 dark:hover:bg-slate-800 text-foreground transition-all shadow-2xs flex items-center gap-1.5"
-          >
-            <Wallet size={14} className="text-muted-foreground" />
-            <span>Ví & Tài khoản</span>
-          </Link>
-          <Link
-            href="/debts"
-            className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-border bg-card hover:bg-slate-100 dark:hover:bg-slate-800 text-foreground transition-all shadow-2xs flex items-center gap-1.5"
-          >
-            <HandCoins size={14} className="text-amber-500" />
-            <span>Sổ nợ</span>
-          </Link>
-          <Link
-            href="/transactions/new"
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-sm flex items-center gap-1.5"
-          >
-            <Plus size={14} />
-            <span>Ghi thu / chi</span>
-          </Link>
-          </>
-        }
-      />
-
+    <div className="space-y-7">
       {/* Banner Vị Thế Tiền Mặt Ròng Sau Bù Trừ Nợ & Dòng Tiền Tương Lai */}
       <div className="rounded-2xl p-5 sm:p-6 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 text-white shadow-xl border border-slate-800 relative overflow-hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
@@ -154,7 +78,7 @@ export default async function CashFlowPage() {
 
       {/* KHỐI TRỌNG TÂM: QUẢN TRỊ DÒNG TIỀN TƯƠNG LAI (LƯƠNG, CỔ TỨC ĐẦU TƯ, THUÊ NHÀ) */}
       <div className="space-y-4">
-        <CashFlowManager sourcesData={sourcesData} />
+        <CashFlowManager sourcesData={sourcesData} view="overview" />
         <RecurringSuggestions items={recurringItems} />
       </div>
 
@@ -179,7 +103,7 @@ export default async function CashFlowPage() {
 
           <div className="space-y-3">
             {/* Cấp 1 */}
-            <div className="p-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/40 dark:bg-emerald-950/20 flex items-center justify-between gap-2">
+            <div className="p-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/40 flex items-center justify-between gap-2">
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 shrink-0 rounded-full bg-emerald-500"></span>
@@ -187,13 +111,13 @@ export default async function CashFlowPage() {
                 </div>
                 <p className="text-[11px] text-muted-foreground">Ví tiền, tài khoản thanh toán ({data.wallets.filter((w) => w.tier === "INSTANT").length} tài khoản)</p>
               </div>
-              <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+              <p className="text-sm font-bold text-emerald-700 shrink-0 whitespace-nowrap">
                 {formatCurrency(data.liquidityTiers.tier1Instant)}
               </p>
             </div>
 
             {/* Cấp 2 */}
-            <div className="p-3.5 rounded-xl border border-purple-200/80 bg-purple-50/40 dark:bg-purple-950/20 flex items-center justify-between gap-2">
+            <div className="p-3.5 rounded-xl border border-purple-200/80 bg-purple-50/40 flex items-center justify-between gap-2">
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 shrink-0 rounded-full bg-purple-500"></span>
@@ -201,13 +125,13 @@ export default async function CashFlowPage() {
                 </div>
                 <p className="text-[11px] text-muted-foreground">Ví tiết kiệm, quỹ khẩn cấp và tiền đã nạp vào mục tiêu</p>
               </div>
-              <p className="text-sm font-bold text-purple-700 dark:text-purple-300 shrink-0 whitespace-nowrap">
+              <p className="text-sm font-bold text-purple-700 shrink-0 whitespace-nowrap">
                 {formatCurrency(data.liquidityTiers.tier2Savings)}
               </p>
             </div>
 
             {/* Cấp 3 */}
-            <div className="p-3.5 rounded-xl border border-blue-200/80 bg-blue-50/40 dark:bg-blue-950/20 flex items-center justify-between gap-2">
+            <div className="p-3.5 rounded-xl border border-blue-200/80 bg-blue-50/40 flex items-center justify-between gap-2">
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 shrink-0 rounded-full bg-blue-500"></span>
@@ -215,13 +139,13 @@ export default async function CashFlowPage() {
                 </div>
                 <p className="text-[11px] text-muted-foreground">Khoản người khác nợ (Thu hồi theo sổ nợ)</p>
               </div>
-              <p className="text-sm font-bold text-blue-700 dark:text-blue-300 shrink-0 whitespace-nowrap">
+              <p className="text-sm font-bold text-blue-700 shrink-0 whitespace-nowrap">
                 {formatCurrency(data.liquidityTiers.tier3Receivables)}
               </p>
             </div>
 
             {/* Cấp 4 */}
-            <div className="p-3.5 rounded-xl border border-amber-200/80 bg-amber-50/40 dark:bg-amber-950/20 flex items-center justify-between gap-2">
+            <div className="p-3.5 rounded-xl border border-amber-200/80 bg-amber-50/40 flex items-center justify-between gap-2">
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 shrink-0 rounded-full bg-amber-500"></span>
@@ -229,7 +153,7 @@ export default async function CashFlowPage() {
                 </div>
                 <p className="text-[11px] text-muted-foreground">Cổ phiếu, vàng, crypto ({sourcesData.investments.length} danh mục)</p>
               </div>
-              <p className="text-sm font-bold text-amber-700 dark:text-amber-300 shrink-0 whitespace-nowrap">
+              <p className="text-sm font-bold text-amber-700 shrink-0 whitespace-nowrap">
                 {formatCurrency(data.liquidityTiers.tier4Investments)}
               </p>
             </div>
@@ -246,7 +170,7 @@ export default async function CashFlowPage() {
                 </Link>
               </div>
 
-              <div className="h-3 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden flex shadow-2xs">
+              <div className="h-3 w-full bg-slate-200 rounded-full overflow-hidden flex shadow-2xs">
                 {data.wallets.map((w) => (
                   <div
                     key={w.id}
@@ -289,8 +213,8 @@ export default async function CashFlowPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-xl min-w-0 overflow-hidden bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+              <div className="p-3.5 rounded-xl min-w-0 overflow-hidden bg-emerald-50/60 border border-emerald-200/80 space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700">
                   <ArrowDownRight size={14} className="shrink-0" />
                   <span>Dòng tiền vào TB</span>
                 </div>
@@ -300,8 +224,8 @@ export default async function CashFlowPage() {
                 <p className="text-[10px] text-muted-foreground">Thực tế 3 tháng gần nhất</p>
               </div>
 
-              <div className="p-3.5 rounded-xl min-w-0 overflow-hidden bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/80 space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-rose-700 dark:text-rose-300">
+              <div className="p-3.5 rounded-xl min-w-0 overflow-hidden bg-rose-50/60 border border-rose-200/80 space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-rose-700">
                   <ArrowUpRight size={14} className="shrink-0" />
                   <span>Mức chi tiêu TB</span>
                 </div>
@@ -312,7 +236,7 @@ export default async function CashFlowPage() {
               </div>
             </div>
 
-            <div className="p-4 rounded-xl border border-border bg-slate-50/50 dark:bg-slate-900/40 space-y-2.5">
+            <div className="p-4 rounded-xl border border-border bg-slate-50/50 space-y-2.5">
               <div className="flex flex-wrap justify-between items-center gap-x-2 gap-y-0.5 text-xs">
                 <span className="text-muted-foreground">Dòng tiền dôi dư ròng (Net FCF):</span>
                 <strong
@@ -343,7 +267,7 @@ export default async function CashFlowPage() {
 
             <div className="space-y-2.5">
               {data.insights.length === 0 ? (
-                <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 text-xs flex items-center gap-2 text-emerald-800 dark:text-emerald-200">
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs flex items-center gap-2 text-emerald-800">
                   <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
                   <span>Dòng tiền của bạn đang ở trạng thái cân bằng rất tốt!</span>
                 </div>
@@ -353,10 +277,10 @@ export default async function CashFlowPage() {
                     key={idx}
                     className={`p-3 rounded-xl border text-xs space-y-0.5 ${
                       insight.type === "warning"
-                        ? "bg-rose-50/70 dark:bg-rose-950/30 border-rose-200/80 text-rose-950 dark:text-rose-200"
+                        ? "bg-rose-50/70 border-rose-200/80 text-rose-950"
                         : insight.type === "success"
-                        ? "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200/80 text-emerald-950 dark:text-emerald-200"
-                        : "bg-amber-50/70 dark:bg-amber-950/30 border-amber-200/80 text-amber-950 dark:text-amber-200"
+                        ? "bg-emerald-50/70 border-emerald-200/80 text-emerald-950"
+                        : "bg-amber-50/70 border-amber-200/80 text-amber-950"
                     }`}
                   >
                     <p className="font-bold flex items-center gap-1.5">

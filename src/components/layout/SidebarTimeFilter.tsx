@@ -169,7 +169,7 @@ export function SidebarTimeFilter({ isCollapsed = false, onClose }: Props) {
             className={cn(
               "py-1.5 px-2 rounded-lg text-xs font-semibold transition-all cursor-pointer text-center",
               currentMonth === thisMonth && currentYear === thisYear
-                ? "bg-orange-500 text-white shadow-2xs font-bold"
+                ? "bg-primary text-primary-foreground shadow-2xs font-bold"
                 : variant === "dark"
                 ? "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white border border-white/10"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200"
@@ -184,7 +184,7 @@ export function SidebarTimeFilter({ isCollapsed = false, onClose }: Props) {
             className={cn(
               "py-1.5 px-2 rounded-lg text-xs font-semibold transition-all cursor-pointer text-center",
               currentMonth === lastMonthNum && currentYear === lastMonthYear
-                ? "bg-orange-500 text-white shadow-2xs font-bold"
+                ? "bg-primary text-primary-foreground shadow-2xs font-bold"
                 : variant === "dark"
                 ? "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white border border-white/10"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200"
@@ -199,7 +199,7 @@ export function SidebarTimeFilter({ isCollapsed = false, onClose }: Props) {
             className={cn(
               "py-1.5 px-2 rounded-lg text-xs font-semibold transition-all cursor-pointer text-center",
               currentMonth === "ALL" && currentYear === thisYear
-                ? "bg-orange-500 text-white shadow-2xs font-bold"
+                ? "bg-primary text-primary-foreground shadow-2xs font-bold"
                 : variant === "dark"
                 ? "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white border border-white/10"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200"

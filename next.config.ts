@@ -32,6 +32,10 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "10mb",
     },
   },
+  async redirects() {
+    // Trang cũ đã gộp vào "Dòng tiền"; tham số month / year / wallet được Next giữ nguyên
+    return [{ source: "/subscriptions", destination: "/income?tab=costs", permanent: false }];
+  },
   async headers() {
     return [
       {

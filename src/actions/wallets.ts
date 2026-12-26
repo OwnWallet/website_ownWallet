@@ -1,23 +1,14 @@
 "use server";
 
-import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { walletStatsDb } from "@/lib/tx-aggregates";
+import { getWalletsForUser } from "@/lib/wallets-db";
 import { z } from "zod";
-import { serializeData, toDate, toInstant } from "@/lib/utils";
+import { toInstant } from "@/lib/utils";
 import { TRANSFER_CATEGORY_NAME } from "@/lib/finance";
-import {
-  getCreditDebt,
-  getCreditUtilization,
-  getInstallmentProgress,
-  getStatementSummary,
-  getWalletKind,
-  type CardTx,
-  type InstallmentLike,
-} from "@/lib/credit-card";
-import { fromCents, subMoney, sumMoney, toCents } from "@/lib/money";
+import { getWalletKind } from "@/lib/credit-card";
+import { CURRENCIES, isForeign } from "@/lib/currency";
 import { ActionError, actionErrorMessage, lockUser } from "@/lib/optimistic-update";
 import { getOrCreateTransferCategory } from "@/lib/transfer-category";
 
@@ -31,6 +22,9 @@ const WalletSchema = z
     bankName: z.string().max(50).optional().nullable(),
     accountNumber: z.string().max(50).optional().nullable(),
     balance: z.coerce.number().default(0),
+    currency: z.enum(CURRENCIES).default("VND"),
+    /** Số dư ban đầu theo ngoại tệ; balance là số quy đổi ra đồng */
+    openingOriginal: z.preprocess(emptyToUndefined, z.coerce.number().optional()),
     // Thẻ tín dụng: nhập dư nợ hiện tại (số dương) thay cho số dư ban đầu.
     openingDebt: z.preprocess(emptyToUndefined, z.coerce.number().min(0, "Dư nợ không hợp lệ").optional()),
     creditLimit: z.preprocess(emptyToUndefined, z.coerce.number().min(0, "Hạn mức không hợp lệ").optional()),
@@ -68,6 +62,8 @@ function toWalletRecord(data: WalletInput) {
     bankName: data.type === "CASH" ? "CASH" : data.bankName || null,
     accountNumber: data.type === "CASH" ? null : data.accountNumber || null,
     balance: String(balance),
+    currency: isCredit ? "VND" : data.currency,
+    openingOriginal: !isCredit && isForeign(data.currency) && data.openingOriginal !== undefined ? String(data.openingOriginal) : null,
     creditLimit: isCredit && data.creditLimit ? String(data.creditLimit) : null,
     statementDay: isCredit ? data.statementDay ?? null : null,
     paymentDueDay: isCredit ? data.paymentDueDay ?? null : null,
@@ -93,120 +89,6 @@ export async function getWallets() {
   const userId = await getUserId();
   return getWalletsForUser(userId);
 }
-
-/**
- * Dùng chung trong 1 request (layout + page cùng gọi getWallets) — chỉ tính 1 lần.
- * Số dư tính bằng SQL GROUP BY thay vì tải toàn bộ lịch sử giao dịch về JS.
- */
-const getWalletsForUser = cache(async (userId: string) => {
-  const rawWallets = (await db.orm.public.Wallet
-    .where((w) => w.userId.eq(userId))
-    .orderBy((w) => w.createdAt.asc())
-    .all()) as any[];
-
-  // Chỉ thẻ tín dụng mới cần danh sách giao dịch chi tiết (để tính kỳ sao kê)
-  const creditIds = rawWallets.filter((w) => getWalletKind(w) === "CREDIT").map((w) => w.id as string);
-
-  const [walletStats, cardTxRows, installments] = await Promise.all([
-    walletStatsDb(userId),
-    creditIds.length > 0
-      ? db.orm.public.Transaction
-          .select("amount", "type", "walletId", "recordedAt")
-          .where((t) => t.userId.eq(userId))
-          .where((t: any) => t.walletId.in(creditIds))
-          .all()
-      : Promise.resolve([]),
-    creditIds.length > 0
-      ? db.orm.public.CardInstallment.where((i) => i.userId.eq(userId)).all()
-      : Promise.resolve([]),
-  ]);
-
-  // Giao dịch & trả góp theo từng thẻ tín dụng (để tính kỳ sao kê).
-  const cardTxs = new Map<string, CardTx[]>();
-  const now = new Date();
-  for (const t of cardTxRows as any[]) {
-    if (!t.walletId) continue;
-    if (!cardTxs.has(t.walletId)) cardTxs.set(t.walletId, []);
-    cardTxs.get(t.walletId)!.push({ amount: Number(t.amount), type: t.type, recordedAt: toDate(t.recordedAt) });
-  }
-  const cardInstallments = new Map<string, InstallmentLike[]>();
-  for (const i of installments as any[]) {
-    if (!cardInstallments.has(i.walletId)) cardInstallments.set(i.walletId, []);
-    cardInstallments.get(i.walletId)!.push({
-      principal: Number(i.principal),
-      months: Number(i.months),
-      feeAmount: Number(i.feeAmount),
-      startDate: toDate(i.startDate),
-    });
-  }
-
-  // No auto-seeding: a user with no wallets sees an empty state, and
-  // unassigned transactions stay unassigned.
-  const wallets = rawWallets;
-
-  // income/expense are REAL flows (transfers excluded). Transfers are tracked
-  // separately because they still move this wallet's balance. (Đơn vị: xu)
-  type Stat = { income: number; expense: number; transferIn: number; transferOut: number; txCount: number };
-  const emptyStat = (): Stat => ({ income: 0, expense: 0, transferIn: 0, transferOut: 0, txCount: 0 });
-
-  const walletsWithStats = wallets.map((w: any) => {
-    const stat = walletStats.get(w.id) || emptyStat();
-    const currentBalance = fromCents(
-      toCents(w.balance) + stat.income - stat.expense + stat.transferIn - stat.transferOut
-    );
-    const kind = getWalletKind(w);
-    let credit = null;
-    if (kind === "CREDIT") {
-      const creditLimit = Number(w.creditLimit ?? 0);
-      const creditDebt = getCreditDebt(currentBalance);
-      const insts = cardInstallments.get(w.id) || [];
-      const summary = getStatementSummary(
-        { initialBalance: Number(w.balance), statementDay: w.statementDay, paymentDueDay: w.paymentDueDay },
-        cardTxs.get(w.id) || [],
-        insts,
-        now
-      );
-      const activeInstallments = insts
-        .map((i) => getInstallmentProgress(i, w.statementDay, now))
-        .filter((p) => !p.isCompleted);
-      credit = {
-        creditLimit,
-        creditDebt,
-        availableCredit: subMoney(creditLimit, creditDebt),
-        utilization: getCreditUtilization(creditDebt, creditLimit),
-        activeInstallmentCount: activeInstallments.length,
-        installmentRemaining: sumMoney(activeInstallments.map((p) => p.remainingAmount)),
-        statement: {
-          lastStatementDate: summary.lastStatementDate.toISOString(),
-          nextStatementDate: summary.nextStatementDate.toISOString(),
-          dueDate: summary.dueDate.toISOString(),
-          daysUntilDue: summary.daysUntilDue,
-          daysUntilNextStatement: summary.daysUntilNextStatement,
-          statementAmount: summary.statementAmount,
-          paidSinceStatement: summary.paidSinceStatement,
-          remainingDue: summary.remainingDue,
-          installmentDueThisStatement: summary.installmentDueThisStatement,
-          status: summary.status,
-        },
-      };
-    }
-    return {
-      ...w,
-      type: kind,
-      creditLimit: w.creditLimit != null ? Number(w.creditLimit) : null,
-      credit,
-      balance: Number(w.balance),
-      currentBalance,
-      income: fromCents(stat.income),
-      expense: fromCents(stat.expense),
-      transferIn: fromCents(stat.transferIn),
-      transferOut: fromCents(stat.transferOut),
-      txCount: stat.txCount,
-    };
-  });
-
-  return serializeData(walletsWithStats);
-});
 
 export async function createWallet(formData: FormData) {
   const userId = await getUserId();
@@ -306,6 +188,8 @@ const TransferSchema = z.object({
   toWalletId: z.string().min(1, "Vui lòng chọn ví đích"),
   amount: z.coerce.number().positive("Số tiền chuyển phải lớn hơn 0"),
   fee: z.coerce.number().min(0, "Phí chuyển không hợp lệ").default(0),
+  /** Số tiền theo đồng tiền của ví ngoại tệ (khi đúng một trong hai ví là ngoại tệ) */
+  originalAmount: z.preprocess(emptyToUndefined, z.coerce.number().positive("Số tiền ngoại tệ không hợp lệ").optional()),
   note: z.string().max(300).optional(),
   recordedAt: z.coerce.date().default(() => new Date()),
 });
@@ -355,6 +239,11 @@ async function performTransfer(userId: string, input: TransferInput, mode: Trans
   }
 
   const recordedInstant = toInstant(recordedAt);
+  const foreignLegs = [fromWallet, toWallet].filter((w) => isForeign(w.currency));
+  const originalOf = (wallet: { id: string; currency: string }) =>
+    foreignLegs.length === 1 && foreignLegs[0].id === wallet.id && input.originalAmount
+      ? { originalAmount: String(input.originalAmount), originalCurrency: wallet.currency }
+      : {};
   const customNote = note?.trim() ? ` - ${note.trim()}` : "";
   const outNote =
     mode === "CARD_PAYMENT"
@@ -382,6 +271,7 @@ async function performTransfer(userId: string, input: TransferInput, mode: Trans
       note: outNote,
       transferGroupId,
       walletId: fromWallet.id,
+      ...originalOf(fromWallet),
       userId,
       recordedAt: recordedInstant,
     });
@@ -394,6 +284,7 @@ async function performTransfer(userId: string, input: TransferInput, mode: Trans
       note: inNote,
       transferGroupId,
       walletId: toWallet.id,
+      ...originalOf(toWallet),
       userId,
       recordedAt: recordedInstant,
     });

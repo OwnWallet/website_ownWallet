@@ -11,11 +11,12 @@ describe("Gemini model defaults", () => {
 });
 
 describe("buildGenerationConfig", () => {
-  it("bật thinking minimal cho gemini-3.5-flash / 3.1-flash-lite", () => {
+  it("bật thinking MINIMAL cho gemini-3.5-flash / 3.1-flash-lite / gemini-helium", () => {
     const cfg: any = buildGenerationConfig("gemini-3.5-flash", { json: true });
-    assert.deepEqual(cfg.thinkingConfig, { thinkingLevel: "minimal" });
+    assert.deepEqual(cfg.thinkingConfig, { thinkingLevel: "MINIMAL" });
     assert.equal(cfg.responseMimeType, "application/json");
-    assert.ok(buildGenerationConfig("gemini-3.1-flash-lite") as any);
+    assert.deepEqual((buildGenerationConfig("gemini-helium") as any).thinkingConfig, { thinkingLevel: "MINIMAL" });
+    assert.deepEqual((buildGenerationConfig("gemini-3.1-flash-lite") as any).thinkingConfig, { thinkingLevel: "MINIMAL" });
   });
 
   it("không gửi thinking minimal cho model không hỗ trợ (3.8-flash) hoặc khi tắt", () => {

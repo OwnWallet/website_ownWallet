@@ -5,20 +5,24 @@ import { auth, signIn } from "@/lib/auth";
 import { clearSessionVersion } from "@/lib/session-version";
 import { db } from "@/lib/db";
 import bcrypt from "bcryptjs";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { buildGenerationConfig, classifyAiError, describeAiError } from "@/lib/ai/gemini";
+import { classifyAiError, describeAiError, pingGeminiModel } from "@/lib/ai/gemini";
 import { DEFAULT_GEMINI_MODEL, SLOW_MODEL_WARNING_MS } from "@/lib/ai/models";
 import { getSystemSetting, setSystemSetting } from "@/lib/system-settings";
 import { getAdminUserId } from "@/lib/admin";
 import { rateLimit, formatRetryAfter } from "@/lib/rate-limit";
-
-const ADMIN_ONLY_ERROR = "Chỉ quản trị viên mới được thay đổi cấu hình AI dùng chung cho hệ thống.";
+import { mergeBudgetRows } from "@/lib/category-merge";
+import { moveCategoryRules } from "@/lib/category-rules-db";
+import { isDebtCategory } from "@/lib/debt-sync";
+import { TRANSFER_CATEGORY_NAME } from "@/lib/finance";
+import { ActionError, lockOwnedRow, safeErrorMessage } from "@/lib/optimistic-update";
 import {
   ChangePasswordSchema,
   SetPasswordSchema,
   UpdateProfileSchema,
   CreateCategorySchema,
 } from "@/schemas/settings";
+
+const ADMIN_ONLY_ERROR = "Chỉ quản trị viên mới được thay đổi cấu hình AI dùng chung cho hệ thống.";
 
 async function getUserId(): Promise<string> {
   const session = await auth();
@@ -119,6 +123,77 @@ export async function createCategory(formData: FormData) {
   revalidatePath("/transactions/new");
   revalidatePath("/transactions");
   return { success: true };
+}
+
+export async function updateCategory(id: string, formData: FormData): Promise<{ error?: string; success?: boolean }> {
+  const userId = await getUserId();
+  const parsed = CreateCategorySchema.omit({ type: true }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { color } = parsed.data;
+  const name = parsed.data.name.trim();
+  if (!name) return { error: "Nhập tên danh mục" };
+
+  const category = await db.orm.public.Category.where({ id, userId }).first();
+  if (!category) return { error: "Không tìm thấy danh mục" };
+  if (name !== category.name) {
+    if (category.name === TRANSFER_CATEGORY_NAME) return { error: "Danh mục chuyển khoản do hệ thống quản lý, không đổi tên được" };
+    if (isDebtCategory({ ...category, name } as any) !== isDebtCategory(category as any)) {
+      return { error: "Tên này làm thay đổi cách tính nợ của danh mục. Hãy chọn tên khác." };
+    }
+    if (await db.orm.public.Category.select("id").where({ userId, name }).first()) return { error: "Tên danh mục này đã tồn tại" };
+  }
+
+  const isHidden = formData.get("isHidden") === "on";
+  if (isHidden && category.name === TRANSFER_CATEGORY_NAME) return { error: "Không ẩn được danh mục chuyển khoản" };
+  await db.orm.public.Category.where({ id, userId }).update({ name, color, icon: parsed.data.icon || "📁", isHidden });
+  revalidatePath("/", "layout");
+  return { success: true };
+}
+
+/** Chuyển mọi dữ liệu của danh mục nguồn sang danh mục đích rồi xóa danh mục nguồn */
+export async function mergeCategory(sourceId: string, targetId: string): Promise<{ error: string } | { count: number }> {
+  const userId = await getUserId();
+  if (sourceId === targetId) return { error: "Chọn hai danh mục khác nhau" };
+
+  let count = 0;
+  try {
+    await db.transaction(async (t: any) => {
+      // Khóa theo thứ tự id để hai lần gộp ngược chiều không chờ nhau
+      const rows = new Map<string, any>();
+      for (const id of [sourceId, targetId].sort()) rows.set(id, await lockOwnedRow<any>(t.orm.public.Category, id, userId));
+      const source = rows.get(sourceId);
+      const target = rows.get(targetId);
+      if (!source || !target) throw new ActionError("Không tìm thấy danh mục");
+      if (source.type !== target.type) throw new ActionError("Chỉ gộp được hai danh mục cùng loại");
+      if ([source, target].some((c) => isDebtCategory(c) || c.name === TRANSFER_CATEGORY_NAME)) {
+        throw new ActionError("Không gộp được danh mục nợ hoặc chuyển khoản");
+      }
+
+      const budgets = (id: string) => t.orm.public.Budget.where({ userId, categoryId: id }).all() as Promise<any[]>;
+      const toRow = (b: any) => ({ month: b.month, year: b.year, limitAmount: Number(b.limitAmount) });
+      const [sourceBudgets, targetBudgets] = [await budgets(sourceId), await budgets(targetId)];
+      if (sourceBudgets.length > 0) {
+        for (const row of mergeBudgetRows(targetBudgets.map(toRow), sourceBudgets.map(toRow))) {
+          await t.orm.public.Budget.upsert({
+            create: { userId, categoryId: targetId, month: row.month, year: row.year, limitAmount: String(row.limitAmount) },
+            update: { limitAmount: String(row.limitAmount) },
+            conflictOn: { userId, categoryId: targetId, month: row.month, year: row.year },
+          });
+        }
+        await t.orm.public.Budget.where({ userId, categoryId: sourceId }).deleteAndCount();
+      }
+
+      count = await t.orm.public.Transaction.where({ userId, categoryId: sourceId }).updateAndCount({ categoryId: targetId });
+      await t.orm.public.CashFlowSource.where({ userId, categoryId: sourceId }).updateAndCount({ categoryId: targetId });
+      await t.orm.public.Subscription.where({ userId, categoryId: sourceId }).updateAndCount({ categoryId: targetId });
+      await t.orm.public.Category.where({ id: sourceId, userId }).delete();
+    });
+  } catch (err) {
+    return { error: safeErrorMessage(err, "Không thể gộp danh mục") };
+  }
+  await moveCategoryRules(userId, sourceId, targetId).catch((err) => console.error("[category] Không chuyển được quy tắc:", err?.message));
+  revalidatePath("/", "layout");
+  return { count };
 }
 
 export async function deleteCategory(id: string) {
@@ -250,13 +325,7 @@ export async function testAiApiKey(apiKeyToTest?: string, modelToTest?: string) 
   // Kiểm tra sức khỏe thực tế: gọi model với timeout, đo độ trễ và cảnh báo nếu quá chậm cho Import
   const t0 = Date.now();
   try {
-    const ai = new GoogleGenerativeAI(key);
-    const model = ai.getGenerativeModel(
-      { model: modelName, generationConfig: buildGenerationConfig(modelName) },
-      { timeout: 30_000 }
-    );
-    const result = await model.generateContent("Ping. Trả lời đúng một từ: PONG");
-    result.response.text();
+    await pingGeminiModel(key, modelName, 30_000);
     const ms = Date.now() - t0;
     const seconds = (ms / 1000).toFixed(1);
     if (ms > SLOW_MODEL_WARNING_MS) {

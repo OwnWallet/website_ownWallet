@@ -4,6 +4,8 @@
 import { PageHeader } from "@/components/layout/PageHeader";
 import { pageTitle } from "@/lib/navigation";
 import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CategoryPieChart } from "@/components/ui/CategoryPieChart";
 import { MonthComparisonChart } from "@/components/ui/MonthComparisonChart";
@@ -18,6 +20,8 @@ import {
 } from "@/actions/reports";
 import {
   Download,
+  FileSpreadsheet,
+  Printer,
   TrendingUp,
   TrendingDown,
   PieChart as PieIcon,
@@ -32,6 +36,7 @@ import {
 import type { TagSpendingItem } from "@/lib/constants";
 
 interface CategorySpend {
+  id: string;
   name: string;
   value: number;
   color: string;
@@ -40,6 +45,8 @@ interface CategorySpend {
 
 interface MonthItem {
   month: string;
+  /** Query kỳ tương ứng, ví dụ "month=3&year=2026" */
+  period: string;
   income: number;
   expense: number;
 }
@@ -62,6 +69,7 @@ interface Props {
   currentMonth: number | "ALL";
   currentYear: number;
   isYearly?: boolean;
+  walletId?: string;
 }
 
 export function ReportClient({
@@ -80,7 +88,12 @@ export function ReportClient({
   currentMonth: _currentMonth,
   currentYear,
   isYearly = false,
+  walletId = "ALL",
 }: Props) {
+  const router = useRouter();
+  /** Mở sổ giao dịch với đúng kỳ + ví của báo cáo và bộ lọc điền sẵn */
+  const drillHref = (extra: string, period = `month=${_currentMonth}&year=${currentYear}`) =>
+    `/transactions?${period}&wallet=${encodeURIComponent(walletId)}&${extra}`;
   const [downloading, setDownloading] = useState(false);
   const [analyzingAi, setAnalyzingAi] = useState(false);
   const [aiAdvice, setAiAdvice] = useState<AiFinancialAdvice | null>(null);
@@ -111,7 +124,11 @@ export function ReportClient({
   async function handleExportCSV() {
     try {
       setDownloading(true);
-      const res = await exportTransactionsCSV();
+      const res = await exportTransactionsCSV({
+        month: String(_currentMonth),
+        year: String(currentYear),
+        wallet: walletId,
+      });
       if (res?.success && res.csv) {
         const blob = new Blob([res.csv], { type: "text/csv;charset=utf-8;" });
         const url = URL.createObjectURL(blob);
@@ -199,7 +216,21 @@ export function ReportClient({
             ) : (
               <Download size={14} />
             )}
-            <span>{downloading ? "Đang xuất CSV..." : "Xuất báo cáo CSV"}</span>
+            <span>{downloading ? "Đang xuất CSV..." : "CSV"}</span>
+          </button>
+          <a
+            href={`/api/export?month=${_currentMonth}&year=${currentYear}&wallet=${encodeURIComponent(walletId)}`}
+            download
+            className="btn-secondary py-2 px-4 text-xs inline-flex items-center gap-2"
+          >
+            <FileSpreadsheet size={14} aria-hidden="true" /> Excel
+          </a>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="btn-secondary py-2 px-4 text-xs inline-flex items-center gap-2"
+          >
+            <Printer size={14} aria-hidden="true" /> In / PDF
           </button>
           </>
         }
@@ -443,13 +474,23 @@ export function ReportClient({
 
           {breakdownView === "category" ? (
             <>
-              <CategoryPieChart data={categorySpending} />
+              <CategoryPieChart
+                data={categorySpending}
+                onSelect={(item) => {
+                  if (item.id) router.push(drillHref(`type=EXPENSE&cat=${item.id}`));
+                }}
+              />
 
               {/* Category Legends / Breakdown Table */}
               {categorySpending.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-border max-h-52 overflow-y-auto pr-1">
                   {categorySpending.map((cat) => (
-                    <div key={cat.name} className="flex justify-between items-center gap-2 text-xs">
+                    <Link
+                      key={cat.id}
+                      href={drillHref(`type=EXPENSE&cat=${cat.id}`)}
+                      title={`Xem giao dịch ${cat.name}`}
+                      className="flex justify-between items-center gap-2 text-xs rounded-md px-1.5 py-1 -mx-1.5 hover:bg-muted transition-colors"
+                    >
                       <div className="flex items-center gap-2 min-w-0">
                         <span
                           className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -462,7 +503,7 @@ export function ReportClient({
                       <span className="font-bold text-foreground tabular-nums shrink-0">
                         {formatCurrency(cat.value)}
                       </span>
-                    </div>
+                    </Link>
                   ))}
                 </div>
               )}
@@ -490,9 +531,13 @@ export function ReportClient({
                         <div className="flex justify-between items-start text-xs">
                           <div className="min-w-0 flex-1 pr-2">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-semibold text-foreground group-hover:text-primary transition-colors">
+                              <Link
+                                href={drillHref(`type=EXPENSE&q=${encodeURIComponent(item.name)}`)}
+                                title={`Xem giao dịch gắn tag ${item.name}`}
+                                className="font-semibold text-foreground group-hover:text-primary hover:underline transition-colors"
+                              >
                                 #{item.name}
-                              </span>
+                              </Link>
                               <span
                                 className="text-[10px] px-1.5 py-0.5 rounded-full font-medium shrink-0"
                                 style={{
@@ -549,7 +594,11 @@ export function ReportClient({
             <p className="text-xs text-muted mt-0.5">Biểu đồ đối chiếu thu nhập & chi tiêu</p>
           </div>
 
-          <MonthComparisonChart data={monthlyTrend} />
+          <MonthComparisonChart
+            data={monthlyTrend}
+            onSelect={(item, type) => router.push(drillHref(`type=${type}`, item.period))}
+          />
+          <p className="text-[11px] text-muted-foreground">Bấm vào cột để xem giao dịch của tháng đó.</p>
         </div>
       </div>
     </div>

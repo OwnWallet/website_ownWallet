@@ -1,7 +1,7 @@
 "use client";
 
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatAxisMoney } from "@/lib/utils";
 
 interface MonthData {
   month: string;
@@ -40,13 +40,6 @@ function CustomTooltip({ active, payload, label }: any) {
 }
 
 /** Trục Y gọn: < 1tr hiện "...k", >= 1tr hiện "...tr" */
-function formatAxisTick(v: number): string {
-  const abs = Math.abs(v);
-  if (abs === 0) return "0";
-  if (abs < 1_000_000) return `${Math.round(v / 1_000)}k`;
-  return `${(v / 1_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}tr`;
-}
-
 export function CashFlowTrendChart({ data }: CashFlowTrendChartProps) {
   if (!data || data.length === 0) {
     return (
@@ -72,7 +65,7 @@ export function CashFlowTrendChart({ data }: CashFlowTrendChartProps) {
             axisLine={false}
             tickLine={false}
             tick={{ fill: "#334155", fontSize: 12, fontWeight: 500 }}
-            tickFormatter={formatAxisTick}
+            tickFormatter={formatAxisMoney}
           />
           <Tooltip content={<CustomTooltip />} />
           <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />

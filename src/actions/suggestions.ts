@@ -46,7 +46,7 @@ export async function suggestCategory(note: string, type: "INCOME" | "EXPENSE"):
   if (!rateLimit(`suggest:${userId}`, 60, 60 * 1000).ok) return null;
 
   const [categoryRows, rules, model] = await Promise.all([
-    db.orm.public.Category.select("id", "name", "type").where({ userId }).all(),
+    db.orm.public.Category.select("id", "name", "type").where({ userId, isHidden: false }).all(),
     getCategoryRules(userId),
     getHistoryModel(userId),
   ]);

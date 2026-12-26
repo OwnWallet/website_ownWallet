@@ -1,8 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
-
 /* ─────────────────────────────────────────────────────
    Design Tokens — Modern Orange Financial Theme
 ───────────────────────────────────────────────────── */
@@ -947,5 +945,35 @@
   }
   .sidebar-desktop-offset {
     padding-left: var(--sidebar-desktop-width, 260px) !important;
+  }
+}
+
+/* Chế độ riêng tư (src/components/layout/PrivacyMask.tsx): mờ mọi phần tử chứa số tiền.
+   Trước khi JS đánh dấu xong thì mờ cả vùng nội dung để số tiền không kịp hiện ra. */
+html[data-privacy="on"] [data-money] {
+  filter: blur(0.45em);
+  user-select: none;
+}
+html:not([data-privacy="on"]) [data-privacy-shell="on"] {
+  filter: blur(8px);
+}
+
+/* In báo cáo / lưu PDF: chỉ giữ nội dung trang */
+@media print {
+  aside,
+  header button,
+  header a,
+  main button,
+  a[download],
+  [data-sonner-toaster],
+  .fixed {
+    display: none !important;
+  }
+  .sidebar-desktop-offset {
+    padding-left: 0 !important;
+  }
+  .card {
+    break-inside: avoid;
+    box-shadow: none !important;
   }
 }

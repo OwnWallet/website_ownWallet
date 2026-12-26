@@ -4,6 +4,7 @@ import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from "recharts";
 import { formatCurrency, formatMetric } from "@/lib/utils";
 
 interface CategoryData {
+  id?: string;
   name: string;
   value: number;
   color: string;
@@ -13,9 +14,10 @@ interface CategoryData {
 
 interface Props {
   data: CategoryData[];
+  onSelect?: (item: CategoryData) => void;
 }
 
-export function CategoryPieChart({ data }: Props) {
+export function CategoryPieChart({ data, onSelect }: Props) {
   if (data.length === 0) {
     return (
       <div className="h-[280px] flex items-center justify-center text-muted-foreground text-sm border border-dashed rounded-xl border-border">
@@ -40,6 +42,11 @@ export function CategoryPieChart({ data }: Props) {
             dataKey="value"
             stroke="#ffffff"
             strokeWidth={2}
+            cursor={onSelect ? "pointer" : undefined}
+            onClick={(_entry, idx) => {
+              const item = data[idx];
+              if (item && onSelect) onSelect(item);
+            }}
           >
             {data.map((entry, index) => (
               <Cell key={`cell-${index}`} fill={entry.color || "#ea580c"} />

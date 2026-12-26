@@ -15,12 +15,32 @@ import {
   Landmark,
   SlidersHorizontal,
   Check,
+  Eye,
+  EyeOff,
+  Search,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { CommandPalette } from "./CommandPalette";
+import { NotificationBell } from "./NotificationBell";
+import { PrivacyMask } from "./PrivacyMask";
+import { QuickAddDialog } from "./QuickAddDialog";
+import { ShortcutsDialog } from "./ShortcutsDialog";
+import { PRIVACY_COOKIE } from "@/lib/privacy";
+import { shiftMonthQuery } from "@/lib/month-nav";
 import { ActiveWalletChip } from "./ActiveWalletChip";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { logout } from "@/actions/auth";
+import { usesSharedFilters } from "@/lib/navigation";
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  MAX_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  readLegacyShellPrefs,
+  saveShellPref,
+  type LayoutWidth,
+  type ShellPrefs,
+} from "@/lib/shell-prefs";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -31,17 +51,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export type LayoutWidth = "adaptive" | "full" | "standard";
-
 const LAYOUT_OPTIONS: { value: LayoutWidth; label: string }[] = [
   { value: "adaptive", label: "Tự động (khuyên dùng)" },
   { value: "full", label: "Toàn màn hình" },
   { value: "standard", label: "Cân đối (1400px)" },
 ];
-
-export const MIN_SIDEBAR_WIDTH = 210;
-export const MAX_SIDEBAR_WIDTH = 400;
-export const DEFAULT_SIDEBAR_WIDTH = 260;
 
 interface Props {
   email: string;
@@ -49,14 +63,19 @@ interface Props {
   wallets?: any[];
   /** Số đếm cần chú ý theo đường dẫn menu (VD gói đăng ký sắp đến hạn) */
   navBadges?: Record<string, number>;
+  initialPrefs: ShellPrefs;
+  initialPrivacy?: boolean;
   children: React.ReactNode;
 }
 
-export function AppShell({ email, initials, wallets = [], navBadges, children }: Props) {
+export function AppShell({ email, initials, wallets = [], navBadges, initialPrefs, initialPrivacy = false, children }: Props) {
+  const router = useRouter();
+  const [overlay, setOverlay] = useState<"palette" | "quick-add" | "shortcuts" | null>(null);
+  const [privacy, setPrivacy] = useState(initialPrivacy);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const [layoutWidth, setLayoutWidth] = useState<LayoutWidth>("adaptive");
-  const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
+  const [isCollapsed, setIsCollapsed] = useState(initialPrefs.isCollapsed);
+  const [layoutWidth, setLayoutWidth] = useState<LayoutWidth>(initialPrefs.layoutWidth);
+  const [sidebarWidth, setSidebarWidth] = useState(initialPrefs.sidebarWidth);
   const [isResizing, setIsResizing] = useState(false);
   const pathname = usePathname();
   const sidebarDesktopWidth = isCollapsed ? "72px" : `${sidebarWidth}px`;
@@ -67,40 +86,26 @@ export function AppShell({ email, initials, wallets = [], navBadges, children }:
     document.documentElement.style.setProperty("--sidebar-desktop-width", sidebarDesktopWidth);
   }, [sidebarDesktopWidth]);
 
+  // Lần đầu sau khi đổi từ localStorage sang cookie: chuyển lựa chọn cũ của người dùng
   useEffect(() => {
+    if (initialPrefs.hasCookie) return;
+    const legacy = readLegacyShellPrefs();
+    if (!legacy) return;
+    saveShellPref("collapsed", String(legacy.isCollapsed));
+    saveShellPref("layoutWidth", legacy.layoutWidth);
+    saveShellPref("sidebarWidth", String(legacy.sidebarWidth));
     const timer = setTimeout(() => {
-      try {
-        const savedCollapsed = localStorage.getItem("ownwallet_sidebar_collapsed") ?? localStorage.getItem("wnwallet_sidebar_collapsed");
-        if (savedCollapsed !== null) {
-          setIsCollapsed(savedCollapsed === "true");
-        }
-        const savedWidth = (localStorage.getItem("ownwallet_layout_width") ?? localStorage.getItem("wnwallet_layout_width")) as LayoutWidth;
-        if (savedWidth && ["adaptive", "full", "standard"].includes(savedWidth)) {
-          setLayoutWidth(savedWidth);
-        }
-        const savedCustomWidth = localStorage.getItem("ownwallet_sidebar_width");
-        if (savedCustomWidth) {
-          const parsed = parseInt(savedCustomWidth, 10);
-          if (!isNaN(parsed) && parsed >= MIN_SIDEBAR_WIDTH && parsed <= MAX_SIDEBAR_WIDTH) {
-            setSidebarWidth(parsed);
-          }
-        }
-      } catch {
-        // Ignore
-      }
+      setIsCollapsed(legacy.isCollapsed);
+      setLayoutWidth(legacy.layoutWidth);
+      setSidebarWidth(legacy.sidebarWidth);
     }, 0);
     return () => clearTimeout(timer);
-  }, []);
+  }, [initialPrefs.hasCookie]);
 
   function toggleCollapse() {
     setIsCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("ownwallet_sidebar_collapsed", String(next));
-      } catch {
-        // Ignore
-      }
-      return next;
+      saveShellPref("collapsed", String(!prev));
+      return !prev;
     });
   }
 
@@ -111,21 +116,49 @@ export function AppShell({ email, initials, wallets = [], navBadges, children }:
 
   function resetSidebarWidth() {
     setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
-    try {
-      localStorage.setItem("ownwallet_sidebar_width", String(DEFAULT_SIDEBAR_WIDTH));
-    } catch {
-      // Ignore
-    }
+    saveShellPref("sidebarWidth", String(DEFAULT_SIDEBAR_WIDTH));
   }
 
   function changeLayoutWidth(width: LayoutWidth) {
     setLayoutWidth(width);
-    try {
-      localStorage.setItem("ownwallet_layout_width", width);
-    } catch {
-      // Ignore
-    }
+    saveShellPref("layoutWidth", width);
   }
+
+  function togglePrivacy() {
+    document.cookie = `${PRIVACY_COOKIE}=${privacy ? "" : "1"}; path=/; max-age=${privacy ? 0 : 31536000}; samesite=lax`;
+    setPrivacy(!privacy);
+    setOverlay(null);
+  }
+
+  // Phím tắt toàn cục; bỏ qua khi đang gõ chữ hoặc đang mở hộp thoại
+  useEffect(() => {
+    function handleShortcut(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOverlay((o) => (o === "palette" ? null : "palette"));
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (document.querySelector("[role=dialog], [role=alertdialog]")) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        setOverlay("palette");
+      } else if (e.key === "?") {
+        setOverlay("shortcuts");
+      } else if (e.key === "P" && e.shiftKey) {
+        togglePrivacy();
+      } else if (e.key.toLowerCase() === "n" && !e.shiftKey) {
+        e.preventDefault();
+        setOverlay("quick-add");
+      } else if ((e.key === "[" || e.key === "]") && usesSharedFilters(pathname)) {
+        router.push(`${pathname}?${shiftMonthQuery(window.location.search, e.key === "[" ? -1 : 1)}`);
+      }
+    }
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  });
 
   // Keyboard shortcut Ctrl+B or Cmd+B to toggle sidebar
   useEffect(() => {
@@ -154,6 +187,7 @@ export function AppShell({ email, initials, wallets = [], navBadges, children }:
   return (
     <div
       className="min-h-screen bg-[var(--bg-page)] text-foreground flex flex-col"
+      data-privacy-shell={privacy ? "on" : undefined}
       style={{
         ["--sidebar-desktop-width" as any]: sidebarDesktopWidth,
       }}
@@ -229,20 +263,43 @@ export function AppShell({ email, initials, wallets = [], navBadges, children }:
               )}
             </button>
 
-            {/* Persisted wallet filter, visible on every page */}
-            <ActiveWalletChip wallets={wallets} />
+            {/* Chỉ hiện ở trang thực sự lọc theo ví */}
+            {usesSharedFilters(pathname) && <ActiveWalletChip wallets={wallets} />}
           </div>
 
           {/* Right: Quick actions & User Dropdown Menu */}
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setOverlay("palette")}
+              aria-label="Tìm kiếm"
+              title="Tìm kiếm (Ctrl+K)"
+              className="p-2 rounded-xl border border-border bg-card hover:bg-muted/70 text-slate-700 cursor-pointer"
+            >
+              <Search size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={togglePrivacy}
+              aria-pressed={privacy}
+              aria-label="Ẩn số tiền"
+              title={privacy ? "Hiện số tiền (Shift+P)" : "Ẩn số tiền (Shift+P)"}
+              className="p-2 rounded-xl border border-border bg-card hover:bg-muted/70 text-slate-700 cursor-pointer"
+            >
+              {privacy ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+            </button>
+            <NotificationBell />
+
             {/* Quick Add Transaction Button */}
-            <Link
-              href="/transactions/new"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold shadow-xs hover:shadow-sm transition-all active:scale-95"
+            <button
+              type="button"
+              onClick={() => setOverlay("quick-add")}
+              title="Thêm giao dịch (N)"
+              className="cursor-pointer hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-xs hover:shadow-sm transition-all active:scale-95"
             >
               <Plus size={14} />
               <span>Giao dịch mới</span>
-            </Link>
+            </button>
 
             {/* Quick Import Button */}
             <Link
@@ -347,19 +404,33 @@ export function AppShell({ email, initials, wallets = [], navBadges, children }:
           <PageWrapper>{children}</PageWrapper>
         </main>
 
-        {/* Mobile Floating Action Button (FAB) — Thêm nhanh giao dịch 1 chạm (ẩn khi đang ở form tạo giao dịch) */}
-        {pathname !== "/transactions/new" && (
-        <Link
-          href="/transactions/new"
+        {/* Mobile Floating Action Button (FAB) — Thêm nhanh giao dịch 1 chạm (ẩn ở các form để không đè nút Lưu) */}
+        {pathname !== "/transactions/new" && !pathname.endsWith("/edit") && pathname !== "/import" && (
+        <button
+          type="button"
+          onClick={() => setOverlay("quick-add")}
           aria-label="Thêm giao dịch mới"
           title="Thêm giao dịch mới"
-          className="md:hidden fixed bottom-5 right-5 z-30 flex items-center gap-1.5 px-4 py-3 rounded-full bg-gradient-to-r from-orange-600 to-amber-500 text-white text-xs font-bold shadow-lg shadow-orange-600/30 active:scale-95 transition-transform"
+          className="md:hidden fixed bottom-5 right-5 z-30 flex items-center gap-1.5 px-4 py-3 rounded-full bg-primary text-primary-foreground text-xs font-bold shadow-lg shadow-black/20 active:scale-95 transition-transform"
         >
           <Plus size={18} strokeWidth={2.5} />
           <span>Giao dịch</span>
-        </Link>
+        </button>
         )}
       </div>
+
+      <PrivacyMask enabled={privacy} />
+      {overlay === "palette" && (
+        <CommandPalette
+          wallets={wallets}
+          onClose={() => setOverlay(null)}
+          onQuickAdd={() => setOverlay("quick-add")}
+          onTogglePrivacy={togglePrivacy}
+          onShowShortcuts={() => setOverlay("shortcuts")}
+        />
+      )}
+      {overlay === "quick-add" && <QuickAddDialog onClose={() => setOverlay(null)} />}
+      {overlay === "shortcuts" && <ShortcutsDialog onClose={() => setOverlay(null)} />}
     </div>
   );
 }

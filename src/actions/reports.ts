@@ -2,7 +2,10 @@
 
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { formatCurrency, formatDateTime, formatMetric } from "@/lib/utils";
+import { formatCurrency, formatDateTime, formatMetric, getFilterDateRange } from "@/lib/utils";
+import { parseTransactionNote } from "@/lib/constants";
+import { applyWalletScope } from "@/lib/tx-aggregates";
+import { toInstant } from "@/lib/utils";
 import { subMoney } from "@/lib/money";
 import { generateWithFallback } from "@/lib/ai/gemini";
 import { rateLimit } from "@/lib/rate-limit";
@@ -251,25 +254,41 @@ function escapeCsvCell(val: string | number | null | undefined): string {
   return `"${str.replace(/"/g, '""')}"`;
 }
 
-export async function exportTransactionsCSV() {
+export async function exportTransactionsCSV(filter: { month?: string; year?: string; wallet?: string } = {}) {
   const userId = await getUserId();
+  const wallet = typeof filter.wallet === "string" && filter.wallet ? filter.wallet : "ALL";
+  const range = getFilterDateRange(String(filter.month ?? ""), String(filter.year ?? ""));
 
-  const transactions = await db.orm.public.Transaction
-    .select("id", "recordedAt", "type", "amount", "note", "categoryId")
-    .where((t) => t.userId.eq(userId))
-    .include("category", (cat) => cat)
-    .orderBy((t) => t.recordedAt.desc())
-    .all();
-
-  const headers = ["ID", "Thời gian", "Loại", "Danh mục", "Số tiền (VND)", "Ghi chú"];
-  const rows = transactions.map((t: any) => [
-    escapeCsvCell(t.id),
-    escapeCsvCell(formatDateTime(t.recordedAt)),
-    escapeCsvCell(t.type === "INCOME" ? "Thu nhập" : "Chi tiêu"),
-    escapeCsvCell(t.category?.name || ""),
-    Number(t.amount),
-    escapeCsvCell(t.note || ""),
+  const [transactions, wallets] = await Promise.all([
+    applyWalletScope(
+      db.orm.public.Transaction
+        .select("id", "recordedAt", "type", "amount", "note", "categoryId", "walletId")
+        .where((t) => t.userId.eq(userId))
+        .where((t) => t.recordedAt.gte(toInstant(range.from)))
+        .where((t) => t.recordedAt.lte(toInstant(range.to))),
+      wallet
+    )
+      .include("category", (cat: any) => cat)
+      .orderBy((t: any) => t.recordedAt.desc())
+      .all(),
+    db.orm.public.Wallet.select("id", "name").where((w) => w.userId.eq(userId)).all(),
   ]);
+  const walletNames = new Map(wallets.map((w: any) => [w.id, w.name as string]));
+
+  const headers = ["ID", "Thời gian", "Loại", "Ví", "Danh mục", "Tag", "Số tiền (VND)", "Ghi chú"];
+  const rows = transactions.map((t: any) => {
+    const { tag, description } = parseTransactionNote(t.note, t.category?.name);
+    return [
+      escapeCsvCell(t.id),
+      escapeCsvCell(formatDateTime(t.recordedAt)),
+      escapeCsvCell(t.type === "INCOME" ? "Thu nhập" : "Chi tiêu"),
+      escapeCsvCell((t.walletId && walletNames.get(t.walletId)) || "Chưa gán ví"),
+      escapeCsvCell(t.category?.name || ""),
+      escapeCsvCell(tag || ""),
+      Number(t.amount),
+      escapeCsvCell(description || ""),
+    ];
+  });
 
   const csvContent =
     "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
@@ -277,6 +296,6 @@ export async function exportTransactionsCSV() {
   return {
     success: true,
     csv: csvContent,
-    filename: `ownwallet-giao-dich-${new Date().toISOString().slice(0, 10)}.csv`,
+    filename: `ownwallet-giao-dich-${range.month === "ALL" ? `nam-${range.year}` : `${range.year}-${String(range.month).padStart(2, "0")}`}.csv`,
   };
 }

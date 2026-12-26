@@ -2,12 +2,15 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { DEFAULT_USD_TO_VND } from "@/lib/subscriptions";
+import { listTags } from "@/lib/tags-db";
 import { serializeData } from "@/lib/utils";
 import { redirect } from "next/navigation";
 import { SettingsClient } from "./settings-client";
 import { Settings } from "lucide-react";
 
 import { getAiConfig } from "@/actions/settings";
+import { getIntegrationsData } from "@/actions/integrations";
 
 
 
@@ -18,9 +21,9 @@ export default async function SettingsPage() {
   if (!session?.user?.id) redirect("/login");
 
   try {
-    const [user, categories, aiConfig] = await Promise.all([
+    const [user, categories, aiConfig, tags, integrations] = await Promise.all([
       db.orm.public.User
-        .select("id", "name", "email", "timezone", "createdAt")
+        .select("id", "name", "email", "timezone", "createdAt", "usdToVndRate")
         .where({ id: session.user.id })
         .first(),
       db.orm.public.Category
@@ -28,6 +31,8 @@ export default async function SettingsPage() {
         .orderBy((c) => c.name.asc())
         .all(),
       getAiConfig(),
+      listTags(session.user.id),
+      getIntegrationsData(),
     ]);
 
     if (!user) {
@@ -48,7 +53,10 @@ export default async function SettingsPage() {
         <SettingsClient
           user={serializeData(safeUser)}
           categories={serializeData(categories)}
+          tags={tags}
+          usdToVndRate={Number(safeUser.usdToVndRate) || DEFAULT_USD_TO_VND}
           initialAiConfig={aiConfig}
+          initialIntegrations={integrations}
           canSetPassword={Boolean((session as { recentGoogleAuth?: boolean }).recentGoogleAuth)}
         />
       </div>

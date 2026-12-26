@@ -36,6 +36,8 @@ export interface TrashPayload {
   debtUndo: DebtUndo[];
   investLogIds: string[];
   installmentFee: { id: string; feeAmount: string } | null;
+  /** Tên nhãn; mục cũ trong thùng rác không có trường này */
+  labels?: string[];
 }
 
 /** Thời điểm (Temporal.Instant) được đánh dấu để dựng lại đúng kiểu, không mất độ chính xác */

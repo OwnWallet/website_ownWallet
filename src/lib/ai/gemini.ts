@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI, type GenerationConfig } from "@google/generative-ai";
+import { GoogleGenAI, ThinkingLevel, type GenerateContentConfig, type Part } from "@google/genai";
 import { getSystemSetting } from "@/lib/system-settings";
 
 import { DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODELS } from "@/lib/ai/models";
@@ -9,14 +9,18 @@ export { DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODELS };
 export const AI_CALL_TIMEOUT_MS = Number(process.env.AI_CALL_TIMEOUT_MS ?? 25_000);
 
 // Client theo API key hiện hành — đổi key trong Cài đặt thì tự tạo client mới
-let _client: { apiKey: string; client: GoogleGenerativeAI } | null = null;
+let _client: { apiKey: string; client: GoogleGenAI } | null = null;
 
-export async function getGeminiClient(): Promise<GoogleGenerativeAI> {
+export function createGeminiClient(apiKey: string): GoogleGenAI {
+  return new GoogleGenAI({ apiKey });
+}
+
+export async function getGeminiClient(): Promise<GoogleGenAI> {
   const apiKey = (await getSystemSetting("GEMINI_API_KEY")).trim();
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY chưa được cấu hình. Vui lòng vào Cài đặt để thêm API Key.");
   }
-  if (_client?.apiKey !== apiKey) _client = { apiKey, client: new GoogleGenerativeAI(apiKey) };
+  if (_client?.apiKey !== apiKey) _client = { apiKey, client: createGeminiClient(apiKey) };
   return _client.client;
 }
 
@@ -25,31 +29,36 @@ export async function getConfiguredModelName(): Promise<string> {
 }
 
 /**
- * Gemini 3.x mặc định "suy nghĩ" trước khi trả lời → rất chậm cho tác vụ trích xuất/phân loại.
- * Giảm mức suy nghĩ với các model hỗ trợ ("minimal" không được gemini-3.8-flash hỗ trợ).
+ * Giảm mức suy nghĩ xuống MINIMAL với các model hỗ trợ để trích xuất/phân loại nhanh hơn.
+ * ("MINIMAL" không được gemini-3.8-flash hỗ trợ.)
  */
 export function buildGenerationConfig(
   modelName: string,
-  opts: { json?: boolean; withThinking?: boolean } = {}
-): GenerationConfig {
-  const config: Record<string, unknown> = {
+  opts: { json?: boolean; withThinking?: boolean; timeoutMs?: number } = {}
+): GenerateContentConfig {
+  const config: GenerateContentConfig = {
     temperature: 0.1,
     maxOutputTokens: 16384,
   };
   if (opts.json) config.responseMimeType = "application/json";
-  if (opts.withThinking !== false && /^gemini-3\.(5-flash|1-flash-lite)/.test(modelName)) {
-    config.thinkingConfig = { thinkingLevel: "minimal" };
+  if (opts.withThinking !== false && /^gemini-(3\.(5-flash|1-flash-lite)|helium)/.test(modelName)) {
+    config.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
   }
-  return config as GenerationConfig;
+  if (opts.timeoutMs && opts.timeoutMs > 0) {
+    config.abortSignal = AbortSignal.timeout(opts.timeoutMs);
+  }
+  return config;
 }
 
-export async function getGeminiModel(customModel?: string, opts: { json?: boolean; withThinking?: boolean } = {}) {
-  const client = await getGeminiClient();
-  const modelName = customModel ?? (await getConfiguredModelName());
-  return client.getGenerativeModel({
+/** Kiểm tra kết nối 1 model cụ thể với API key chỉ định */
+export async function pingGeminiModel(apiKey: string, modelName: string, timeoutMs = 20_000): Promise<string> {
+  const ai = createGeminiClient(apiKey);
+  const res = await ai.models.generateContent({
     model: modelName,
-    generationConfig: buildGenerationConfig(modelName, opts),
+    contents: "Ping. Trả lời đúng một từ: PONG",
+    config: buildGenerationConfig(modelName, { timeoutMs }),
   });
+  return res.text ?? "";
 }
 
 export type AiErrorKind = "auth" | "timeout" | "overloaded" | "quota" | "not_found" | "bad_config" | "other";
@@ -57,14 +66,32 @@ export type AiErrorKind = "auth" | "timeout" | "overloaded" | "quota" | "not_fou
 export function classifyAiError(err: unknown): AiErrorKind {
   const msg = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
   const name = err instanceof Error ? err.name : "";
-  if (msg.includes("api_key_invalid") || msg.includes("api key not valid") || msg.includes("[401") || msg.includes("[403") || msg.includes("permission_denied"))
+  const status = typeof err === "object" && err !== null && "status" in err ? Number((err as { status?: unknown }).status) : NaN;
+  if (
+    status === 401 ||
+    status === 403 ||
+    msg.includes("api_key_invalid") ||
+    msg.includes("api key not valid") ||
+    msg.includes("[401") ||
+    msg.includes("[403") ||
+    msg.includes("permission_denied")
+  )
     return "auth";
-  if (name === "AbortError" || msg.includes("aborted") || msg.includes("timeout") || msg.includes("timed out")) return "timeout";
-  if (msg.includes("429") || msg.includes("resource exhausted") || msg.includes("quota")) return "quota";
-  if (msg.includes("503") || msg.includes("500") || msg.includes("high demand") || msg.includes("unavailable") || msg.includes("overloaded"))
+  if (name === "AbortError" || name === "TimeoutError" || msg.includes("aborted") || msg.includes("timeout") || msg.includes("timed out"))
+    return "timeout";
+  if (status === 429 || msg.includes("429") || msg.includes("resource exhausted") || msg.includes("quota")) return "quota";
+  if (
+    status === 503 ||
+    status === 500 ||
+    msg.includes("503") ||
+    msg.includes("500") ||
+    msg.includes("high demand") ||
+    msg.includes("unavailable") ||
+    msg.includes("overloaded")
+  )
     return "overloaded";
-  if (msg.includes("404") || msg.includes("not found")) return "not_found";
-  if (msg.includes("thinking") || msg.includes("[400")) return "bad_config";
+  if (status === 404 || msg.includes("404") || msg.includes("not found")) return "not_found";
+  if (status === 400 || msg.includes("thinking") || msg.includes("[400")) return "bad_config";
   return "other";
 }
 
@@ -74,7 +101,7 @@ export function describeAiError(kind: AiErrorKind, modelName?: string): string {
     case "auth":
       return "API Key Gemini không hợp lệ hoặc không có quyền. Vui lòng kiểm tra lại trong Cài đặt.";
     case "timeout":
-      return `Model ${m} phản hồi quá chậm (quá ${Math.round(AI_CALL_TIMEOUT_MS / 1000)} giây). Hãy chọn gemini-3.5-flash trong Cài đặt.`;
+      return `Model ${m} phản hồi quá chậm (quá ${Math.round(AI_CALL_TIMEOUT_MS / 1000)} giây). Hãy chọn ${DEFAULT_GEMINI_MODEL} trong Cài đặt.`;
     case "quota":
       return "Tài khoản Google Gemini đã đạt giới hạn yêu cầu (429). Vui lòng đợi vài phút.";
     case "overloaded":
@@ -95,11 +122,11 @@ export interface AiCallResult {
 }
 
 /**
- * Gọi Gemini với timeout cho từng lần gọi và tự động chuyển model dự phòng khi model chính
- * quá chậm / quá tải / hết quota / không tồn tại. Lỗi API Key thì dừng ngay (thử model khác vô ích).
+ * Gọi Gemini qua `@google/genai` với timeout cho từng lần gọi và tự động chuyển model dự phòng khi model chính
+ * quá chậm / quá tải / hết quota / không tồn tại. Lỗi API Key thì dừng ngay.
  */
 export async function generateWithFallback(
-  contentParts: any[],
+  contentParts: Part[],
   opts: { preferredModel?: string; json?: boolean; deadlineMs?: number } = {}
 ): Promise<AiCallResult> {
   const client = await getGeminiClient();
@@ -117,12 +144,16 @@ export async function generateWithFallback(
     for (const withThinking of [true, false]) {
       const t0 = Date.now();
       try {
-        const model = client.getGenerativeModel(
-          { model: modelName, generationConfig: buildGenerationConfig(modelName, { json: opts.json, withThinking }) },
-          { timeout: Math.min(AI_CALL_TIMEOUT_MS, remaining) }
-        );
-        const result = await model.generateContent(contentParts);
-        const text = result.response.text();
+        const result = await client.models.generateContent({
+          model: modelName,
+          contents: contentParts,
+          config: buildGenerationConfig(modelName, {
+            json: opts.json,
+            withThinking,
+            timeoutMs: Math.min(AI_CALL_TIMEOUT_MS, remaining),
+          }),
+        });
+        const text = result.text ?? "";
         attempts.push({ model: modelName, ms: Date.now() - t0 });
         if (attempts.length > 1) {
           console.info(`[Import] Dùng model dự phòng ${modelName} sau ${attempts.length - 1} lần thất bại`);

@@ -1,10 +1,13 @@
 "use client";
 
 import { useMemo } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import { formatCurrency, formatCurrencyCompact, formatMetric } from "@/lib/utils";
 
 interface CategoryItem {
+  id?: string;
   name: string;
   value: number;
   color: string;
@@ -14,6 +17,8 @@ interface CategoryItem {
 interface SpendingPieChartProps {
   data: CategoryItem[];
   totalExpense: number;
+  /** Chuỗi query giữ bộ lọc kỳ/ví hiện tại, VD: "month=4&year=2026&wallet=ALL" */
+  filterQuery?: string;
 }
 
 const RADIAN = Math.PI / 180;
@@ -44,11 +49,24 @@ function CustomTooltip({ active, payload }: any) {
   );
 }
 
-export function SpendingPieChart({ data, totalExpense }: SpendingPieChartProps) {
+export function SpendingPieChart({ data, totalExpense, filterQuery }: SpendingPieChartProps) {
+  const router = useRouter();
   const sorted = useMemo(
-    () => [...data].sort((a, b) => b.value - a.value).slice(0, 8),
+    () => {
+      const all = [...data].sort((a, b) => b.value - a.value);
+      if (all.length <= 8) return all;
+      // Gom phần còn lại để tổng các lát luôn bằng 100%
+      const rest = all.slice(7).reduce((sum, d) => sum + d.value, 0);
+      return [...all.slice(0, 7), { name: `Khác (${all.length - 7} danh mục)`, value: rest, color: "#94a3b8", icon: "📦" }];
+    },
     [data]
   );
+
+  const drillHref = (id?: string) => {
+    if (!id || id === "__none__") return null;
+    const base = `type=EXPENSE&cat=${encodeURIComponent(id)}`;
+    return `/transactions?${filterQuery ? `${filterQuery}&${base}` : base}`;
+  };
 
   if (sorted.length === 0) {
     return (
@@ -73,6 +91,11 @@ export function SpendingPieChart({ data, totalExpense }: SpendingPieChartProps) 
               labelLine={false}
               label={CustomLabel}
               stroke="none"
+              cursor="pointer"
+              onClick={(_entry, idx) => {
+                const href = drillHref(sorted[idx]?.id);
+                if (href) router.push(href);
+              }}
             >
               {sorted.map((entry, index) => (
                 <Cell key={`cell-${index}`} fill={entry.color} />
@@ -84,11 +107,12 @@ export function SpendingPieChart({ data, totalExpense }: SpendingPieChartProps) 
       </div>
 
       {/* Legend list */}
-      <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1.5">
+      <div className="space-y-1 max-h-[160px] overflow-y-auto pr-1.5">
         {sorted.map((item) => {
           const pct = totalExpense > 0 ? formatMetric((item.value / totalExpense) * 100) : "0";
-          return (
-            <div key={item.name} className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+          const href = drillHref(item.id);
+          const row = (
+            <>
               <div className="flex items-center gap-2 min-w-0">
                 <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
                 <span className="text-foreground font-semibold truncate">
@@ -99,6 +123,20 @@ export function SpendingPieChart({ data, totalExpense }: SpendingPieChartProps) 
                 <span className="text-muted-foreground font-medium">{pct}%</span>
                 <span className="font-bold text-foreground">{formatCurrencyCompact(item.value)}</span>
               </div>
+            </>
+          );
+          return href ? (
+            <Link
+              key={item.name}
+              href={href}
+              title={`Xem giao dịch ${item.name}`}
+              className="flex items-center justify-between gap-2 text-xs sm:text-sm rounded-lg px-1.5 py-1 -mx-1.5 hover:bg-muted transition-colors"
+            >
+              {row}
+            </Link>
+          ) : (
+            <div key={item.name} className="flex items-center justify-between gap-2 text-xs sm:text-sm py-1">
+              {row}
             </div>
           );
         })}

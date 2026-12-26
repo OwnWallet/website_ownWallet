@@ -130,6 +130,15 @@ export function formatCurrencyCompact(amount: number): string {
   return formatCurrency(amount);
 }
 
+/** Nhãn rút gọn cho chỗ rất hẹp (trục biểu đồ, ô lịch): 850k, 12,5tr, 1,2 tỷ */
+export function formatAxisMoney(v: number): string {
+  const abs = Math.abs(v);
+  if (abs === 0) return "0";
+  if (abs < 1_000_000) return `${Math.round(v / 1_000)}k`;
+  const [unit, label] = abs < 1_000_000_000 ? [1_000_000, "tr"] : [1_000_000_000, " tỷ"];
+  return `${(v / unit).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}${label}`;
+}
+
 // ─── Vietnamese Currency Reader (Đọc tiền bằng chữ) ───────────
 const VIETNAMESE_DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
 

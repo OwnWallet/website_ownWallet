@@ -23,6 +23,8 @@ interface BulkActionBarProps {
   /** Câu cảnh báo trong hộp xác nhận (mặc định: xóa vĩnh viễn) */
   deleteNotice?: string;
   children?: React.ReactNode;
+  /** Hàng thao tác thêm phía trên nút xóa */
+  actions?: React.ReactNode;
 }
 
 export function BulkActionBar({
@@ -32,6 +34,7 @@ export function BulkActionBar({
   onConfirmDelete,
   deleteNotice = "Hành động này không thể hoàn tác và toàn bộ dữ liệu liên quan sẽ bị loại bỏ.",
   children,
+  actions,
 }: BulkActionBarProps) {
   const [openDialog, setOpenDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -55,7 +58,8 @@ export function BulkActionBar({
       // bottom-20 trên mobile để không đè FAB; lg:pl theo độ rộng sidebar để căn giữa vùng nội dung.
       <div className="fixed inset-x-0 bottom-20 md:bottom-6 z-[55] flex justify-center px-4 lg:pl-[calc(var(--sidebar-desktop-width,260px)+1rem)] pointer-events-none">
       <div className="pointer-events-auto w-full max-w-xl animate-in fade-in slide-in-from-bottom-5 duration-200">
-        <div className="bg-slate-900/95 text-slate-100 dark:bg-slate-800/95 dark:text-slate-100 backdrop-blur-md shadow-2xl rounded-2xl border border-white/10 px-4 py-3 sm:px-5 sm:py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+        <div className="bg-slate-900/95 text-slate-100 backdrop-blur-md shadow-2xl rounded-2xl border border-white/10 px-4 py-3 sm:px-5 sm:py-3.5 flex flex-wrap items-center justify-between gap-3">
+          {actions}
           {/* Left: Info badge */}
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-primary/25 text-primary border border-primary/30 text-xs font-extrabold shrink-0">

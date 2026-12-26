@@ -1,6 +1,9 @@
 import { auth } from "@/lib/auth";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
+import { parseShellPrefs } from "@/lib/shell-prefs";
+import { PRIVACY_COOKIE } from "@/lib/privacy";
 import { getWallets } from "@/actions/wallets";
 import { getDueSubscriptionBadgeCount } from "@/actions/subscriptions";
 
@@ -25,10 +28,14 @@ export default async function AppLayout({
     getDueSubscriptionBadgeCount(),
   ]);
   wallets = walletsResult;
-  const navBadges: Record<string, number> = dueSubscriptions > 0 ? { "/subscriptions": dueSubscriptions } : {};
+  const navBadges: Record<string, number> = dueSubscriptions > 0 ? { "/income": dueSubscriptions } : {};
+
+  // Đọc từ cookie để HTML đầu tiên đã đúng bố cục, không nhảy khung sau khi hydrate
+  const cookieStore = await cookies();
+  const shellPrefs = parseShellPrefs((name) => cookieStore.get(name)?.value);
 
   return (
-    <AppShell email={email} initials={initials} wallets={wallets} navBadges={navBadges}>
+    <AppShell email={email} initials={initials} wallets={wallets} navBadges={navBadges} initialPrefs={shellPrefs} initialPrivacy={cookieStore.get(PRIVACY_COOKIE)?.value === "1"}>
       {children}
     </AppShell>
   );

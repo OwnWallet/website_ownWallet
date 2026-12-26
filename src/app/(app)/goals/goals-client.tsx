@@ -1,9 +1,7 @@
 "use client";
 
-
-import { DialogA11y } from "@/components/ui/dialog-a11y";
-import { useEffect, useState, useTransition } from "react";
-import { createPortal } from "react-dom";
+import { ModalFrame } from "@/components/ui/modal-frame";
+import { useState, useTransition } from "react";
 import {
   Trash2,
   Target,
@@ -16,8 +14,8 @@ import {
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
-import { formatCurrency, calcPercent, formatMetric, formatDate, toDate } from "@/lib/utils";
-import { createGoal, updateGoal, deleteGoal, contributeToGoal } from "@/actions/goals";
+import { formatCurrency, calcPercent, formatMetric, formatDate, toDate, toVNDateInputValue } from "@/lib/utils";
+import { createGoal, updateGoal, deleteGoal, contributeToGoal, withdrawFromGoal } from "@/actions/goals";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
 import {
   AlertDialog,
@@ -35,11 +33,15 @@ interface ContributionItem {
   amount: number;
   note?: string | null;
   recordedAt: string;
+  goalWithdraw: boolean;
 }
 
 export interface GoalItem {
   id: string;
   name: string;
+  icon: string | null;
+  emergencyMonths: number | null;
+  pace: { monthlyNeeded: number | null; monthlyActual: number; projectedAt: string | null; onTrack: boolean | null } | null;
   targetAmount: number;
   savedAmount: number;
   deadline: string | null;
@@ -58,9 +60,40 @@ interface WalletOption {
 interface GoalsClientProps {
   goals: GoalItem[];
   wallets: WalletOption[];
+  monthlySpending: number;
 }
 
-export function GoalsClient({ goals, wallets }: GoalsClientProps) {
+function PaceNote({ pace, hasDeadline }: { pace: NonNullable<GoalItem["pace"]>; hasDeadline: boolean }) {
+  const needed = pace.monthlyNeeded !== null && `Cần góp ${formatCurrency(pace.monthlyNeeded)}/tháng để kịp hạn. `;
+  const current =
+    pace.monthlyActual > 0
+      ? `Đang góp ${formatCurrency(pace.monthlyActual)}/tháng${pace.projectedAt ? `, dự kiến đạt vào ${formatDate(pace.projectedAt)}` : ""}.`
+      : "Chưa góp thêm trong 90 ngày qua.";
+  return (
+    <p className={`text-xs ${hasDeadline && pace.onTrack === false ? "text-amber-800 font-medium" : "text-muted-foreground"}`}>
+      {needed}
+      {current}
+    </p>
+  );
+}
+
+function GoalExtras({ icon, emergencyMonths, idPrefix }: { icon: string | null; emergencyMonths: number | null; idPrefix: string }) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <div>
+        <label className="form-label" htmlFor={`${idPrefix}-icon`}>Biểu tượng</label>
+        <input id={`${idPrefix}-icon`} name="icon" maxLength={8} defaultValue={icon ?? ""} placeholder="🏠" className="form-input" />
+      </div>
+      <div>
+        <label className="form-label" htmlFor={`${idPrefix}-emergency`}>Quỹ khẩn cấp (số tháng)</label>
+        <input id={`${idPrefix}-emergency`} name="emergencyMonths" type="number" min={1} max={24} defaultValue={emergencyMonths ?? ""} placeholder="VD: 6" className="form-input" />
+      </div>
+      <p className="col-span-2 text-xs text-muted-foreground">Nếu nhập số tháng, số tiền mục tiêu tự tính theo mức chi trung bình của bạn.</p>
+    </div>
+  );
+}
+
+export function GoalsClient({ goals, wallets, monthlySpending }: GoalsClientProps) {
   const defaultWallet = wallets.find((w) => w.isDefault) || wallets[0];
   const [deleteTarget, setDeleteTarget] = useState<GoalItem | null>(null);
   const [editingGoal, setEditingGoal] = useState<GoalItem | null>(null);
@@ -70,17 +103,6 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
   const [contribAmounts, setContribAmounts] = useState<Record<string, number | string>>({});
   const [contribWallets, setContribWallets] = useState<Record<string, string>>({});
   const [isPending, startTransition] = useTransition();
-
-  // Khóa cuộn trang nền khi modal sửa mục tiêu đang mở
-  const isEditOpen = editingGoal !== null;
-  useEffect(() => {
-    if (!isEditOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [isEditOpen]);
 
   const handleCreateGoal = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -120,14 +142,15 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
   const handleContribute = (goal: GoalItem, e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    const withdraw = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "withdraw";
     startTransition(async () => {
-      const res = await contributeToGoal(goal.id, fd);
+      const res = await (withdraw ? withdrawFromGoal : contributeToGoal)(goal.id, fd);
       if ((res as any)?.error) {
         const err = (res as any).error;
-        const msg = typeof err === "string" ? err : Object.values(err).flat()[0] || "Không thể nạp tiền";
+        const msg = typeof err === "string" ? err : Object.values(err).flat()[0] || withdraw ? "Không thể rút tiền" : "Không thể nạp tiền";
         toast.error(String(msg));
       } else {
-        toast.success(`Đã nạp thêm tiền vào mục tiêu "${goal.name}" 🎉`);
+        toast.success(withdraw ? `Đã rút tiền từ "${goal.name}"` : `Đã nạp tiền vào "${goal.name}"`);
         setContribAmounts((prev) => ({ ...prev, [goal.id]: "" }));
       }
     });
@@ -168,7 +191,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                   <div className="flex justify-between items-start gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-bold text-lg truncate">{goal.name}</h3>
+                        <h3 className="font-bold text-lg truncate">{goal.icon && `${goal.icon} `}{goal.name}</h3>
                         {isCompleted && (
                           <span className="shrink-0 whitespace-nowrap text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
                             Hoàn thành 🎉
@@ -241,6 +264,15 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                     </div>
                   </div>
 
+                  {goal.emergencyMonths && (
+                    <p className="text-xs text-muted-foreground">
+                      {monthlySpending > 0
+                        ? `Bằng ${goal.emergencyMonths} tháng chi tiêu, trung bình ${formatCurrency(monthlySpending)}/tháng.`
+                        : `Sẽ tính theo ${goal.emergencyMonths} tháng chi tiêu khi có đủ một tháng dữ liệu.`}
+                    </p>
+                  )}
+                  {goal.pace && <PaceNote pace={goal.pace} hasDeadline={goal.deadline !== null} />}
+
                   {/* Contribution History Toggle */}
                   {goal.contributions.length > 0 && (
                     <div className="pt-1">
@@ -252,8 +284,8 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                         <History size={13} />
                         <span>
                           {isHistoryOpen
-                            ? "Ẩn lịch sử nạp"
-                            : `Xem lịch sử nạp (${goal.contributions.length} lần)`}
+                            ? "Ẩn lịch sử"
+                            : `Xem lịch sử (${goal.contributions.length} lần)`}
                         </span>
                       </button>
 
@@ -264,8 +296,8 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                               <span className="text-muted-foreground truncate">
                                 {formatDate(c.recordedAt)}
                               </span>
-                              <span className="font-bold text-emerald-600 shrink-0">
-                                +{formatCurrency(c.amount)}
+                              <span className={`font-bold shrink-0 ${c.goalWithdraw ? "text-rose-600" : "text-emerald-600"}`}>
+                                {c.goalWithdraw ? "−" : "+"}{formatCurrency(c.amount)}
                               </span>
                             </div>
                           ))}
@@ -276,7 +308,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                 </div>
 
                 {/* Contribution form with Wallet Selector */}
-                {!isCompleted && (
+                {(!isCompleted || goal.savedAmount > 0) && (
                   <div className="pt-3 border-t border-border">
                     <form onSubmit={(e) => handleContribute(goal, e)} className="space-y-2.5">
                       <div className="flex items-center gap-2">
@@ -287,15 +319,15 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                           onChange={(e) =>
                             setContribWallets((prev) => ({ ...prev, [goal.id]: e.target.value }))
                           }
-                          aria-label="Chọn ví trích tiền tiết kiệm"
+                          aria-label={`Ví nạp hoặc rút cho ${goal.name}`}
                           className="text-xs bg-slate-50 border border-border rounded-lg px-2 py-1.5 text-foreground font-medium flex-1 min-w-0 focus:outline-none focus:border-purple-400"
                         >
                           {wallets.map((w) => (
                             <option key={w.id} value={w.id}>
-                              Trừ từ: {w.name} ({formatCurrency(w.currentBalance ?? 0)})
+                              {w.name} ({formatCurrency(w.currentBalance ?? 0)})
                             </option>
                           ))}
-                          <option value="NONE">-- Không trừ số dư ví --</option>
+                          <option value="NONE">Không đổi số dư ví</option>
                         </select>
                       </div>
 
@@ -306,7 +338,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                           onChangeValue={(val) =>
                             setContribAmounts((prev) => ({ ...prev, [goal.id]: val }))
                           }
-                          placeholder="Số tiền nạp (₫)..."
+                          placeholder="Số tiền (₫)"
                           className="form-input flex-1 min-w-0 text-sm py-2"
                           containerClassName="flex-1 min-w-[160px] sm:min-w-0"
                           required
@@ -316,8 +348,18 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                           disabled={isPending}
                           className="btn-primary shrink-0 py-2 px-3.5 text-xs whitespace-nowrap cursor-pointer disabled:opacity-60"
                         >
-                          {isPending ? <Loader2 size={14} className="animate-spin" /> : "+ Nạp tiền"}
+                          {isPending ? <Loader2 size={14} className="animate-spin" /> : "Nạp"}
                         </button>
+                        {goal.savedAmount > 0 && (
+                          <button
+                            type="submit"
+                            value="withdraw"
+                            disabled={isPending}
+                            className="shrink-0 rounded-xl border border-border py-2 px-3.5 text-xs font-semibold hover:bg-muted cursor-pointer disabled:opacity-60"
+                          >
+                            Rút
+                          </button>
+                        )}
                       </div>
                     </form>
                   </div>
@@ -329,20 +371,8 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
       )}
 
       {/* Edit Goal Modal */}
-      {editingGoal && createPortal(
-        <DialogA11y onClose={() => setEditingGoal(null)}>
-          <div
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-backdrop-in"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setEditingGoal(null);
-            }}
-          >
-          <div
-            className="bg-card border border-border rounded-2xl shadow-xl max-w-md w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-5 space-y-4"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-goal-title"
-          >
+      {editingGoal && (
+        <ModalFrame onClose={() => setEditingGoal(null)} dismissOnBackdrop className="bg-card border border-border rounded-2xl shadow-xl max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain p-5 space-y-4" aria-labelledby="edit-goal-title">
             <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
               <h3 id="edit-goal-title" className="min-w-0 truncate text-base font-bold text-foreground" title={editingGoal.name}>
                 Chỉnh sửa mục tiêu: {editingGoal.name}
@@ -388,7 +418,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                   type="date"
                   name="deadline"
                   defaultValue={
-                    editingGoal.deadline ? editingGoal.deadline.slice(0, 10) : ""
+                    editingGoal.deadline ? toVNDateInputValue(editingGoal.deadline) : ""
                   }
                   className="form-input"
                 />
@@ -403,6 +433,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                   className="form-input"
                 />
               </div>
+              <GoalExtras icon={editingGoal.icon} emergencyMonths={editingGoal.emergencyMonths} idPrefix="edit-goal" />
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -426,10 +457,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
                 </button>
               </div>
             </form>
-          </div>
-          </div>
-        </DialogA11y>,
-        document.body
+          </ModalFrame>
       )}
 
       {/* Add Goal Form */}
@@ -477,6 +505,7 @@ export function GoalsClient({ goals, wallets }: GoalsClientProps) {
               placeholder="Thêm mô tả ngắn..."
             />
           </div>
+          <GoalExtras icon={null} emergencyMonths={null} idPrefix="new-goal" />
           <div className="md:col-span-2 flex justify-end mt-2">
             <button
               type="submit"
