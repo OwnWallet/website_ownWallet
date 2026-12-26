@@ -213,26 +213,21 @@ export function BudgetListClient({
                         {b.categoryIcon || "📂"}
                       </div>
                       <div className="min-w-0">
-                        <span className="font-bold text-base block truncate">{b.categoryName}</span>
+                        <span className="font-bold text-base block break-words">{b.categoryName}</span>
                         {isMonthAll && (
                           <span className="text-xs font-medium text-muted-foreground">
                             Tổng cả năm {b.year}
                           </span>
                         )}
-                        {hasRollover && (
-                          <span className="text-[11px] font-semibold text-slate-700 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded-md inline-block mt-0.5">
-                            {rollover > 0 ? "Dư" : "Vượt"} T{b.prevMonth}/{b.prevYear}: {rolloverText}
+                        {statusBadge && (
+                          <span className={`inline-block whitespace-nowrap text-xs font-semibold px-2 py-0.5 mt-0.5 rounded-lg border ${statusBadge.bg}`}>
+                            {statusBadge.text}
                           </span>
                         )}
                       </div>
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      {statusBadge && (
-                        <span className={`whitespace-nowrap text-xs font-semibold px-2 py-0.5 rounded-lg border ${statusBadge.bg}`}>
-                          {statusBadge.text}
-                        </span>
-                      )}
                       {!isMonthAll && (
                         <>
                           <button

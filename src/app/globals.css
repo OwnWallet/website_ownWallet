@@ -208,6 +208,7 @@
   @media (min-width: 640px) {
     .page-header {
       flex-direction: row;
+      flex-wrap: wrap;
       align-items: flex-end;
       justify-content: space-between;
     }
@@ -961,8 +962,7 @@ html:not([data-privacy="on"]) [data-privacy-shell="on"] {
 /* In báo cáo / lưu PDF: chỉ giữ nội dung trang */
 @media print {
   aside,
-  header button,
-  header a,
+  header.sticky,
   main button,
   a[download],
   [data-sonner-toaster],

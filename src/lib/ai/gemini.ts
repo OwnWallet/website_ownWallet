@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel, type GenerateContentConfig, type Part } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, type Content, type FunctionDeclaration, type GenerateContentConfig, type Part } from "@google/genai";
 import { getSystemSetting } from "@/lib/system-settings";
 
 import { DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODELS } from "@/lib/ai/models";
@@ -176,4 +176,68 @@ export async function generateWithFallback(
   (err as any).cause = lastErr;
   (err as any).attempts = attempts;
   throw err;
+}
+
+const MAX_TOOL_ROUNDS = 6;
+
+/**
+ * Hỏi đáp có gọi hàm. Model dự phòng chỉ được thử ở lượt đầu: khi đã có lời gọi hàm thì giữ nguyên model,
+ * vì phần "thought signature" trong nội dung trả về chỉ model đó hiểu.
+ */
+export async function chatWithTools(input: {
+  system: string;
+  history: { role: "user" | "model"; text: string }[];
+  tools: FunctionDeclaration[];
+  run: (name: string, args: Record<string, unknown>) => Promise<unknown>;
+  deadlineMs?: number;
+}): Promise<string> {
+  const client = await getGeminiClient();
+  const preferred = await getConfiguredModelName();
+  let models = [...new Set([preferred, ...FALLBACK_GEMINI_MODELS])];
+  const deadline = Date.now() + (input.deadlineMs ?? 50_000);
+  const contents: Content[] = input.history.map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
+
+  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    let kind: AiErrorKind = "timeout";
+    let response = null;
+    for (const model of models) {
+      const remaining = deadline - Date.now();
+      if (remaining < 3_000) break;
+      try {
+        response = await client.models.generateContent({
+          model,
+          contents,
+          config: {
+            ...buildGenerationConfig(model, { withThinking: false, timeoutMs: Math.min(AI_CALL_TIMEOUT_MS, remaining) }),
+            systemInstruction: input.system,
+            tools: [{ functionDeclarations: input.tools }],
+          },
+        });
+        models = [model];
+        break;
+      } catch (err) {
+        kind = classifyAiError(err);
+        console.warn(`[Assistant] Model ${model} lỗi (${kind})`);
+        if (kind === "auth") break;
+      }
+    }
+    if (!response) throw new Error(describeAiError(kind, models[0]));
+
+    const calls = response.functionCalls ?? [];
+    const content = response.candidates?.[0]?.content;
+    if (calls.length === 0 || !content) return response.text?.trim() ?? "";
+    contents.push(content);
+    const parts = await Promise.all(
+      calls.map(async (call) => {
+        const name = call.name ?? "";
+        const result = await input.run(name, call.args ?? {}).catch((err) => {
+          console.error(`[Assistant] ${name}:`, (err as Error)?.message);
+          return { error: "Không đọc được dữ liệu này" };
+        });
+        return { functionResponse: { id: call.id, name, response: { result } } };
+      })
+    );
+    contents.push({ role: "user", parts });
+  }
+  throw new Error("Câu hỏi cần quá nhiều bước tra cứu. Hãy hỏi hẹp hơn.");
 }

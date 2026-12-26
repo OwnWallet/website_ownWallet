@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { parseDocument } from "@/lib/ai/parseDocument";
+import { ColumnMappingSchema, type ColumnMapping } from "@/lib/ai/column-mapping";
+import { isExcelOrCsv } from "@/lib/ai/excelParser";
+import { parseExcelOrCsvLocally, previewSpreadsheet } from "@/lib/ai/localStatementParser";
+import { parseDocument, type ParseDocumentResult } from "@/lib/ai/parseDocument";
 import { isZipSizeSafe } from "@/lib/ai/zip-guard";
 import { reconcileTransactionsWithDb } from "@/lib/ai/reconcile";
 import { db } from "@/lib/db";
@@ -81,6 +84,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Tên model không hợp lệ." }, { status: 400 });
   }
 
+  const rawMapping = formData.get("mapping");
+  let mapping: ColumnMapping | null = null;
+  if (typeof rawMapping === "string" && rawMapping) {
+    const parsed = ColumnMappingSchema.safeParse(safeJson(rawMapping));
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+    mapping = parsed.data;
+  }
+
   // ── Đọc file thành Buffer ──
   const arrayBuffer = await file.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
@@ -90,12 +101,18 @@ export async function POST(request: NextRequest) {
 
   // ── Lấy danh sách category của user để inject vào prompt ──
   const [categories, rules, historyModel] = await Promise.all([
-    db.orm.public.Category.select("id", "name").where({ userId }).all(),
+    db.orm.public.Category.select("id", "name").where({ userId, isHidden: false }).all(),
     getCategoryRules(userId),
     loadHistoryModel(userId),
   ]);
   const categoryNames = categories.map((c: any) => c.name);
   const categoryNameById = new Map<string, string>(categories.map((c: any) => [c.id, c.name]));
+
+  // ── Bảng tính: cách đọc cột do người dùng vừa chỉ, hoặc đã lưu cho cùng mẫu file ──
+  const preview = isExcelOrCsv(file.name) ? previewSpreadsheet(buffer) : null;
+  const chosenByUser = mapping !== null;
+  if (preview && !mapping) mapping = await findPreset(userId, preview.signatures);
+  const table = preview && { rows: preview.rows, mapping: mapping ?? preview.mapping };
 
   // ── Gọi AI ──
   try {
@@ -106,7 +123,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await parseDocument(buffer, file.name, categoryNames, requestedModel);
+    let result: ParseDocumentResult | null = null;
+    if (preview && mapping) {
+      const mapped = parseExcelOrCsvLocally(buffer, categoryNames, mapping);
+      if (mapped) result = { ...mapped, modeUsed: "local" };
+      else if (chosenByUser) throw new Error("Không đọc được dòng nào với các cột đã chọn. Kiểm tra lại dòng tiêu đề, cột ngày và cột số tiền.");
+      if (mapped && chosenByUser) await savePreset(userId, file.name, preview.signatures[mapping.headerRow] ?? "", mapping);
+    }
+    result ??= await parseDocument(buffer, file.name, categoryNames, requestedModel);
 
     if (request.signal.aborted) {
       return NextResponse.json(
@@ -157,11 +181,37 @@ export async function POST(request: NextRequest) {
       detectedAccountNumber: result.detectedAccountNumber,
       statementCheck: result.statementCheck,
       ignoredAppendixCount: result.ignoredAppendixCount,
+      table,
     });
   } catch (err: unknown) {
     // Thông báo lỗi đã được chuẩn hóa trong lib/ai/gemini.ts (timeout / 503 / 429 / API key / model)
     const message = err instanceof Error ? err.message : "Lỗi không xác định khi phân tích file.";
     console.error("[Import] Phân tích thất bại:", message);
-    return NextResponse.json({ error: message }, { status: 422 });
+    return NextResponse.json({ error: message, table }, { status: 422 });
   }
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+async function findPreset(userId: string, signatures: string[]): Promise<ColumnMapping | null> {
+  const wanted = signatures.filter(Boolean);
+  if (wanted.length === 0) return null;
+  const preset = (await db.orm.public.ImportPreset.where({ userId }).where((p: any) => p.signature.in(wanted)).first()) as { signature: string; mapping: string } | null;
+  const parsed = ColumnMappingSchema.safeParse(preset && safeJson(preset.mapping));
+  // File cùng mẫu có thể thêm bớt dòng ở trên, nên dòng tiêu đề tính lại theo file này
+  return preset && parsed.success ? { ...parsed.data, headerRow: signatures.indexOf(preset.signature) } : null;
+}
+
+async function savePreset(userId: string, filename: string, signature: string, mapping: ColumnMapping): Promise<void> {
+  if (!signature) return;
+  const values = { name: filename.slice(0, 120), mapping: JSON.stringify(mapping) };
+  await db.orm.public.ImportPreset
+    .upsert({ create: { userId, signature, ...values }, update: values, conflictOn: { userId, signature } })
+    .catch((err: unknown) => console.error("[Import] Không lưu được cách đọc cột:", (err as Error)?.message));
 }

@@ -20,7 +20,7 @@ interface PageHeaderProps {
 export function PageHeader({ icon: Icon, title, subtitle, actions, iconClassName, className }: PageHeaderProps) {
   return (
     <div className={cn("page-header", className)}>
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-3 min-w-0 sm:flex-1 sm:basis-80">
         <div
           className={cn(
             "w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-sm shrink-0",
@@ -31,11 +31,11 @@ export function PageHeader({ icon: Icon, title, subtitle, actions, iconClassName
           <Icon size={20} />
         </div>
         <div className="min-w-0">
-          <h1 className="page-header-title truncate">{title}</h1>
+          <h1 className="page-header-title break-words">{title}</h1>
           {subtitle && <p className="page-header-subtitle">{subtitle}</p>}
         </div>
       </div>
-      {actions && <div className="flex items-center gap-2 flex-wrap shrink-0">{actions}</div>}
+      {actions && <div className="flex items-center gap-2 flex-wrap min-w-0">{actions}</div>}
     </div>
   );
 }

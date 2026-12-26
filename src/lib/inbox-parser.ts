@@ -139,19 +139,21 @@ function parseQuickText(text: string, now: Date): Omit<ParsedInboxMessage, "dedu
     working = working.replace(/^-\s*/, "");
   }
 
-  // Tìm token số tiền có dấu +/- hoặc hậu tố k/tr hoặc số >= 1.000
-  const tokenRegex = /([+-]?)\b(\d+(?:[.,]\d+)?(?:tr\d{0,3}|trieu|triệu|k\d{0,2}|nghin|nghìn|ngan|ngàn|m)?|\d{1,3}(?:[.,]\d{3})+|\d{4,})(?:\s*(?:vnd|vnđ|đ))?\b/gi;
-  let best: { match: RegExpExecArray; amount: number; sign: string } | null = null;
+  // Dạng có hàng nghìn phải đứng trước, nếu không "2.500.000" bị cắt còn "2.500"
+  const tokenRegex = /(?<![\d.,])([+-]?)(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)(?:\s*(tr(?:ieu|iệu)?\d{0,3}|k\d{0,2}|nghin|nghìn|ngan|ngàn|m)(?![\p{L}\d]))?(?:\s*(?:vnd|vnđ|đ|d)(?![\p{L}\d]))?(?![\d\p{L}])/giu;
+  let best: { match: RegExpExecArray; amount: number; sign: string; rank: number } | null = null;
 
   for (const m of working.matchAll(tokenRegex)) {
-    const rawNum = m[2];
-    const amt = parseVietnameseAmount(rawNum);
+    const digits = m[2];
+    const unit = m[3] ?? "";
+    const amt = parseVietnameseAmount(digits + unit);
     if (!amt) continue;
-    // Tránh bắt nhầm ngày/năm (VD: 2026) khi có số tiền rõ ràng hơn
-    const isPlainYear = /^20\d{2}$/.test(rawNum);
-    if (!best || (isPlainYear ? false : amt >= best.amount)) {
-      best = { match: m, amount: amt, sign: m[1] };
-    }
+    const plain = !unit && !/[.,]/.test(digits);
+    // Số trần: bỏ số điện thoại (bắt đầu bằng 0) và số đếm nhỏ ("2 tô")
+    if (plain && (digits.startsWith("0") || amt < 1000)) continue;
+    // Ưu tiên số có đơn vị (45k), rồi số có dấu hàng nghìn, rồi số trần, cuối cùng là số giống năm
+    const rank = unit ? 3 : !plain ? 2 : /^20\d{2}$/.test(digits) ? 0 : 1;
+    if (!best || rank > best.rank || (rank === best.rank && amt > best.amount)) best = { match: m, amount: amt, sign: m[1], rank };
   }
 
   if (!best) return null;
@@ -186,7 +188,7 @@ export function buildInboxDedupeKey(source: string, rawText: string, ref?: strin
  */
 export function parseInboxMessage(
   rawText: string,
-  opts: { source: "WEBHOOK" | "TELEGRAM"; now?: Date; ref?: string | null }
+  opts: { source: "WEBHOOK" | "TELEGRAM" | "OFFLINE"; now?: Date; ref?: string | null }
 ): ParsedInboxMessage | null {
   const now = opts.now ?? new Date();
   const trimmed = rawText.trim();

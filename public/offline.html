@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mất mạng · OwnWallet</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #0f172a; background: #f8fafc; }
+  main { max-width: 28rem; margin: 0 auto; padding: 3rem 1rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  form { display: flex; gap: .5rem; margin: 1.25rem 0; }
+  input { flex: 1; min-width: 0; font: inherit; padding: .65rem .8rem; border: 1px solid #cbd5e1; border-radius: .6rem; background: #fff; }
+  button { font: inherit; font-weight: 600; padding: .65rem 1rem; border: 0; border-radius: .6rem; background: #c2410c; color: #fff; cursor: pointer; }
+  button.plain { background: none; color: #b91c1c; padding: .25rem .5rem; }
+  ul { list-style: none; padding: 0; }
+  li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .5rem 0; border-top: 1px solid #e2e8f0; overflow-wrap: anywhere; }
+  p { margin: 0; color: #475569; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Đang mất mạng</h1>
+  <p>Ghi tạm ở đây. Khi có mạng, các khoản này vào Hộp thư chờ duyệt.</p>
+  <form id="form">
+    <input id="text" aria-label="Khoản thu chi" placeholder="ăn trưa 65k" maxlength="300" autocomplete="off" required />
+    <button>Ghi</button>
+  </form>
+  <ul id="list"></ul>
+  <button id="retry" type="button">Thử kết nối lại</button>
+</main>
+<script>
+  // Cùng định dạng với src/lib/offline-queue.ts
+  const KEY = "ow_offline_queue";
+  const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } };
+  const save = (items) => localStorage.setItem(KEY, JSON.stringify(items));
+  const list = document.getElementById("list");
+  const text = document.getElementById("text");
+  function render() {
+    list.replaceChildren(...read().map((item) => {
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      span.textContent = item.text;
+      const del = document.createElement("button");
+      del.className = "plain";
+      del.type = "button";
+      del.textContent = "Bỏ";
+      del.setAttribute("aria-label", "Bỏ " + item.text);
+      del.onclick = () => { save(read().filter((i) => i.id !== item.id)); render(); };
+      li.append(span, del);
+      return li;
+    }));
+  }
+  document.getElementById("form").onsubmit = (e) => {
+    e.preventDefault();
+    const value = text.value.trim();
+    if (!value) return;
+    if (!/\d/.test(value)) { text.setCustomValidity("Thêm số tiền, ví dụ 65k"); text.reportValidity(); return; }
+    save([...read(), { id: crypto.randomUUID(), text: value, at: new Date().toISOString() }]);
+    text.value = "";
+    render();
+  };
+  text.oninput = () => text.setCustomValidity("");
+  document.getElementById("retry").onclick = () => location.reload();
+  addEventListener("online", () => location.reload());
+  render();
+</script>
+</body>
+</html>

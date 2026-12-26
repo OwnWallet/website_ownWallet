@@ -37,7 +37,7 @@ export default async function ImportPage() {
         .orderBy((w) => w.createdAt.asc())
         .all(),
       db.orm.public.Category
-        .where((c) => c.userId.eq(session.user.id))
+        .where({ userId: session.user.id, isHidden: false })
         .orderBy((c) => c.name.asc())
         .all(),
       getSystemSetting("GEMINI_MODEL", DEFAULT_GEMINI_MODEL),

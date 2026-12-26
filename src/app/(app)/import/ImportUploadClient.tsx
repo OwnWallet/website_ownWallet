@@ -7,6 +7,8 @@ import { applyDefaultTag, cleanTag, type DefaultTagMode } from "@/lib/import-tag
 import ImportReview from "./ImportReview";
 import { purgeOtherUsersImportStorage, readImportStorage, writeImportStorage } from "./import-storage";
 import { AiStatusBadge } from "./AiStatusBadge";
+import { ColumnMapper } from "./ColumnMapper";
+import type { ColumnMapping, TablePreview } from "@/lib/ai/column-mapping";
 import { DEFAULT_GEMINI_MODEL, LOCAL_PARSER_MODEL, SUGGESTED_GEMINI_MODELS } from "@/lib/ai/models";
 import { Upload, FileText, Table, FileSpreadsheet, AlertTriangle, Lightbulb, Brain, Square, Clock, Tag as TagIcon, X } from "lucide-react";
 
@@ -32,8 +34,10 @@ type UploadState =
       detectedAccountNumber?: string;
       statementCheck?: StatementCheck;
       ignoredAppendixCount?: number;
+      table?: TablePreview | null;
     }
-  | { phase: "error"; message: string; canRetry?: boolean };
+  | { phase: "mapping"; table: TablePreview }
+  | { phase: "error"; message: string; canRetry?: boolean; table?: TablePreview | null };
 
 type DefaultTagState = { tag: string; mode: DefaultTagMode };
 
@@ -178,7 +182,7 @@ export default function ImportUploadClient({
   }, []);
 
   // ── Xử lý file ──
-  const processFile = useCallback(async (file: File, overrideModel?: string) => {
+  const processFile = useCallback(async (file: File, overrideModel?: string, mapping?: ColumnMapping) => {
     const ext = file.name.toLowerCase().split(".").pop() ?? "";
     if (!["pdf", "xlsx", "xls", "csv"].includes(ext)) {
       setGlobalState({
@@ -212,6 +216,7 @@ export default function ImportUploadClient({
     const formData = new FormData();
     formData.append("file", file);
     formData.append("model", activeModel);
+    if (mapping) formData.append("mapping", JSON.stringify(mapping));
 
     setGlobalState({ phase: "analyzing", filename: file.name, model: activeModel, startedAt });
 
@@ -232,6 +237,7 @@ export default function ImportUploadClient({
           phase: "error",
           message: data.error ?? "Lỗi không xác định từ máy chủ.",
           canRetry: true,
+          table: data.table,
         });
         return;
       }
@@ -250,6 +256,7 @@ export default function ImportUploadClient({
         detectedAccountNumber: data.detectedAccountNumber,
         statementCheck: data.statementCheck,
         ignoredAppendixCount: data.ignoredAppendixCount,
+        table: data.table,
       });
     } catch (err: unknown) {
       if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
@@ -316,8 +323,30 @@ export default function ImportUploadClient({
   // ─────────────────────────────────────────────────────────────────────────
   // Render: Review phase
   // ─────────────────────────────────────────────────────────────────────────
-  if (state.phase === "review") {
+  if (state.phase === "mapping") {
     return (
+      <ColumnMapper
+        table={state.table}
+        onCancel={reset}
+        onSubmit={(mapping) =>
+          globalLastFile
+            ? processFile(globalLastFile, undefined, mapping)
+            : setGlobalState({ phase: "error", message: "File không còn trong bộ nhớ. Hãy chọn lại file." })
+        }
+      />
+    );
+  }
+
+  if (state.phase === "review") {
+    const { table } = state;
+    return (
+      <>
+      {table && globalLastFile && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          Ngày hoặc số tiền bị đọc sai cột?{" "}
+          <button type="button" onClick={() => setGlobalState({ phase: "mapping", table })} className="font-semibold text-primary hover:underline cursor-pointer">Chỉ lại cột</button>
+        </p>
+      )}
       <ImportReview
         transactions={state.transactions}
         totalFound={state.totalFound}
@@ -337,6 +366,7 @@ export default function ImportUploadClient({
         onImported={() => writeImportStorage("review", userId, null)}
         onReset={reset}
       />
+      </>
     );
   }
 
@@ -568,6 +598,15 @@ export default function ImportUploadClient({
                     >
                       Thử lại
                     </button>
+                    {state.table && (
+                      <button
+                        type="button"
+                        onClick={() => state.table && setGlobalState({ phase: "mapping", table: state.table })}
+                        className="px-3 py-1.5 rounded-lg border border-rose-300 bg-white text-rose-800 text-xs font-semibold hover:bg-rose-100 cursor-pointer"
+                      >
+                        Tự chỉ cột
+                      </button>
+                    )}
                     {selectedModel !== LOCAL_PARSER_MODEL && (
                       <button
                         type="button"

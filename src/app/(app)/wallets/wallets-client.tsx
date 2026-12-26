@@ -359,7 +359,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
         {/* Tổng số dư thực tế */}
         <div className="card p-4 flex flex-col justify-between min-w-0 overflow-hidden border-primary/20 bg-primary/5">
           <div className="flex items-center justify-between gap-2 text-muted">
-            <span className="text-xs font-semibold uppercase tracking-wider min-w-0 truncate text-primary">
+            <span className="text-xs font-semibold uppercase min-w-0 break-words text-primary">
               Tổng số dư thực tế
             </span>
             <div className="w-8 h-8 shrink-0 rounded-lg bg-primary/15 flex items-center justify-center text-primary">
@@ -379,7 +379,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
         {/* Tiền mặt trong ví */}
         <div className="card p-4 flex flex-col justify-between min-w-0 overflow-hidden border-emerald-500/25 bg-emerald-500/5">
           <div className="flex items-center justify-between gap-2 text-muted">
-            <span className="text-xs font-semibold uppercase tracking-wider min-w-0 truncate text-emerald-700">
+            <span className="text-xs font-semibold uppercase min-w-0 break-words text-emerald-700">
               Tiền mặt trong ví
             </span>
             <div className="w-8 h-8 shrink-0 rounded-lg bg-emerald-500/15 flex items-center justify-center text-emerald-600">
@@ -399,7 +399,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
         {/* Tiền trong ngân hàng */}
         <div className="card p-4 flex flex-col justify-between min-w-0 overflow-hidden border-violet-500/20 bg-violet-500/5">
           <div className="flex items-center justify-between gap-2 text-muted">
-            <span className="text-xs font-semibold uppercase tracking-wider min-w-0 truncate text-violet-700">
+            <span className="text-xs font-semibold uppercase min-w-0 break-words text-violet-700">
               Số dư ngân hàng
             </span>
             <div className="w-8 h-8 shrink-0 rounded-lg bg-violet-500/15 flex items-center justify-center text-violet-600">
@@ -419,7 +419,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
         {/* Tổng GD */}
         <div className="card p-4 flex flex-col justify-between min-w-0 overflow-hidden border-border bg-card">
           <div className="flex items-center justify-between gap-2 text-muted">
-            <span className="text-xs font-semibold uppercase tracking-wider min-w-0 truncate text-muted-foreground">
+            <span className="text-xs font-semibold uppercase min-w-0 break-words text-muted-foreground">
               Tổng giao dịch
             </span>
             <div className="w-8 h-8 shrink-0 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600">
@@ -440,7 +440,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
         {creditWallets.length > 0 && (
           <div className="card p-4 flex flex-col justify-between min-w-0 overflow-hidden border-indigo-500/20 bg-indigo-500/5">
             <div className="flex items-center justify-between gap-2 text-muted">
-              <span className="text-xs font-semibold uppercase tracking-wider min-w-0 truncate text-indigo-700">
+              <span className="text-xs font-semibold uppercase min-w-0 break-words text-indigo-700">
                 Dư nợ thẻ tín dụng
               </span>
               <div className="w-8 h-8 shrink-0 rounded-lg bg-indigo-500/15 flex items-center justify-center text-indigo-600">

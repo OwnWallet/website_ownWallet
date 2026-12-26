@@ -14,10 +14,12 @@ export interface NoticeInput {
   debts: { id: string; person: string; direction: "OWE" | "OWED"; remaining: number; daysUntilDue: number }[];
   subscriptions: { id: string; name: string; daysUntilDue: number; isTrial: boolean }[];
   sources: { id: string; name: string; amount: number; daysUntilDue: number }[];
+  deposits?: { id: string; name: string; daysUntilDue: number }[];
 }
 
 const DEBT_DAYS = 7;
 const SOURCE_DAYS = 3;
+const DEPOSIT_DAYS = 7;
 const ORDER: Record<NoticeLevel, number> = { danger: 0, warning: 1, info: 2 };
 
 export function dueText(days: number): string {
@@ -77,6 +79,16 @@ export function buildNotices(input: NoticeInput, money: (n: number) => string): 
       title: `Khoản định kỳ ${s.name}`,
       detail: `${dueText(s.daysUntilDue)} · ${money(s.amount)}`,
       href: "/income",
+    });
+  }
+  for (const d of input.deposits ?? []) {
+    if (d.daysUntilDue > DEPOSIT_DAYS) continue;
+    out.push({
+      id: `deposit-${d.id}`,
+      level: d.daysUntilDue <= 0 ? "warning" : "info",
+      title: `Sổ tiết kiệm ${d.name} đến hạn`,
+      detail: d.daysUntilDue <= 0 ? `${dueText(d.daysUntilDue)} · vào tất toán hoặc tái tục` : dueText(d.daysUntilDue),
+      href: "/goals",
     });
   }
   return out.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
