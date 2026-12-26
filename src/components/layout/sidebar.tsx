@@ -95,9 +95,9 @@ export function Sidebar({
         {...(isMobileDrawerOpen ? { role: "dialog", "aria-modal": true } : {})}
         inert={!isDesktop && !isOpen}
         className={cn(
-          "fixed top-0 left-0 bottom-0 h-dvh max-h-screen bg-slate-900/95 backdrop-blur-2xl border-r border-white/10 flex flex-col z-50 shadow-2xl overflow-hidden text-slate-200",
+          "fixed top-0 left-0 bottom-0 h-dvh max-h-screen bg-slate-900/95 backdrop-blur-2xl border-r border-white/10 flex flex-col z-50 overflow-hidden text-slate-200",
           // Mobile state: slide in/out
-          isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
+          isOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0 lg:shadow-2xl",
           // Mobile width is always a comfortable 280px drawer; Desktop uses dynamic .sidebar-desktop-width
           "w-[280px] sidebar-desktop-width",
           isResizing ? "transition-none select-none" : "transition-all duration-300 ease-in-out"

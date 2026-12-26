@@ -23,6 +23,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { CommandPalette } from "./CommandPalette";
 import { NotificationBell } from "./NotificationBell";
+import { OfflineSync } from "./OfflineSync";
 import { PrivacyMask } from "./PrivacyMask";
 import { QuickAddDialog } from "./QuickAddDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -419,6 +420,7 @@ export function AppShell({ email, initials, wallets = [], navBadges, initialPref
         )}
       </div>
 
+      <OfflineSync />
       <PrivacyMask enabled={privacy} />
       {overlay === "palette" && (
         <CommandPalette

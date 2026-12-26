@@ -14,6 +14,7 @@ import {
   Landmark,
   Calculator,
   Inbox,
+  MessageCircle,
   type LucideIcon,
 } from "lucide-react";
 
@@ -30,6 +31,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { href: "/dashboard", label: "Tổng quan", icon: LayoutDashboard },
       { href: "/reports", label: "Báo cáo & Phân tích", icon: BarChart3 },
       { href: "/tools", label: "Công cụ tính", icon: Calculator },
+      { href: "/assistant", label: "Trợ lý", icon: MessageCircle },
     ],
   },
   {

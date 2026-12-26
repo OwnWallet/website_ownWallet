@@ -8,7 +8,9 @@ import { toast } from "sonner";
 import { createTemplate, deleteTemplate } from "@/actions/templates";
 import { createTransaction, deleteTransaction } from "@/actions/transactions";
 import { LabelInput } from "@/components/ui/label-input";
+import type { CapturedTx } from "@/actions/capture";
 import { getQuickAddData, type QuickAddData } from "@/actions/quick";
+import { CaptureBar } from "@/components/layout/CaptureBar";
 import { suggestCategory } from "@/actions/suggestions";
 import { ModalFrame } from "@/components/ui/modal-frame";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
@@ -16,8 +18,7 @@ import { cn, formatCurrencyCompact } from "@/lib/utils";
 
 type TxType = "EXPENSE" | "INCOME";
 
-function localNow() {
-  const now = new Date();
+function localNow(now = new Date()) {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
@@ -30,7 +31,9 @@ export function QuickAddDialog({ onClose }: { onClose: () => void }) {
   const [note, setNote] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [walletId, setWalletId] = useState("");
-  const [recordedAt, setRecordedAt] = useState(localNow);
+  const [recordedAt, setRecordedAt] = useState(() => localNow());
+  /** Các khoản đọc được từ cùng một câu nói / ảnh, đang chờ điền tiếp */
+  const [queue, setQueue] = useState<CapturedTx[]>([]);
   const [labels, setLabels] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -67,6 +70,17 @@ export function QuickAddDialog({ onClose }: { onClose: () => void }) {
     };
   }, [note, type, data]);
 
+  function fill([first, ...rest]: CapturedTx[]) {
+    setType(first.type);
+    setAmount(first.amount);
+    setNote(first.note);
+    setLabels([]);
+    setCategoryId(first.categoryId);
+    autoCategory.current = "";
+    setRecordedAt(localNow(first.recordedAt ? new Date(first.recordedAt) : undefined));
+    setQueue(rest);
+  }
+
   async function save(addAnother: boolean) {
     if (saving) return;
     if (!(Number(amount) > 0)) return void toast.warning("Nhập số tiền lớn hơn 0");
@@ -96,6 +110,7 @@ export function QuickAddDialog({ onClose }: { onClose: () => void }) {
       }
       toast.success("Đã lưu giao dịch");
       router.refresh();
+      if (queue.length > 0) return fill(queue);
       if (!addAnother) return onClose();
       setAmount("");
       setNote("");
@@ -186,6 +201,10 @@ export function QuickAddDialog({ onClose }: { onClose: () => void }) {
             </span>
           ))}
         </div>
+      )}
+      <CaptureBar onCaptured={fill} />
+      {queue.length > 0 && (
+        <p role="status" className="mb-3 text-xs font-semibold text-muted-foreground">Còn {queue.length} khoản nữa, sẽ điền sau khi bạn lưu khoản này.</p>
       )}
       <form
         className="space-y-3.5"

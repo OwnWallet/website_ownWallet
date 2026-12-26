@@ -13,6 +13,7 @@ import {
 } from "@/lib/ai/pdfTextExtractor";
 import { ParsedTransactionSchema, type ParsedTransaction } from "@/schemas/ai-import";
 import { suggestStatementTag } from "@/lib/constants";
+import { PREVIEW_ROWS, headerSignature, type ColumnMapping, type TablePreview } from "@/lib/ai/column-mapping";
 
 export interface LocalParseResult {
   transactions: ParsedTransaction[];
@@ -758,6 +759,10 @@ export function parseVietnameseDateToIso(raw: string): string | null {
     const second = (dmyMatch[6] ?? "00").padStart(2, "0");
     return `${year}-${month}-${day}T${hour}:${minute}:${second}+07:00`;
   }
+
+  // DD/MM/YY
+  const shortYear = cleaned.match(/^(\d{1,2})([\/-])(\d{1,2})\2(\d{2})(\s+\d{1,2}:\d{1,2}(?::\d{1,2})?)?$/);
+  if (shortYear) return parseVietnameseDateToIso(`${shortYear[1]}/${shortYear[3]}/20${shortYear[4]}${shortYear[5] ?? ""}`);
 
   // 2. YYYY-MM-DD [HH:mm[:ss]]
   const ymdMatch = cleaned.match(
@@ -1578,32 +1583,85 @@ function parseGenericTextPdfLocally(
   };
 }
 
+const DATE_HEADER = /\b(ngay|date|thoi gian|time|transaction date)\b/;
+const AMOUNT_HEADER = /\b(so tien|amount|gia tri|ps no|ps co|ghi no|ghi co|no|co|debit|credit)\b/;
+const DESC_HEADER = /\b(dien giai|mo ta|noi dung|ghi chu|note|description|explanation)\b/;
+
+function readWorkbook(buffer: Buffer): XLSX.WorkBook {
+  // raw: true — với CSV/văn bản, KHÔNG để thư viện tự đoán số / ngày theo định dạng Mỹ
+  // (trước đây "05/11/2026" bị đọc thành 11/05 và "45.000,5" thành 45). Ô số / ngày thật của
+  // file .xlsx vẫn giữ nguyên kiểu; chuỗi được đọc bằng parseAmountString / parseVietnameseDateToIso.
+  // File .xlsx (zip, "PK") / .xls (OLE) đọc dạng nhị phân. CSV / văn bản luôn giải mã UTF-8
+  // trước — nếu để thư viện tự đoán, CSV không có BOM bị đọc theo latin1 ("NgÃ y giao dá»ch").
+  const isZip = buffer.length > 1 && buffer[0] === 0x50 && buffer[1] === 0x4b;
+  const isOle = buffer.length > 3 && buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0;
+  return isZip || isOle
+    ? XLSX.read(buffer, { type: "buffer", cellDates: true, raw: true })
+    : XLSX.read(buffer.toString("utf8").replace(/^\u{feff}/u, ""), { type: "string", cellDates: true, raw: true });
+}
+
+const sheetRows = (sheet: XLSX.WorkSheet) => XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: "" });
+
+/** Bảng đầu tiên có dữ liệu — bảng mà `mapping` áp dụng */
+function firstTable(workbook: XLSX.WorkBook): { name: string; rows: any[][] } | null {
+  for (const name of workbook.SheetNames) {
+    const rows = sheetRows(workbook.Sheets[name]);
+    if (rows.length >= 2) return { name, rows };
+  }
+  return null;
+}
+
+/** Vài dòng đầu để người dùng tự chỉ cột, kèm chữ ký từng dòng để tìm cách đọc đã lưu */
+export function previewSpreadsheet(buffer: Buffer): (TablePreview & { signatures: string[] }) | null {
+  let table: ReturnType<typeof firstTable>;
+  try {
+    table = firstTable(readWorkbook(buffer));
+  } catch {
+    return null;
+  }
+  if (!table) return null;
+  const head = table.rows.slice(0, PREVIEW_ROWS);
+  const text = (c: unknown) => (c instanceof Date ? (Number.isNaN(c.getTime()) ? "" : c.toISOString().slice(0, 10)) : String(c ?? "")).slice(0, 80);
+  const normalized = head.map((r) => r.map((c) => normalizeVietnamese(String(c ?? ""))));
+  const found = normalized.findIndex((r) => r.some((c) => DATE_HEADER.test(c)) && r.some((c) => AMOUNT_HEADER.test(c)));
+  // Không nhận ra tiêu đề: dòng nhiều ô chữ nhất thường là tiêu đề
+  const filled = head.map((r) => r.filter((c) => typeof c === "string" && c.trim() && !parseAmountString(c)).length);
+  const headerRow = found >= 0 ? found : filled.indexOf(Math.max(...filled));
+  const header = normalized[headerRow];
+  const col = (re: RegExp) => header.findIndex((c) => re.test(c));
+  return {
+    rows: head.map((r) => r.slice(0, 30).map(text)),
+    signatures: head.map(headerSignature),
+    mapping: {
+      headerRow,
+      date: col(DATE_HEADER),
+      description: col(DESC_HEADER),
+      amount: col(/\b(so tien|amount|gia tri)\b/),
+      debit: col(/\b(no|ghi no|ps no|debit|chi)\b/),
+      credit: col(/\b(co|ghi co|ps co|credit|thu)\b/),
+    },
+  };
+}
+
 /**
- * Phân tích trực tiếp file Excel / CSV không cần AI
+ * Phân tích trực tiếp file Excel / CSV không cần AI. Có `mapping` thì chỉ đọc bảng đầu tiên theo đúng các cột đó.
  */
 export function parseExcelOrCsvLocally(
   buffer: Buffer,
-  availableCategories: string[]
+  availableCategories: string[],
+  mapping?: ColumnMapping
 ): LocalParseResult | null {
   try {
-    // raw: true — với CSV/văn bản, KHÔNG để thư viện tự đoán số / ngày theo định dạng Mỹ
-    // (trước đây "05/11/2026" bị đọc thành 11/05 và "45.000,5" thành 45). Ô số / ngày thật của
-    // file .xlsx vẫn giữ nguyên kiểu; chuỗi được đọc bằng parseAmountString / parseVietnameseDateToIso.
-    // File .xlsx (zip, "PK") / .xls (OLE) đọc dạng nhị phân. CSV / văn bản luôn giải mã UTF-8
-    // trước — nếu để thư viện tự đoán, CSV không có BOM bị đọc theo latin1 ("NgÃ y giao dá»ch").
-    const isZip = buffer.length > 1 && buffer[0] === 0x50 && buffer[1] === 0x4b;
-    const isOle = buffer.length > 3 && buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0;
-    const workbook =
-      isZip || isOle
-        ? XLSX.read(buffer, { type: "buffer", cellDates: true, raw: true })
-        : XLSX.read(buffer.toString("utf8").replace(/^\u{feff}/u, ""), { type: "string", cellDates: true, raw: true });
+    const workbook = readWorkbook(buffer);
+    const mappedSheet = mapping ? firstTable(workbook)?.name : undefined;
     const transactions: ParsedTransaction[] = [];
     let totalFound = 0;
     let skipped = 0;
 
     for (const sheetName of workbook.SheetNames) {
       const sheet = workbook.Sheets[sheetName];
-      const rows = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: "" });
+      if (mapping && sheetName !== mappedSheet) continue;
+      const rows = sheetRows(sheet);
       if (rows.length < 2) continue;
 
       let headerIdx = -1;
@@ -1619,21 +1677,24 @@ export function parseExcelOrCsvLocally(
       let partyBankCol = -1;
       let refCol = -1;
 
-      for (let r = 0; r < Math.min(rows.length, 15); r++) {
+      if (mapping) {
+        headerIdx = mapping.headerRow;
+        dateCol = mapping.date;
+        descCol = mapping.description;
+        amountCol = mapping.amount;
+        debitCol = mapping.debit;
+        creditCol = mapping.credit;
+      }
+
+      for (let r = 0; !mapping && r < Math.min(rows.length, PREVIEW_ROWS); r++) {
         const row = rows[r].map((c) => normalizeVietnamese(String(c ?? "")));
-        const dIdx = row.findIndex((c) =>
-          /\b(ngay|date|thoi gian|time|transaction date)\b/.test(c)
-        );
-        const aIdx = row.findIndex((c) =>
-          /\b(so tien|amount|gia tri|ps no|ps co|ghi no|ghi co|no|co|debit|credit)\b/.test(c)
-        );
+        const dIdx = row.findIndex((c) => DATE_HEADER.test(c));
+        const aIdx = row.findIndex((c) => AMOUNT_HEADER.test(c));
 
         if (dIdx !== -1 && aIdx !== -1) {
           headerIdx = r;
           dateCol = dIdx;
-          descCol = row.findIndex((c) =>
-            /\b(dien giai|mo ta|noi dung|ghi chu|note|description|explanation)\b/.test(c)
-          );
+          descCol = row.findIndex((c) => DESC_HEADER.test(c));
           debitCol = row.findIndex((c) => /\b(no|ghi no|ps no|debit|chi)\b/.test(c));
           creditCol = row.findIndex((c) => /\b(co|ghi co|ps co|credit|thu)\b/.test(c));
           amountCol = row.findIndex((c) => /\b(so tien|amount|gia tri)\b/.test(c));

@@ -145,7 +145,7 @@ export function InboxClient({ initialPending, initialProcessed, categories, wall
                     <div className="flex items-center gap-2">
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-elevated border border-border font-semibold text-foreground">
                         {row.source === "TELEGRAM" ? <Send size={11} className="text-primary" /> : <Webhook size={11} className="text-primary" />}
-                        {row.source === "TELEGRAM" ? "Telegram" : "Webhook"}
+                        {row.source === "TELEGRAM" ? "Telegram" : row.source === "OFFLINE" ? "Ghi lúc mất mạng" : "Webhook"}
                       </span>
                       <span className="text-muted-foreground">
                         {new Date(row.recordedAt).toLocaleString("vi-VN")}

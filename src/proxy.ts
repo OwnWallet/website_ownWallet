@@ -3,10 +3,10 @@ import { NextResponse } from "next/server";
 
 // Trang xác thực: không cần đăng nhập; nếu đã đăng nhập thì chuyển thẳng vào /dashboard
 const AUTH_ROUTES = ["/login", "/register", "/forgot-password", "/reset-password"];
-// Trang công khai luôn mở cho cả khách và người đã đăng nhập (VD: bản dùng thử)
-const OPEN_ROUTES = ["/demo"];
-// API nhận dữ liệu từ ngoài (tự xác thực bằng Bearer token / Telegram secret header)
-const EXTERNAL_API_ROUTES = ["/api/webhook/ingest", "/api/telegram/webhook"];
+// Trang công khai luôn mở cho cả khách và người đã đăng nhập (bản dùng thử, file cài ứng dụng)
+const OPEN_ROUTES = ["/demo", "/manifest.webmanifest", "/sw.js", "/offline.html"];
+// API nhận dữ liệu từ ngoài (tự xác thực bằng Bearer token / Telegram secret header / CRON_SECRET)
+const EXTERNAL_API_ROUTES = ["/api/webhook/ingest", "/api/telegram/webhook", "/api/cron/daily"];
 
 // Các phần mở rộng tĩnh trong public/ không cần qua middleware xác thực
 const STATIC_FILE_REGEX = /\.(png|jpg|jpeg|gif|webp|svg|ico|json|txt|woff|woff2)$/i;

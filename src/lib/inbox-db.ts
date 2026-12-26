@@ -6,7 +6,7 @@ import { ActionError, lockOwnedRow } from "@/lib/optimistic-update";
 import { toInstant } from "@/lib/utils";
 
 export interface EnqueueInboxInput {
-  source: "WEBHOOK" | "TELEGRAM";
+  source: "WEBHOOK" | "TELEGRAM" | "OFFLINE";
   rawText: string;
   amount: number;
   type: "INCOME" | "EXPENSE";
@@ -77,7 +77,6 @@ async function resolveDefaults(
       pickedCat =
         sameType.find((c) => normalizeText(c.name).includes("KHAC")) ??
         sameType[0] ??
-        categories[0] ??
         null;
     }
   }

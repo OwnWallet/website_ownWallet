@@ -186,6 +186,9 @@ export async function mergeCategory(sourceId: string, targetId: string): Promise
       count = await t.orm.public.Transaction.where({ userId, categoryId: sourceId }).updateAndCount({ categoryId: targetId });
       await t.orm.public.CashFlowSource.where({ userId, categoryId: sourceId }).updateAndCount({ categoryId: targetId });
       await t.orm.public.Subscription.where({ userId, categoryId: sourceId }).updateAndCount({ categoryId: targetId });
+      // Mẫu bấm một chạm bị xóa theo danh mục nên phải chuyển trước
+      await t.orm.public.TransactionTemplate.where({ userId, categoryId: sourceId }).updateAndCount({ categoryId: targetId });
+      await t.orm.public.InboxItem.where({ userId, categoryId: sourceId }).updateAndCount({ categoryId: targetId });
       await t.orm.public.Category.where({ id: sourceId, userId }).delete();
     });
   } catch (err) {

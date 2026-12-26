@@ -11,6 +11,10 @@ import { toDate, toInstant } from "@/lib/utils";
 import type { CollectCashFlowSchema } from "@/schemas/cash-flow";
 import type { MarkSubscriptionPaidInput } from "@/schemas/subscription";
 
+/** Kỳ đã được ghi bởi yêu cầu khác (bấm hai lần, hai tab, cron chạy trùng) */
+export const ALREADY_POSTED = "Kỳ này vừa được ghi nhận. Vui lòng tải lại trang.";
+const sameDay = (a: unknown, b: Date | undefined) => !b || toDate(a as any).getTime() === b.getTime();
+
 /** Tag ghi vào giao dịch khi đánh dấu "Đã thanh toán" gói đăng ký */
 const SUBSCRIPTION_TX_TAG = "Gói đăng ký";
 
@@ -21,10 +25,13 @@ const SUBSCRIPTION_TX_TAG = "Gói đăng ký";
  */
 export async function postSubscriptionPayment(
   userId: string,
-  data: MarkSubscriptionPaidInput
+  data: MarkSubscriptionPaidInput,
+  /** Chỉ ghi khi kỳ hiện tại vẫn đúng ngày này; thiếu thì ghi kỳ hiện tại, dù là kỳ nào */
+  expectedDue?: Date
 ): Promise<{ error: string } | { success: true; name: string; amount: number; walletName: string; nextBillingDate: string }> {
   const sub = await db.orm.public.Subscription.where({ id: data.subscriptionId, userId }).first();
   if (!sub) return { error: "Không tìm thấy gói đăng ký" };
+  if (!sameDay(sub.nextBillingDate, expectedDue)) return { error: ALREADY_POSTED };
   if (sub.status === "CANCELLED" || sub.status === "PAUSED") {
     return { error: "Gói đang tạm dừng / đã hủy — hãy kích hoạt lại trước khi ghi nhận thanh toán" };
   }
@@ -52,7 +59,7 @@ export async function postSubscriptionPayment(
           lastPaidAt: toInstant(data.paidDate),
           ...(data.convertTrialToActive && sub.status === "TRIAL" ? { status: "ACTIVE" } : {}),
         });
-      if (!claimed) throw new ActionError("Kỳ này vừa được ghi nhận. Vui lòng tải lại trang.");
+      if (!claimed) throw new ActionError(ALREADY_POSTED);
 
       let resolvedCategoryId = categoryId;
       if (!resolvedCategoryId) {
@@ -122,15 +129,17 @@ export async function postSubscriptionPayment(
 }
 
 /** Ghi nhận một kỳ thu nhập / hóa đơn định kỳ và dời sang kỳ sau */
-export async function postCashFlow(userId: string, data: z.output<typeof CollectCashFlowSchema>): Promise<
+export async function postCashFlow(userId: string, data: z.output<typeof CollectCashFlowSchema>, expectedDue?: Date): Promise<
   | { error: string }
   | { success: true; isBill: boolean; sourceName: string; actualAmount: number; walletName: string; nextExpectedDate: string; isCompleted: boolean }
 > {
   const source = await db.orm.public.CashFlowSource.where({ id: data.sourceId, userId }).first();
   if (!source) return { error: "Không tìm thấy nguồn dòng tiền" };
+  if (!sameDay(source.nextExpectedDate, expectedDue)) return { error: ALREADY_POSTED };
 
   // Khoản một lần đã ghi nhận sẽ bị tắt — không cho ghi nhận lại
   if (source.frequency === "ONE_TIME" && !source.isActive) {
+    if (expectedDue) return { error: ALREADY_POSTED };
     return { error: "Khoản một lần này đã được ghi nhận hoặc đang tạm dừng." };
   }
 
@@ -176,7 +185,7 @@ export async function postCashFlow(userId: string, data: z.output<typeof Collect
         .where({ id: source.id, userId, isActive: source.isActive, nextExpectedDate: source.nextExpectedDate })
         .updateAndCount(isCompleted ? { isActive: false } : { nextExpectedDate: toInstant(nextDate) });
       if (!claimed) {
-        throw new ActionError("Khoản này vừa được ghi nhận. Vui lòng tải lại trang.");
+        throw new ActionError(ALREADY_POSTED);
       }
 
       // 1. Luôn tạo Transaction INCOME/EXPENSE (currentBalance của ví tự tính qua bảng Transaction).

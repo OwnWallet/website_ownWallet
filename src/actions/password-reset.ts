@@ -33,9 +33,13 @@ export type PasswordResetState = {
   devResetUrl?: string;
 } | null;
 
-function resolveAppOrigin(hdrs: Headers): string {
-  const configured = process.env.NEXTAUTH_URL?.trim();
-  if (configured) return configured.replace(/\/+$/, "");
+/** Không lấy tên miền từ header ở production: kẻ gửi yêu cầu có thể giả Host để liên kết trong email trỏ về trang của họ */
+function resolveAppOrigin(hdrs: Headers): string | null {
+  const configured = process.env.AUTH_URL?.trim() || process.env.NEXTAUTH_URL?.trim();
+  if (configured && URL.canParse(configured)) return new URL(configured).origin;
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercel) return `https://${vercel}`;
+  if (process.env.NODE_ENV === "production") return null;
   const proto = hdrs.get("x-forwarded-proto") || "http";
   const host = hdrs.get("x-forwarded-host") || hdrs.get("host") || "localhost:3000";
   return `${proto}://${host}`;
@@ -64,6 +68,9 @@ export async function requestPasswordResetAction(
     };
   }
 
+  const origin = resolveAppOrigin(hdrs);
+  if (!origin) return { error: "Máy chủ chưa cấu hình địa chỉ trang web (NEXTAUTH_URL) nên không gửi được liên kết đặt lại mật khẩu." };
+
   const email = parsed.data.email;
   const emailLimit = rateLimit(`pw-reset:email:${email}`, 3, 15 * 60_000);
   if (!emailLimit.ok) {
@@ -80,7 +87,7 @@ export async function requestPasswordResetAction(
 
   const user = users[0];
   const { raw } = await issueOneTimeCode(user.id, "PASSWORD_RESET", RESET_TTL_MS);
-  const resetUrl = `${resolveAppOrigin(hdrs)}/reset-password?token=${encodeURIComponent(raw)}`;
+  const resetUrl = `${origin}/reset-password?token=${encodeURIComponent(raw)}`;
 
   const sent = await sendEmail({
     to: user.email,

@@ -248,26 +248,26 @@ export function DebtCalculatorModal({ debt, trigger }: DebtCalculatorModalProps)
                           {isOwe ? "Cần trả/tháng" : "Thu về/tháng"}
                         </p>
                         <p className="text-sm font-black text-violet-700 mt-1">
-                          <FitAmount>{formatCurrencyCompact(monthlyPayment)}</FitAmount>
+                          <FitAmount>{formatCurrencyCompact(Math.round(monthlyPayment))}</FitAmount>
                         </p>
                         {type === "linear" && <p className="text-[9px] text-muted-foreground">(tháng đầu)</p>}
                       </div>
                       <div className="rounded-xl bg-rose-50/80 border border-rose-200/60 p-3 text-center min-w-0">
                         <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Lãi tháng đầu</p>
                         <p className="text-sm font-black text-rose-700 mt-1">
-                          <FitAmount>{formatCurrencyCompact(firstInterest)}</FitAmount>
+                          <FitAmount>{formatCurrencyCompact(Math.round(firstInterest))}</FitAmount>
                         </p>
                       </div>
                       <div className="rounded-xl bg-amber-50/80 border border-amber-200/60 p-3 text-center min-w-0">
                         <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Tổng tiền lãi</p>
                         <p className="text-sm font-black text-amber-700 mt-1">
-                          <FitAmount>{formatCurrencyCompact(totalInterest)}</FitAmount>
+                          <FitAmount>{formatCurrencyCompact(Math.round(totalInterest))}</FitAmount>
                         </p>
                       </div>
                       <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-3 text-center min-w-0">
                         <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Tổng thanh toán</p>
                         <p className="text-sm font-black text-foreground mt-1">
-                          <FitAmount>{formatCurrencyCompact(totalPayment)}</FitAmount>
+                          <FitAmount>{formatCurrencyCompact(Math.round(totalPayment))}</FitAmount>
                         </p>
                       </div>
                     </div>
@@ -332,16 +332,16 @@ export function DebtCalculatorModal({ debt, trigger }: DebtCalculatorModalProps)
                                   {row.periodLabel}
                                 </td>
                                 <td className="px-3 py-1.5 text-right font-medium">
-                                  {formatCurrencyCompact(row.principal)}
+                                  {formatCurrencyCompact(Math.round(row.principal))}
                                 </td>
                                 <td className="px-3 py-1.5 text-right font-medium text-rose-600">
-                                  {formatCurrencyCompact(row.interest)}
+                                  {formatCurrencyCompact(Math.round(row.interest))}
                                 </td>
                                 <td className="px-3 py-1.5 text-right font-bold text-violet-700">
-                                  {formatCurrencyCompact(row.payment)}
+                                  {formatCurrencyCompact(Math.round(row.payment))}
                                 </td>
                                 <td className="px-3 py-1.5 text-right font-medium text-muted-foreground">
-                                  {formatCurrencyCompact(row.balance)}
+                                  {formatCurrencyCompact(Math.round(row.balance))}
                                 </td>
                                 {isDebtMode && (
                                   <td className="px-2 py-1.5 text-center">
