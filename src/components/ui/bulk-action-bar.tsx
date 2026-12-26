@@ -20,6 +20,8 @@ interface BulkActionBarProps {
   itemName?: string;
   onClearSelection: () => void;
   onConfirmDelete: () => Promise<void> | void;
+  /** Câu cảnh báo trong hộp xác nhận (mặc định: xóa vĩnh viễn) */
+  deleteNotice?: string;
   children?: React.ReactNode;
 }
 
@@ -28,6 +30,7 @@ export function BulkActionBar({
   itemName = "mục",
   onClearSelection,
   onConfirmDelete,
+  deleteNotice = "Hành động này không thể hoàn tác và toàn bộ dữ liệu liên quan sẽ bị loại bỏ.",
   children,
 }: BulkActionBarProps) {
   const [openDialog, setOpenDialog] = useState(false);
@@ -117,11 +120,11 @@ export function BulkActionBar({
               <Trash2 size={18} /> Xác nhận xóa hàng loạt
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Bạn có chắc chắn muốn xóa vĩnh viễn{" "}
+              Bạn có chắc chắn muốn xóa{" "}
               <strong className="text-foreground font-bold">
                 {selectedCount} {itemName}
               </strong>{" "}
-              đã chọn không? Hành động này không thể hoàn tác và toàn bộ dữ liệu liên quan sẽ bị loại bỏ.
+              đã chọn không? {deleteNotice}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

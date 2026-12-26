@@ -13,7 +13,8 @@ import { subMoney } from "@/lib/money";
 import { lockOwnedRow, ActionError, safeErrorMessage } from "@/lib/optimistic-update";
 import { evidenceViewPath } from "@/lib/evidence";
 import { deleteEvidence, storeEvidence } from "@/lib/evidence-storage";
-import { adjustGoalSaved, deleteTxWithEffects, findCounterpartTx } from "@/lib/tx-effects";
+import { newTrashBatch, purgeExpiredTrash } from "@/lib/trash";
+import { adjustGoalSaved, findCounterpartTx, trashTxWithEffects } from "@/lib/tx-effects";
 
 async function getUserId(): Promise<string> {
   const session = await auth();
@@ -285,6 +286,7 @@ export async function updateTransaction(id: string, formData: FormData) {
   return { success: true };
 }
 
+/** Chuyển giao dịch vào thùng rác. batchId dùng cho nút Hoàn tác (undoDelete). */
 export async function deleteTransaction(id: string) {
   const userId = await getUserId();
 
@@ -292,21 +294,22 @@ export async function deleteTransaction(id: string) {
   if (!tx) return { error: "Không tìm thấy giao dịch" };
 
   let pairDeleted = false;
-  const removedEvidence: (string | null)[] = [];
+  const batch = newTrashBatch();
+  const target = { batch, groupId: crypto.randomUUID() };
   try {
     await db.transaction(async (t: any) => {
       // Chuyển khoản nội bộ: xóa cả vế đối ứng, nếu không tổng tiền giữa các ví sẽ lệch
       const counterpart = await findCounterpartTx(t, tx, userId);
-      if (!(await deleteTxWithEffects(t, tx.id, userId, removedEvidence))) throw new ActionError("Giao dịch này đã được xóa trước đó.");
-      if (counterpart) pairDeleted = await deleteTxWithEffects(t, counterpart.id, userId, removedEvidence);
+      if (!(await trashTxWithEffects(t, tx.id, userId, target))) throw new ActionError("Giao dịch này đã được xóa trước đó.");
+      if (counterpart) pairDeleted = await trashTxWithEffects(t, counterpart.id, userId, target);
     });
   } catch (err) {
     return { error: safeErrorMessage(err, "Không thể xóa giao dịch") };
   }
-  await deleteEvidence(userId, removedEvidence);
+  await purgeExpiredTrash(userId);
 
   revalidateAll();
-  return { success: true, pairDeleted };
+  return { success: true, pairDeleted, batchId: batch.id };
 }
 
 export async function deleteTransactions(ids: string[]) {
@@ -314,8 +317,8 @@ export async function deleteTransactions(ids: string[]) {
   const userId = await getUserId();
 
   let count = 0;
+  const batch = newTrashBatch();
   const deleted = new Set<string>();
-  const removedEvidence: (string | null)[] = [];
   try {
     await db.transaction(async (t: any) => {
       for (const id of ids) {
@@ -323,13 +326,14 @@ export async function deleteTransactions(ids: string[]) {
         const tx = await t.orm.public.Transaction.where({ id, userId }).first();
         if (!tx) continue;
 
+        const target = { batch, groupId: crypto.randomUUID() };
         const counterpart = await findCounterpartTx(t, tx, userId);
-        if (!(await deleteTxWithEffects(t, id, userId, removedEvidence))) continue;
+        if (!(await trashTxWithEffects(t, id, userId, target))) continue;
         deleted.add(id);
         count++;
 
         if (counterpart && !deleted.has(counterpart.id)) {
-          if (await deleteTxWithEffects(t, counterpart.id, userId, removedEvidence)) count++;
+          if (await trashTxWithEffects(t, counterpart.id, userId, target)) count++;
           deleted.add(counterpart.id);
         }
       }
@@ -337,8 +341,8 @@ export async function deleteTransactions(ids: string[]) {
   } catch (err) {
     return { error: safeErrorMessage(err, "Không thể xóa giao dịch") };
   }
-  await deleteEvidence(userId, removedEvidence);
+  await purgeExpiredTrash(userId);
 
   revalidateAll();
-  return { success: true, count };
+  return { success: true, count, batchId: batch.id };
 }

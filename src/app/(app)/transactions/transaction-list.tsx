@@ -54,6 +54,7 @@ import {
 import { WalletBadge } from "@/components/ui/wallet-badge";
 import { EvidenceModal } from "@/components/ui/evidence-modal";
 import { evidenceViewPath } from "@/lib/evidence";
+import { toastDeleted } from "@/lib/undo-toast";
 import { isDebtCategory, extractDebtPerson } from "@/lib/debt-sync";
 import { parseTransactionNote } from "@/lib/constants";
 import { FitAmount } from "@/components/ui/fit-amount";
@@ -1221,7 +1222,7 @@ export function TransactionList({
  <AlertDialogHeader>
  <AlertDialogTitle>Xác nhận xóa giao dịch</AlertDialogTitle>
  <AlertDialogDescription>
- Bạn có chắc chắn muốn xóa giao dịch &ldquo;{deleteTarget?.name}&rdquo;? Hành động này không thể hoàn tác.
+ Bạn có chắc chắn muốn xóa giao dịch &ldquo;{deleteTarget?.name}&rdquo;? Giao dịch được giữ trong Thùng rác 30 ngày.
  </AlertDialogDescription>
  </AlertDialogHeader>
  <AlertDialogFooter>
@@ -1241,10 +1242,11 @@ export function TransactionList({
  toast.error(String(res.error));
  return;
  }
- toast.success(
+ toastDeleted(
  res && "pairDeleted" in res && res.pairDeleted
  ? "Đã xóa giao dịch chuyển khoản (cả 2 vế)"
- : "Đã xóa giao dịch thành công"
+ : "Đã xóa giao dịch",
+ res && "batchId" in res ? res.batchId : undefined
  );
  setDeleteTarget(null);
  } catch {
@@ -1271,13 +1273,14 @@ export function TransactionList({
       <BulkActionBar
         selectedCount={selectedIds.size}
         itemName="giao dịch"
+        deleteNotice="Các giao dịch được giữ trong Thùng rác 30 ngày."
         onClearSelection={() => setSelectedIds(new Set())}
         onConfirmDelete={async () => {
           const res = await deleteTransactions(Array.from(selectedIds));
           if ((res as any)?.error) {
             toast.error((res as any).error);
           } else {
-            toast.success(`Đã xóa thành công ${res.count ?? selectedIds.size} giao dịch`);
+            toastDeleted(`Đã xóa ${res.count ?? selectedIds.size} giao dịch`, (res as any).batchId);
             setSelectedIds(new Set());
           }
         }}
