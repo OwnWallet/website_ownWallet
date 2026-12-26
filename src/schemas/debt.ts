@@ -29,6 +29,8 @@ export const DebtUpdateSchema = z.object({
 
 export const DebtPaymentSchema = z.object({
   paidAmount: z.coerce.number().positive("Số tiền phải lớn hơn 0"),
+  /** Tiền lãi trả kèm: tính vào thu/chi, không trừ vào gốc */
+  interest: z.preprocess(emptyToUndefined, z.coerce.number().min(0, "Tiền lãi không được âm").default(0)),
   note: z.string().max(2000).optional(),
   // Ngày thanh toán thực tế (mặc định: bây giờ)
   recordedAt: z.preprocess(emptyToUndefined, z.coerce.date().optional()),

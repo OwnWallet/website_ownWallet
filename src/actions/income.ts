@@ -90,7 +90,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   const ninetyDaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
   const ninetyDaysInstant = toInstant(ninetyDaysAgo);
 
-  const [wallets, debts, investments, goals, recentTransactions, budgets, categories, firstTransaction] = await Promise.all([
+  const [wallets, debts, investments, goals, recentTransactions, budgets, categories, firstTransaction, deposits] = await Promise.all([
     // Tất cả ví kèm số dư lũy kế thực tế (T9 + T10 + ...)
     getWallets(),
 
@@ -117,7 +117,11 @@ export async function getCashFlowData(): Promise<CashFlowData> {
 
     // Giao dịch đầu tiên: biết người dùng đã có bao nhiêu ngày dữ liệu
     db.orm.public.Transaction.select("recordedAt").where({ userId }).orderBy((t) => t.recordedAt.asc()).first(),
+
+    // Sổ tiết kiệm có kỳ hạn đang gửi
+    db.orm.public.TermDeposit.select("principal").where({ userId, status: "ACTIVE" }).all(),
   ]);
+  const totalDeposits = sumMoney((deposits as any[]).map((d) => Number(d.principal)));
 
   // 1. Phân loại ví tiền & Tính tổng tiền mặt
   let instantCash = 0;
@@ -311,7 +315,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
 
   // 9. Cấu trúc thanh khoản
   const totalWealth =
-    sumMoney([totalLiquidCash, totalSavingsAndEmergency, totalGoalsSaved, totalReceivables, totalInvestments]);
+    sumMoney([totalLiquidCash, totalSavingsAndEmergency, totalGoalsSaved, totalDeposits, totalReceivables, totalInvestments]);
 
   // 10. Gợi ý hành động thực tế
   const insights: CashFlowData["insights"] = [];
@@ -374,7 +378,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
     liquidityTiers: {
       tier1Instant: totalLiquidCash,
       // Tiền nạp mục tiêu đã trừ khỏi ví nhưng vẫn là tài sản của người dùng
-      tier2Savings: addMoney(totalSavingsAndEmergency, totalGoalsSaved),
+      tier2Savings: sumMoney([totalSavingsAndEmergency, totalGoalsSaved, totalDeposits]),
       tier3Receivables: totalReceivables,
       tier4Investments: totalInvestments,
       totalWealth,

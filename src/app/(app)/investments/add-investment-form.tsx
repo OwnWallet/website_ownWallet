@@ -5,18 +5,9 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { createInvestment } from "@/actions/investments";
 import { formatCurrency, toVNDateInputValue } from "@/lib/utils";
+import { ASSET_TYPES } from "@/lib/asset-types";
+import { PriceSourceSelect } from "./investment-forms";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
-
-const ASSET_TYPES = [
-  { value: "STOCK", label: "📈 Cổ phiếu", defaultExchange: "HOSE" },
-  { value: "CRYPTO", label: "🪙 Tiền mã hóa (Crypto)", defaultExchange: "Binance" },
-  { value: "GOLD", label: "🥇 Vàng / Kim loại quý", defaultExchange: "SJC" },
-  { value: "FUND", label: "📊 Chứng chỉ quỹ / ETF", defaultExchange: "Fmarket" },
-  { value: "REAL_ESTATE", label: "🏢 Bất động sản", defaultExchange: "Trực tiếp" },
-  { value: "BOND", label: "📜 Trái phiếu", defaultExchange: "TCBS" },
-  { value: "SAVINGS", label: "🏦 Tiết kiệm / Tiền gửi", defaultExchange: "Ngân hàng" },
-  { value: "OTHER", label: "💎 Khác", defaultExchange: "" },
-];
 
 const POPULAR_EXCHANGES = [
   "HOSE",
@@ -240,6 +231,16 @@ export function AddInvestmentForm({ wallets = [] }: { wallets?: any[] }) {
             defaultValue={toVNDateInputValue()}
             className="w-full bg-background rounded-xl px-3.5 py-2.5 text-foreground font-medium text-sm focus:outline-none border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
           />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5" htmlFor="ai-fee">Phí mua (₫)</label>
+          <SmartCurrencyInput id="ai-fee" name="feeAmount" disabled={isBusy} placeholder="0" showQuickButtons={false} className="w-full bg-background rounded-xl px-3.5 py-2.5 text-foreground font-medium text-sm focus:outline-none border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20" />
+        </div>
+
+        <div className="md:col-span-2">
+          <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5" htmlFor="ai-source">Nguồn giá tự động</label>
+          <PriceSourceSelect id="ai-source" className="w-full bg-background rounded-xl px-3.5 py-2.5 text-foreground font-medium text-sm focus:outline-none border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20" />
         </div>
 
         {/* Wallet Deduction (Optional) */}

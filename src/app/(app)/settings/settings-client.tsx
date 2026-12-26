@@ -2,6 +2,12 @@
 
 import { DEFAULT_GEMINI_MODEL, SUGGESTED_GEMINI_MODELS } from "@/lib/ai/models";
 import { CategoryRulesSection } from "./CategoryRulesSection";
+import { ExchangeRateSection } from "./exchange-rate-section";
+import { CategoryEditDialog } from "./category-edit-dialog";
+import { DataSection } from "./data-section";
+import { TagsSection } from "./tags-section";
+import { IntegrationsSection } from "./integrations-section";
+import type { IntegrationsSnapshot } from "@/actions/integrations";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -42,6 +48,7 @@ import {
   KeyRound,
   FolderPlus,
   Trash2,
+  Pencil,
   Check,
   AlertCircle,
   Loader2,
@@ -72,18 +79,22 @@ interface Props {
     color: string;
     icon: string | null;
     isDefault: boolean;
+    isHidden: boolean;
   }[];
+  tags: { id: string; name: string; color: string }[];
+  usdToVndRate: number;
   initialAiConfig?: {
     isConfigured: boolean;
     maskedKey: string;
     model: string;
     canManage: boolean;
   };
+  initialIntegrations: IntegrationsSnapshot;
   /** Vừa đăng nhập Google (≤ 15 phút) → đặt mật khẩu không cần mật khẩu hiện tại */
   canSetPassword?: boolean;
 }
 
-export function SettingsClient({ user, categories, initialAiConfig, canSetPassword = false }: Props) {
+export function SettingsClient({ user, categories, tags, usdToVndRate, initialAiConfig, initialIntegrations, canSetPassword = false }: Props) {
   const router = useRouter();
   // AI Config Form
   const [aiConfig, setAiConfig] = useState(
@@ -186,6 +197,7 @@ export function SettingsClient({ user, categories, initialAiConfig, canSetPasswo
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [categorySuccess, setCategorySuccess] = useState(false);
   const [deleteCatTarget, setDeleteCatTarget] = useState<{ id: string; name: string } | null>(null);
+  const [editCat, setEditCat] = useState<Props["categories"][number] | null>(null);
   const [expandedCatId, setExpandedCatId] = useState<string | null>(null);
 
   const {
@@ -618,6 +630,8 @@ export function SettingsClient({ user, categories, initialAiConfig, canSetPasswo
         </div>
       </section>
 
+      <ExchangeRateSection key={usdToVndRate} usdToVndRate={usdToVndRate} />
+
       {/* ── 3b. Quy tắc phân loại tự học (Import) ── */}
       <CategoryRulesSection />
 
@@ -772,6 +786,7 @@ export function SettingsClient({ user, categories, initialAiConfig, canSetPasswo
                       <div className="flex items-center gap-2 px-3 py-2">
                         <span className="text-base">{cat.icon || "📁"}</span>
                         <span className="font-semibold text-foreground">{cat.name}</span>
+                        {cat.isHidden && <span className="text-muted-foreground">(đã ẩn)</span>}
                         <span
                           className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: cat.color }}
@@ -788,11 +803,20 @@ export function SettingsClient({ user, categories, initialAiConfig, canSetPasswo
                             {isExpanded ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => setEditCat(cat)}
+                          title="Sửa hoặc gộp danh mục"
+                          aria-label={`Sửa hoặc gộp danh mục ${cat.name}`}
+                          className="ml-auto text-muted-foreground hover:text-primary p-1 rounded transition-colors cursor-pointer"
+                        >
+                          <Pencil size={12} />
+                        </button>
                         {!cat.isDefault && (
                           <button
                             onClick={() => handleDeleteCategory(cat.id, cat.name)}
                             title="Xóa danh mục tùy chỉnh"
-                            className="ml-auto text-muted hover:text-danger p-0.5 rounded transition-colors cursor-pointer"
+                            className="text-muted-foreground hover:text-danger p-1 rounded transition-colors cursor-pointer"
                           >
                             <Trash2 size={12} />
                           </button>
@@ -824,6 +848,12 @@ export function SettingsClient({ user, categories, initialAiConfig, canSetPasswo
         </div>
       </section>
 
+      <TagsSection tags={tags} />
+
+      <IntegrationsSection initial={initialIntegrations} />
+
+      <DataSection />
+
       {/* ── 4. System Info ── */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
@@ -852,6 +882,8 @@ export function SettingsClient({ user, categories, initialAiConfig, canSetPasswo
           </div>
         </div>
       </section>
+
+      {editCat && <CategoryEditDialog category={editCat} categories={categories} onClose={() => setEditCat(null)} />}
 
       <AlertDialog open={!!deleteCatTarget} onOpenChange={(open) => !open && setDeleteCatTarget(null)}>
         <AlertDialogContent>

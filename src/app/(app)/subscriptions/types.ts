@@ -26,6 +26,9 @@ export interface SubscriptionRow {
   walletName: string | null;
   categoryId: string | null;
   categoryName: string | null;
+  autoPost: boolean;
+  prices: { amount: number; currency: string; changedAt: string }[];
+  members: { person: string; shareAmount: number }[];
 }
 
 export interface WalletOption {

@@ -1,9 +1,8 @@
 "use client";
 
 
-import { DialogA11y } from "@/components/ui/dialog-a11y";
-import { useState, useEffect, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { ModalFrame } from "@/components/ui/modal-frame";
+import { useState, useSyncExternalStore } from "react";
 import { createDebt, recordPayment, mergeDebt } from "@/actions/debts";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
 import { formatCurrency } from "@/lib/utils";
@@ -80,16 +79,6 @@ export function DebtActions({
     direction: "OWE" | "OWED";
   } | null>(null);
 
-  const isModalOpen = Boolean(duplicatePrompt || (mode === "record" && isOpen));
-
-  useEffect(() => {
-    if (!isModalOpen) return;
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = originalOverflow;
-    };
-  }, [isModalOpen]);
 
   const isBusy = loading;
 
@@ -118,15 +107,8 @@ export function DebtActions({
           <span>Ghi nhận trả</span>
         </button>
 
-        {mounted && isOpen && typeof document !== "undefined" && createPortal(
-          <DialogA11y onClose={() => setIsOpen(false)}>
-<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-backdrop-in">
-        <div
-          className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-scale-in max-h-[90dvh] overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="record-payment-title"
-        >
+        {mounted && isOpen && (
+        <ModalFrame onClose={() => setIsOpen(false)} className="bg-card border border-border shadow-2xl rounded-2xl max-w-md p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto" aria-labelledby="record-payment-title">
           {/* Header */}
           <div className="flex justify-between items-start gap-2 border-b border-border pb-3">
             <div className="min-w-0">
@@ -144,7 +126,7 @@ export function DebtActions({
               type="button"
               disabled={isBusy}
               onClick={() => setIsOpen(false)}
-              className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
               aria-label="Đóng"
             >
               ✕
@@ -152,7 +134,7 @@ export function DebtActions({
           </div>
 
           {/* Debt Summary Box */}
-          <div className="p-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-border text-xs space-y-2">
+          <div className="p-3.5 bg-slate-50 rounded-xl border border-border text-xs space-y-2">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Tổng số nợ:</span>
               <span className="font-bold text-foreground">{formatCurrency(debtAmount)}</span>
@@ -245,6 +227,15 @@ export function DebtActions({
               />
             </div>
 
+            {/* Lãi trả kèm */}
+            <div>
+              <label htmlFor="debt-interest" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
+                Tiền lãi {isOwe ? "trả" : "thu"} kèm (₫, nếu có)
+              </label>
+              <SmartCurrencyInput id="debt-interest" name="interest" placeholder="0" disabled={isBusy} />
+              <p className="text-[11px] text-muted-foreground mt-1">Lãi tính vào {isOwe ? "chi tiêu" : "thu nhập"}, không trừ vào số nợ còn lại.</p>
+            </div>
+
             {/* Chọn ví */}
             {wallets.length > 0 && (
               <div>
@@ -305,7 +296,7 @@ export function DebtActions({
                 type="button"
                 disabled={isBusy}
                 onClick={() => setIsOpen(false)}
-                className="px-4 py-2.5 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="px-4 py-2.5 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 Hủy
               </button>
@@ -323,11 +314,8 @@ export function DebtActions({
               </button>
             </div>
           </form>
-        </div>
-      </div>
-</DialogA11y>,
-      document.body
-    )}
+        </ModalFrame>
+      )}
     </>
     );
   }
@@ -514,7 +502,7 @@ export function DebtActions({
             </div>
 
             {/* Có thời hạn hay không */}
-            <div className="md:col-span-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 space-y-2.5">
+            <div className="md:col-span-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <span className="text-sm font-semibold text-foreground block">
@@ -553,7 +541,7 @@ export function DebtActions({
             </div>
 
             {/* Cấu hình Lãi suất & Trả góp theo tháng */}
-            <div className="md:col-span-2 p-3.5 rounded-xl bg-orange-50/50 dark:bg-orange-950/20 border border-orange-200/80 space-y-3.5">
+            <div className="md:col-span-2 p-3.5 rounded-xl bg-orange-50/50 border border-orange-200/80 space-y-3.5">
               <div className="flex items-center justify-between">
                 <div>
                   <span className="text-sm font-semibold text-foreground flex items-center gap-1.5">
@@ -660,7 +648,7 @@ export function DebtActions({
 
               {/* Dự toán nhanh nếu có bật */}
               {(hasInterest || isMonthly) && addAmountVal > 0 && (
-                <div className="p-2.5 rounded-lg bg-orange-100/70 dark:bg-orange-900/30 text-xs text-orange-950 dark:text-orange-200 flex flex-wrap items-center justify-between gap-2 animate-fade-in">
+                <div className="p-2.5 rounded-lg bg-orange-100/70 text-xs text-orange-950 flex flex-wrap items-center justify-between gap-2 animate-fade-in">
                   <span>
                     💡 Dự kiến trả: <strong>{formatCurrency(calculatedMonthlyPayment)}</strong> /tháng
                   </span>
@@ -714,10 +702,8 @@ export function DebtActions({
       )}
 
       {/* Modal Dialog hỏi gộp nợ khi phát hiện trùng tên - Render qua Portal ra document.body */}
-      {mounted && duplicatePrompt && typeof document !== "undefined" && createPortal(
-        <DialogA11y onClose={() => setDuplicatePrompt(null)}>
-<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-backdrop-in">
-          <div className="bg-card border border-border shadow-2xl rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-scale-in max-h-[90dvh] overflow-y-auto">
+      {mounted && duplicatePrompt && (
+        <ModalFrame onClose={() => setDuplicatePrompt(null)} className="bg-card border border-border shadow-2xl rounded-2xl max-w-md p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 text-xl font-bold">
                 ⚠️
@@ -763,7 +749,7 @@ export function DebtActions({
               const afterAmt = curAmt + duplicatePrompt.newAmount;
 
               return (
-                <div className="p-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-border text-xs space-y-2">
+                <div className="p-3.5 bg-slate-50 rounded-xl border border-border text-xs space-y-2">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Khoản nợ hiện có:</span>
                     <span className="font-bold text-foreground">{formatCurrency(curAmt)}</span>
@@ -870,7 +856,7 @@ export function DebtActions({
                     setLoading(false);
                   }
                 }}
-                className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-foreground py-2.5 px-3 text-xs font-semibold rounded-xl flex-1 text-center transition-colors cursor-pointer border border-border"
+                className="bg-slate-100 hover:bg-slate-200 text-foreground py-2.5 px-3 text-xs font-semibold rounded-xl flex-1 text-center transition-colors cursor-pointer border border-border"
               >
                 Tạo nợ riêng
               </button>
@@ -879,15 +865,12 @@ export function DebtActions({
                 type="button"
                 disabled={loading}
                 onClick={() => setDuplicatePrompt(null)}
-                className="py-2.5 px-3 text-xs text-muted-foreground hover:text-foreground text-center cursor-pointer rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="py-2.5 px-3 text-xs text-muted-foreground hover:text-foreground text-center cursor-pointer rounded-xl hover:bg-slate-100 transition-colors"
               >
                 Hủy
               </button>
             </div>
-          </div>
-        </div>
-</DialogA11y>,
-        document.body
+          </ModalFrame>
       )}
     </div>
   );

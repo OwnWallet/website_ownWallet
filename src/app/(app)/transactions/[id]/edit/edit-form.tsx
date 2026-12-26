@@ -6,13 +6,18 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { Loader2, ArrowLeft, Calendar, HandCoins, Tag } from "lucide-react";
+import { Loader2, ArrowLeft, Calendar, HandCoins, Split, Tag } from "lucide-react";
 import { toast } from "sonner";
+import { txListUrl } from "@/lib/tx-list-url";
 import { updateTransaction } from "@/actions/transactions";
 import { TransactionSchema, type TransactionInput } from "@/schemas/transaction";
 import { toDate } from "@/lib/utils";
 import { EvidenceUpload } from "@/components/ui/evidence-upload";
+import { LabelInput } from "@/components/ui/label-input";
+import { SplitDialog } from "./split-dialog";
+import { ForeignAmount } from "@/components/ui/foreign-amount";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
+import { isForeign } from "@/lib/currency";
 import { isDebtCategory } from "@/lib/debt-sync";
 import { getCategoryTags, parseTransactionNote } from "@/lib/constants";
 import { getWalletKind, WALLET_KIND_EMOJI } from "@/lib/credit-card";
@@ -29,10 +34,14 @@ interface Props {
     recordedAt: any;
     goalId?: string | null;
     walletId?: string | null;
+    originalAmount?: string | number | null;
+    originalCurrency?: string | null;
   };
   categories: { id: string; name: string; type: string; color: string; icon: string | null }[];
-  wallets?: { id: string; name: string; bankName?: string | null; isDefault?: boolean }[];
+  wallets?: { id: string; name: string; bankName?: string | null; isDefault?: boolean; currency?: string }[];
   goals?: { id: string; name: string }[];
+  labels?: string[];
+  labelNames?: string[];
 }
 
 export function EditTransactionForm({
@@ -40,8 +49,12 @@ export function EditTransactionForm({
   categories,
   wallets = [],
   goals = [],
+  labels: initialLabels = [],
+  labelNames = [],
 }: Props) {
   const router = useRouter();
+  const [labels, setLabels] = useState<string[]>(initialLabels);
+  const [splitting, setSplitting] = useState(false);
   const [txType, setTxType] = useState<"EXPENSE" | "INCOME">(transaction.type);
   const [evidenceUrl, setEvidenceUrl] = useState<string | null>(transaction.evidenceUrl || null);
   const [isNavigating, setIsNavigating] = useState(false);
@@ -84,12 +97,18 @@ export function EditTransactionForm({
 
   const isLoading = isSubmitting || isNavigating;
   const currentAmount = useWatch({ control, name: "amount" });
+  const walletId = useWatch({ control, name: "walletId" });
+  const foreignWallet = wallets.find((w) => w.id === walletId && isForeign(w.currency));
+  const savedOriginal = transaction.originalAmount != null && transaction.originalCurrency === foreignWallet?.currency ? Number(transaction.originalAmount) : 0;
+  const [original, setOriginal] = useState(Number(transaction.originalAmount ?? 0));
   const selectedCatId = useWatch({ control, name: "categoryId" });
   const selectedCat = categories.find((c) => c.id === selectedCatId);
   const isDebt = isDebtCategory(selectedCat);
 
   const filteredCats = categories.filter((c) => {
     if (c.type === txType) return true;
+    // Giao dịch mục tiêu, đầu tư dùng danh mục riêng: giữ lựa chọn hiện tại để vẫn lưu được
+    if (c.id === transaction.categoryId && txType === transaction.type) return true;
     if (c.type === "DEBT") {
       const lower = c.name.toLowerCase();
       if (txType === "INCOME") {
@@ -117,6 +136,7 @@ export function EditTransactionForm({
     formData.append("amount", String(data.amount));
     formData.append("type", data.type);
     if (data.walletId) formData.append("walletId", data.walletId);
+    if (foreignWallet && original > 0) formData.append("originalAmount", String(original));
     formData.append("categoryId", data.categoryId);
     if (data.debtPerson) formData.append("debtPerson", data.debtPerson);
     if (data.tag) formData.append("tag", data.tag);
@@ -127,12 +147,13 @@ export function EditTransactionForm({
     formData.append("recordedAt", data.recordedAt.toISOString());
     if (data.goalId) formData.append("goalId", data.goalId);
     formData.append("evidenceUrl", evidenceUrl || "");
+    formData.append("labels", JSON.stringify(labels));
 
     const result = await updateTransaction(transaction.id, formData);
     if (result?.success) {
       toast.success("Đã cập nhật giao dịch thành công");
       setIsNavigating(true);
-      router.push("/transactions");
+      router.push(txListUrl());
     } else if ((result as any)?.error) {
       const errObj = (result as any).error;
       const msg =
@@ -167,7 +188,18 @@ export function EditTransactionForm({
           <ArrowLeft size={20} />
         </button>
         <h1 style={{ fontSize: "20px", fontWeight: 700 }}>Chỉnh sửa giao dịch</h1>
+        <button type="button" onClick={() => setSplitting(true)} className="btn-secondary ml-auto py-2 px-3 text-xs inline-flex items-center gap-1.5">
+          <Split size={14} aria-hidden="true" /> Tách hóa đơn
+        </button>
       </div>
+      {splitting && (
+        <SplitDialog
+          transaction={{ id: transaction.id, amount: Number(transaction.amount), type: transaction.type, categoryId: transaction.categoryId, note: initialCleanDesc || "" }}
+          categories={categories}
+          onClose={() => setSplitting(false)}
+          onDone={() => router.push(txListUrl())}
+        />
+      )}
 
       <form onSubmit={handleSubmit(onSubmit)}>
         <div
@@ -285,6 +317,16 @@ export function EditTransactionForm({
                   </option>
                 ))}
               </select>
+              {foreignWallet && (
+                <div className="mt-3">
+                  <ForeignAmount key={foreignWallet.id} currency={foreignWallet.currency!} label="Số tiền"
+                    initialOriginal={savedOriginal || undefined} initialVnd={savedOriginal ? Number(transaction.amount) : undefined}
+                    onChange={(amount, vnd) => {
+                      setOriginal(amount);
+                      if (vnd > 0) setValue("amount", vnd, { shouldValidate: true });
+                    }} />
+                </div>
+              )}
             </div>
           )}
 
@@ -476,6 +518,13 @@ export function EditTransactionForm({
               placeholder="VD: Ăn trưa với đồng nghiệp, Bàn công việc..."
               style={inputStyle}
             />
+          </div>
+
+          <div>
+            <label htmlFor="tx-edit-labels" style={labelStyle}>
+              Nhãn (Tùy chọn)
+            </label>
+            <LabelInput id="tx-edit-labels" value={labels} onChange={setLabels} suggestions={labelNames} />
           </div>
 
           {/* Goal selection (optional) */}

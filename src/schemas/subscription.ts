@@ -47,6 +47,20 @@ export const SubscriptionSchema = z.object({
   note: z.preprocess(emptyToNull, z.string().max(1000, "Ghi chú tối đa 1.000 ký tự").nullable().optional()),
   walletId: optionalId,
   categoryId: optionalId,
+  autoPost: z.preprocess(boolish, z.boolean()).default(false),
+  /** JSON: người dùng chung và số tiền mỗi kỳ của họ */
+  members: z.preprocess(
+    (v) => {
+      try {
+        return typeof v === "string" && v ? JSON.parse(v) : [];
+      } catch {
+        return null;
+      }
+    },
+    z
+      .array(z.object({ person: z.string().trim().min(1, "Nhập tên người dùng chung").max(100), shareAmount: z.coerce.number().positive("Phần chia phải lớn hơn 0").max(1e10) }))
+      .max(20)
+  ),
 });
 
 export type SubscriptionInput = z.infer<typeof SubscriptionSchema>;

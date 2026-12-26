@@ -8,11 +8,15 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { Loader2, ArrowLeft, Calendar, HandCoins, Tag } from "lucide-react";
 import { toast } from "sonner";
+import { txListUrl } from "@/lib/tx-list-url";
 import { createTransaction } from "@/actions/transactions";
 import { suggestCategory, type CategorySuggestion } from "@/actions/suggestions";
 import { TransactionSchema, type TransactionInput } from "@/schemas/transaction";
 import { EvidenceUpload } from "@/components/ui/evidence-upload";
+import { LabelInput } from "@/components/ui/label-input";
+import { ForeignAmount } from "@/components/ui/foreign-amount";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
+import { isForeign } from "@/lib/currency";
 import { isDebtCategory, analyzeDebtTransaction } from "@/lib/debt-sync";
 import { getCategoryTags } from "@/lib/constants";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -29,12 +33,14 @@ export interface OpenDebtOption {
 
 interface Props {
   categories: { id: string; name: string; type: string; color: string; icon: string | null }[];
-  wallets?: { id: string; name: string; bankName?: string | null; isDefault?: boolean }[];
+  wallets?: { id: string; name: string; bankName?: string | null; isDefault?: boolean; currency?: string }[];
   openDebts?: OpenDebtOption[];
+  labelNames?: string[];
 }
 
-export function NewTransactionForm({ categories, wallets = [], openDebts = [] }: Props) {
+export function NewTransactionForm({ categories, wallets = [], openDebts = [], labelNames = [] }: Props) {
   const router = useRouter();
+  const [labels, setLabels] = useState<string[]>([]);
   const [txType, setTxType] = useState<"EXPENSE" | "INCOME">("EXPENSE");
   const [evidenceUrl, setEvidenceUrl] = useState<string | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
@@ -62,6 +68,9 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
 
   const isLoading = isSubmitting || isNavigating;
   const currentAmount = useWatch({ control, name: "amount" });
+  const walletId = useWatch({ control, name: "walletId" });
+  const foreignWallet = wallets.find((w) => w.id === walletId && isForeign(w.currency));
+  const [original, setOriginal] = useState(0);
   const selectedCatId = useWatch({ control, name: "categoryId" });
   const selectedCat = categories.find((c) => c.id === selectedCatId);
   const isDebt = isDebtCategory(selectedCat);
@@ -144,6 +153,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
     formData.append("amount", String(data.amount));
     formData.append("type", data.type);
     if (data.walletId) formData.append("walletId", data.walletId);
+    if (foreignWallet && original > 0) formData.append("originalAmount", String(original));
     formData.append("categoryId", data.categoryId);
     if (data.debtPerson) formData.append("debtPerson", data.debtPerson);
     formData.append("syncToDebt", String(data.syncToDebt ?? true));
@@ -158,6 +168,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
       formData.append("note", (data.description || data.note)!);
       formData.append("description", (data.description || data.note)!);
     }
+    if (labels.length) formData.append("labels", JSON.stringify(labels));
     if (evidenceUrl) {
       formData.append("evidenceUrl", evidenceUrl);
     }
@@ -166,7 +177,7 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
     if (result?.success) {
       toast.success("Đã ghi nhận giao dịch thành công");
       setIsNavigating(true);
-      router.push("/transactions");
+      router.push(txListUrl());
     } else if ((result as any)?.error) {
       const errObj = (result as any).error;
       const msg =
@@ -332,8 +343,38 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
                   </option>
                 ))}
               </select>
+              {foreignWallet && (
+                <div className="mt-3">
+                  <ForeignAmount key={foreignWallet.id} currency={foreignWallet.currency!} label="Số tiền"
+                    onChange={(amount, vnd) => {
+                      setOriginal(amount);
+                      if (vnd > 0) setValue("amount", vnd, { shouldValidate: true });
+                    }} />
+                </div>
+              )}
             </div>
           )}
+
+          {/* Ghi chú / Mô tả (đứng trước Danh mục để gợi ý danh mục kịp chạy) */}
+          <div>
+            <label htmlFor="tx-new-description"
+              style={{
+                display: "block",
+                fontSize: "13px",
+                fontWeight: 500,
+                color: "var(--foreground-muted)",
+                marginBottom: "6px",
+              }}
+            >
+              Ghi chú / Diễn giải thêm (Tùy chọn)
+            </label>
+            <input
+              id="tx-new-description"
+              {...register("description")}
+              placeholder="VD: Ăn trưa với đồng nghiệp, Mua tại cửa hàng..."
+              style={inputStyle}
+            />
+          </div>
 
           {/* Category */}
           <div>
@@ -596,25 +637,11 @@ export function NewTransactionForm({ categories, wallets = [], openDebts = [] }:
             />
           </div>
 
-          {/* Ghi chú / Mô tả (Độc lập 100%) */}
           <div>
-            <label htmlFor="tx-new-description"
-              style={{
-                display: "block",
-                fontSize: "13px",
-                fontWeight: 500,
-                color: "var(--foreground-muted)",
-                marginBottom: "6px",
-              }}
-            >
-              Ghi chú / Diễn giải thêm (Tùy chọn)
+            <label htmlFor="tx-new-labels" style={labelStyle}>
+              Nhãn (Tùy chọn)
             </label>
-            <input
-              id="tx-new-description"
-              {...register("description")}
-              placeholder="VD: Ăn trưa với đồng nghiệp, Mua tại cửa hàng..."
-              style={inputStyle}
-            />
+            <LabelInput id="tx-new-labels" value={labels} onChange={setLabels} suggestions={labelNames} />
           </div>
 
           {/* Evidence Photo */}

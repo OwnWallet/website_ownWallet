@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { formatCurrency, formatMetric, formatRelativeTime } from "@/lib/utils";
-import { updateCurrentPrice, addInvestLog, deleteInvestment } from "@/actions/investments";
-import { Trash2, PlusCircle, History, Edit3, X, ArrowDownRight, ArrowUpRight } from "lucide-react";
+import { formatCurrency, formatDate, formatMetric, formatRelativeTime, toVNDateInputValue } from "@/lib/utils";
+import { updateCurrentPrice, addInvestLog, deleteInvestIncome, deleteInvestment } from "@/actions/investments";
+import { Coins, Trash2, PlusCircle, History, Edit3, X, ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { toast } from "sonner";
+import { EditInvestmentDialog, InvestIncomeDialog } from "./investment-forms";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
 import { FitAmount } from "@/components/ui/fit-amount";
 import {
@@ -18,6 +19,9 @@ import {
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 
+const tradeField =
+  "w-full bg-background border border-border-strong rounded px-2.5 py-1.5 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-foreground";
+
 interface InvestLog {
   id: string;
   action: "BUY" | "SELL";
@@ -25,6 +29,14 @@ interface InvestLog {
   price: string | number | { toString: () => string };
   txId?: string | null;
   realizedPnl?: string | number | { toString: () => string } | null;
+  recordedAt: any;
+}
+
+interface InvestIncome {
+  id: string;
+  kind: string;
+  amount: any;
+  quantity: any;
   recordedAt: any;
 }
 
@@ -41,7 +53,10 @@ interface Investment {
   currentPrice: string | number | { toString: () => string } | null;
   boughtAt: any;
   updatedAt: any;
+  priceSource?: string | null;
+  priceUpdatedAt?: any;
   logs: InvestLog[];
+  incomes: InvestIncome[];
 }
 
 function getAssetTypeBadge(type?: string | null) {
@@ -83,6 +98,11 @@ export function InvestmentCard({
   const [tradeAction, setTradeAction] = useState<"BUY" | "SELL">("SELL");
   const [tradeQty, setTradeQty] = useState<string>("");
   const [tradePrice, setTradePrice] = useState<string>("");
+  const [tradeFee, setTradeFee] = useState(0);
+  const [tradeTax, setTradeTax] = useState(0);
+  const [dialog, setDialog] = useState<"edit" | "income" | null>(null);
+  const tradeGross = Number(tradeQty) * (Number(tradePrice) || Number(inv.currentPrice) || Number(inv.buyPrice));
+  const tradeNet = tradeAction === "SELL" ? tradeGross - tradeFee - tradeTax : tradeGross + tradeFee;
 
   const quantity = Number(inv.quantity);
   const buyPrice = Number(inv.buyPrice);
@@ -141,6 +161,15 @@ export function InvestmentCard({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDialog("edit")}
+              title="Sửa tài sản"
+              aria-label={`Sửa tài sản ${inv.name}`}
+              className="p-1.5 rounded text-muted hover:text-foreground hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <Edit3 size={14} />
+            </button>
             <button
               type="button"
               onClick={() => setShowDeleteConfirm(true)}
@@ -217,7 +246,15 @@ export function InvestmentCard({
             <PlusCircle size={12} />
             <span>Mua/Bán</span>
           </button>
-          {inv.logs && inv.logs.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setDialog("income")}
+            className="flex-1 py-1.5 px-2 rounded flex items-center justify-center gap-1 transition-colors cursor-pointer bg-elevated text-muted hover:text-foreground"
+          >
+            <Coins size={12} />
+            <span>Cổ tức</span>
+          </button>
+          {inv.logs.length + inv.incomes.length > 0 && (
             <button
               onClick={() => setActiveTab(activeTab === "logs" ? "view" : "logs")}
               className={`py-1.5 px-2 rounded flex items-center justify-center gap-1 transition-colors cursor-pointer ${
@@ -226,7 +263,7 @@ export function InvestmentCard({
               title="Lịch sử giao dịch"
             >
               <History size={12} />
-              <span>{inv.logs.length}</span>
+              <span>{inv.logs.length + inv.incomes.length}</span>
             </button>
           )}
         </div>
@@ -380,6 +417,23 @@ export function InvestmentCard({
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+              <div className="min-w-0">
+                <label htmlFor={`fee-${inv.id}`} className="block text-xs text-muted-foreground font-semibold mb-1">Phí (₫)</label>
+                <SmartCurrencyInput id={`fee-${inv.id}`} name="feeAmount" value={tradeFee || undefined} onChangeValue={setTradeFee} placeholder="0" containerClassName="w-full" className={tradeField} />
+              </div>
+              {tradeAction === "SELL" && (
+                <div className="min-w-0">
+                  <label htmlFor={`tax-${inv.id}`} className="block text-xs text-muted-foreground font-semibold mb-1">Thuế (₫)</label>
+                  <SmartCurrencyInput id={`tax-${inv.id}`} name="taxAmount" value={tradeTax || undefined} onChangeValue={setTradeTax} placeholder="0" containerClassName="w-full" className={tradeField} />
+                </div>
+              )}
+              <div className="min-w-0">
+                <label htmlFor={`date-${inv.id}`} className="block text-xs text-muted-foreground font-semibold mb-1">Ngày khớp</label>
+                <input id={`date-${inv.id}`} type="date" name="recordedAt" required max={toVNDateInputValue()} defaultValue={toVNDateInputValue()} className={tradeField} />
+              </div>
+            </div>
+
             {/* Chọn tài khoản liên kết khi Mua thêm hoặc Bán */}
             {wallets.length > 0 && (
               <div className="pt-1">
@@ -419,7 +473,7 @@ export function InvestmentCard({
                 </span>
                 <span className={`font-bold ${tradeAction === "SELL" ? "text-emerald-600" : "text-foreground"}`}>
                   {tradeAction === "SELL" ? "+" : "-"}
-                  {formatCurrency(Number(tradeQty) * (Number(tradePrice) || currentPrice))}
+                  {formatCurrency(tradeNet)}
                 </span>
               </div>
             )}
@@ -435,7 +489,7 @@ export function InvestmentCard({
         )}
 
         {/* Tab content: Logs history */}
-        {activeTab === "logs" && inv.logs && inv.logs.length > 0 && (
+        {activeTab === "logs" && (
           <div className="mt-3 p-3 bg-elevated rounded-lg border border-border-strong animate-fade-in space-y-2">
             <div className="flex justify-between items-center text-xs font-semibold text-muted">
               <span>Lịch sử lệnh khớp</span>
@@ -462,7 +516,31 @@ export function InvestmentCard({
                       </span>
                     )}
                   </span>
-                  <span className="text-muted text-[10px] shrink-0">{formatRelativeTime(log.recordedAt)}</span>
+                  <span className="text-muted text-[10px] shrink-0">{formatDate(log.recordedAt)}</span>
+                </div>
+              ))}
+              {inv.incomes.map((i) => (
+                <div key={i.id} className="flex justify-between items-center gap-2 text-xs py-1 border-b border-border/50 last:border-0">
+                  <span className="font-semibold text-teal-700">Cổ tức</span>
+                  <span className="min-w-0 truncate">
+                    {i.kind === "CASH" ? `+${formatCurrency(Number(i.amount))}` : `+${Number(i.quantity).toLocaleString("vi-VN")} đơn vị`}
+                  </span>
+                  <span className="text-muted text-[10px] shrink-0">{formatDate(i.recordedAt)}</span>
+                  <button
+                    type="button"
+                    aria-label="Xóa khoản cổ tức"
+                    disabled={loading}
+                    onClick={async () => {
+                      setLoading(true);
+                      const res = await deleteInvestIncome(i.id);
+                      setLoading(false);
+                      if (res.error) toast.error(res.error);
+                      else toast.success("Đã xóa khoản cổ tức");
+                    }}
+                    className="p-1 text-muted hover:text-rose-600 cursor-pointer"
+                  >
+                    <Trash2 size={12} />
+                  </button>
                 </div>
               ))}
             </div>
@@ -471,8 +549,10 @@ export function InvestmentCard({
       </div>
 
       <p className="text-[11px] text-muted text-center pt-2 border-t border-border">
-        Cập nhật {formatRelativeTime(inv.updatedAt)}
+        {inv.priceUpdatedAt ? `Giá cập nhật ${formatRelativeTime(inv.priceUpdatedAt)}` : `Sửa ${formatRelativeTime(inv.updatedAt)}`}
       </p>
+      {dialog === "edit" && <EditInvestmentDialog inv={inv} onClose={() => setDialog(null)} />}
+      {dialog === "income" && <InvestIncomeDialog inv={inv} wallets={wallets} onClose={() => setDialog(null)} />}
 
       <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
         <AlertDialogContent>

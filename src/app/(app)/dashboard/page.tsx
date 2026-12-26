@@ -2,16 +2,20 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { db } from "@/lib/db";
 import { getWallets } from "@/actions/wallets";
 import { getAutoRolloverBudgets } from "@/lib/budget-rollover";
 import { formatCurrency, formatCurrencyCompact, formatDateTime, calcPercent, formatMetric, getFilterDateRange, getVNDateParts, toInstant, toDate, serializeData, maskAccountNumber } from "@/lib/utils";
 import { BUDGET_WARNING_THRESHOLD } from "@/lib/constants";
 import { isRealFlow, percentOf } from "@/lib/finance";
-import { getCreditDebt, getWalletKind } from "@/lib/credit-card";
+import { getWalletKind } from "@/lib/credit-card";
+import { goalTarget } from "@/lib/goal-pace";
+import { getNetWorth, saveNetWorthSnapshot } from "@/lib/net-worth-db";
+import { averageMonthlySpending } from "@/lib/spending-db";
 import { addMoney, subMoney, sumMoney } from "@/lib/money";
 import { TX_LIST_COLUMNS, applyWalletScope, walletStatsDb, computeWalletScopeBalances } from "@/lib/tx-aggregates";
-import { TrendingUp, TrendingDown, Wallet, AlertTriangle, ArrowUpRight, ArrowDownLeft, CreditCard, Repeat } from "lucide-react";
+import { TrendingUp, TrendingDown, Wallet, AlertTriangle, ArrowUpRight, ArrowDownLeft, Repeat } from "lucide-react";
 import Link from "next/link";
 import { DashboardChart } from "@/components/ui/DashboardChart";
 import { Card } from "@/components/ui/card";
@@ -21,8 +25,7 @@ import { FinancialHealthScore } from "@/components/dashboard/FinancialHealthScor
 import { FitAmount } from "@/components/ui/fit-amount";
 import { loadRecurringPatterns } from "@/lib/recurring-db";
 import { upcomingRecurring, daysUntil } from "@/lib/recurring-detector";
-import { getUpcomingSubscriptionsForDashboard } from "@/actions/subscriptions";
-import { UpcomingSubscriptionsBanner } from "@/components/dashboard/UpcomingSubscriptionsBanner";
+import { GettingStarted } from "@/components/dashboard/GettingStarted";
 
 async function getDashboardData(
   userId: string,
@@ -75,6 +78,9 @@ async function getDashboardData(
       allPriorAndCurrentTxs,
       walletStatsAtOpen,
       walletStatsAtClose,
+      // Luôn là hiện tại, trên mọi ví: đầu tư và nợ chỉ có giá trị hiện tại
+      netWorth,
+      monthlySpending,
     ] = await Promise.all([
       db.orm.public.Investment
         .where((t) => t.userId.eq(userId))
@@ -101,6 +107,8 @@ async function getDashboardData(
       walletStatsDb(userId, { before: from }),
       // Biến động theo ví đến cuối kỳ (số dư cuối kỳ và dư nợ thẻ tín dụng tại cuối kỳ)
       walletStatsDb(userId, { upTo: to }),
+      getNetWorth(userId),
+      averageMonthlySpending(userId),
     ]);
 
     const debts = (allDebts as any[]).slice(0, 5);
@@ -165,15 +173,10 @@ async function getDashboardData(
       return sum;
     }, 0);
 
-    const totalInvestmentValue = investments.reduce((sum: number, inv: any) => {
-      const price = inv.currentPrice ?? inv.buyPrice;
-      return sum + Number(price) * Number(inv.quantity);
-    }, 0);
-
     const budgetsWithSpend = autoBudgetResult.budgets;
 
     // Spending by category for pie chart
-    const categorySpendMap = new Map<string, { name: string; color: string; icon: string; value: number }>();
+    const categorySpendMap = new Map<string, { id: string; name: string; color: string; icon: string; value: number }>();
     for (const tx of categoryData as any[]) {
       if (tx.type !== "EXPENSE" || !isReal(tx)) continue;
       const cat = tx.category;
@@ -183,6 +186,7 @@ async function getDashboardData(
         existing.value = addMoney(existing.value, tx.amount);
       } else {
         categorySpendMap.set(key, {
+          id: key,
           name: cat?.name ?? "Khác",
           color: cat?.color ?? "#64748b",
           icon: cat?.icon ?? "📦",
@@ -214,16 +218,10 @@ async function getDashboardData(
     }
     const cashFlowTrend = Array.from(monthlyMap.values());
 
-    // Tách biệt Nợ phải trả (OWE) và Khoản cho vay phải thu (OWED)
     let totalOutstandingDebt = 0; // Chỉ tính OWE (mình nợ người khác)
-    let totalReceivableDebt = 0;  // Chỉ tính OWED (người khác nợ mình)
     for (const d of allDebts as any[]) {
       const remain = Math.max(0, subMoney(d.amount, d.paidAmount));
-      if (d.direction === "OWED") {
-        totalReceivableDebt = addMoney(totalReceivableDebt, remain);
-      } else {
-        totalOutstandingDebt = addMoney(totalOutstandingDebt, remain);
-      }
+      if (d.direction === "OWE") totalOutstandingDebt = addMoney(totalOutstandingDebt, remain);
     }
 
     // Tổng tiền các tài khoản BANK + CASH (cuối kỳ, theo phạm vi) — thẻ tín dụng là khoản nợ, không phải tiền đang có
@@ -231,27 +229,6 @@ async function getDashboardData(
     // Dư nợ thẻ tín dụng tính đến cuối kỳ đang xem, tách riêng khỏi tổng tiền ví
     const creditCardDebt = closingScope.creditDebt;
     const scopeKind = closingScope.scopeKind;
-
-    // Tài sản ròng: LUÔN là hiện tại, trên mọi ví — không phụ thuộc bộ lọc ví / tháng
-    // (đầu tư và nợ chỉ có giá trị hiện tại; trộn với số dư ví của tháng cũ sẽ ra con số vô nghĩa)
-    const walletBalanceNow = (w: any) => Number(w.currentBalance ?? w.balance ?? 0);
-    const cashNow = sumMoney((realWallets as any[]).filter((w) => getWalletKind(w) !== "CREDIT").map(walletBalanceNow));
-    const cardDebtNow = sumMoney(
-      (realWallets as any[]).filter((w) => getWalletKind(w) === "CREDIT").map((w) => getCreditDebt(walletBalanceNow(w)))
-    );
-    const goalsSaved = sumMoney((allGoals as any[]).map((g) => Number(g.savedAmount)));
-    const netWorth = {
-      cash: cashNow,
-      goals: goalsSaved,
-      investments: totalInvestmentValue,
-      receivables: totalReceivableDebt,
-      cardDebt: cardDebtNow,
-      payables: totalOutstandingDebt,
-      total: subMoney(
-        sumMoney([cashNow, goalsSaved, totalInvestmentValue, totalReceivableDebt]),
-        addMoney(cardDebtNow, totalOutstandingDebt)
-      ),
-    };
 
     // Chi tiêu bình quân tháng để tính quỹ dự phòng: 3 tháng đủ gần nhất, không dùng tháng đang dở / tổng cả năm
     const recentFullMonths = cashFlowTrend.slice(0, -1).slice(-3).map((m) => m.expense).filter((v) => v > 0);
@@ -295,7 +272,7 @@ async function getDashboardData(
 
     const plainGoals = goals.map((g: any) => ({
       ...g,
-      targetAmount: Number(g.targetAmount),
+      targetAmount: goalTarget({ targetAmount: Number(g.targetAmount), emergencyMonths: g.emergencyMonths }, monthlySpending),
       savedAmount: Number(g.savedAmount),
       deadline: g.deadline ? toDate(g.deadline).toISOString() : null,
       createdAt: toDate(g.createdAt).toISOString(),
@@ -353,6 +330,10 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   const savedCookieWallet = cookieStore.get("ownwallet_selected_wallet")?.value;
   const selectedWalletId = resolvedSearchParams.wallet || savedCookieWallet || "ALL";
 
+  // Mỗi ngày một mốc cho biểu đồ tài sản ròng, ghi sau khi đã trả trang
+  const userId = session.user.id;
+  after(() => saveNetWorthSnapshot(userId).catch((err) => console.error("Không lưu được tài sản ròng:", err)));
+
   // Khoản lặp lại (tự phát hiện từ lịch sử) — chạy song song, lỗi thì bỏ qua
   const recurringPromise = loadRecurringPatterns(session.user.id).catch((err) => {
     console.error("Failed to detect recurring transactions:", err);
@@ -397,14 +378,6 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     creditCardDebt > 0 && scopeKind !== "CREDIT" ? ` · Dư nợ thẻ: ${formatCurrencyCompact(creditCardDebt)}` : "";
 
   const upcomingRecurringItems = upcomingRecurring(await recurringPromise).slice(0, 4);
-
-  // Gói đăng ký sắp đến hạn trả (lỗi → null, banner ẩn)
-  const upcomingSubscriptions = await getUpcomingSubscriptionsForDashboard();
-
-  // Thẻ tín dụng sắp đến hạn / quá hạn thanh toán (theo thời điểm hiện tại)
-  const dueCards = (wallets as any[])
-    .filter((w) => ["DUE_SOON", "OVERDUE"].includes(w.credit?.statement?.status))
-    .sort((a, b) => a.credit.statement.daysUntilDue - b.credit.statement.daysUntilDue);
 
   const monthLabel = filterDate.label;
   const currShortLabel =
@@ -505,53 +478,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         </div>
       )}
 
-      {/* Nhắc hạn trả gói đăng ký */}
-      {upcomingSubscriptions && <UpcomingSubscriptionsBanner data={upcomingSubscriptions} />}
-
-      {/* Cảnh báo hạn thanh toán thẻ tín dụng */}
-      {dueCards.length > 0 && (
-        <div className="space-y-2">
-          {dueCards.map((w: any) => {
-            const s = w.credit.statement;
-            const overdue = s.status === "OVERDUE";
-            return (
-              <Link
-                key={w.id}
-                href="/wallets"
-                className={`flex items-center justify-between gap-3 p-3 rounded-xl border transition-colors ${
-                  overdue
-                    ? "bg-rose-50/90 border-rose-200 hover:bg-rose-100/80"
-                    : "bg-amber-50/90 border-amber-200 hover:bg-amber-100/80"
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                      overdue ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-700"
-                    }`}
-                  >
-                    <CreditCard size={16} />
-                  </div>
-                  <p className={`text-sm min-w-0 ${overdue ? "text-rose-900" : "text-amber-900"}`}>
-                    <span className="font-bold">{w.name}</span>{" "}
-                    {overdue
-                      ? `đã quá hạn thanh toán ${Math.abs(s.daysUntilDue)} ngày`
-                      : s.daysUntilDue === 0
-                      ? "đến hạn thanh toán hôm nay"
-                      : `đến hạn thanh toán sau ${s.daysUntilDue} ngày`}
-                    <span className="hidden sm:inline"> · còn phải trả </span>
-                    <span className="sm:hidden"> · </span>
-                    <span className="font-bold">{formatCurrency(s.remainingDue)}</span>
-                  </p>
-                </div>
-                <span className={`text-xs font-semibold shrink-0 ${overdue ? "text-rose-700" : "text-amber-700"}`}>
-                  Thanh toán →
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      )}
+      {(wallets.length === 0 || recentTx.length === 0) && <GettingStarted userId={session.user.id} />}
 
       {/* Khoản lặp lại sắp đến hạn (tự phát hiện, không cần AI) */}
       {upcomingRecurringItems.length > 0 && (
@@ -670,11 +597,18 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
                 <h2 className="text-base font-bold text-foreground">🎯 Chi tiêu theo danh mục</h2>
                 <p className="text-xs text-muted-foreground mt-0.5">{monthLabel}</p>
               </div>
-              <Link href="/transactions" className="text-xs font-semibold text-orange-600 hover:underline shrink-0 whitespace-nowrap">
+              <Link
+                href={`/transactions?month=${filterDate.month}&year=${filterDate.year}&wallet=${encodeURIComponent(selectedWalletId)}`}
+                className="text-xs font-semibold text-orange-600 hover:underline shrink-0 whitespace-nowrap"
+              >
                 Xem →
               </Link>
             </div>
-            <SpendingPieChart data={spendingByCategory} totalExpense={expense} />
+            <SpendingPieChart
+              data={spendingByCategory}
+              totalExpense={expense}
+              filterQuery={`month=${filterDate.month}&year=${filterDate.year}&wallet=${encodeURIComponent(selectedWalletId)}`}
+            />
           </Card>
         </div>
       </div>
@@ -685,7 +619,10 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         <div className="lg:col-span-7 xl:col-span-8 min-w-0 card bg-card border-border shadow-xs p-5">
           <div className="flex justify-between items-center gap-2 mb-4 pb-3 border-b border-border">
             <h2 className="text-base font-bold text-foreground">Giao dịch gần nhất</h2>
-            <Link href="/transactions" className="text-xs font-semibold text-orange-600 flex items-center gap-1 hover:underline shrink-0 whitespace-nowrap">
+            <Link
+              href={`/transactions?month=${filterDate.month}&year=${filterDate.year}&wallet=${encodeURIComponent(selectedWalletId)}`}
+              className="text-xs font-semibold text-orange-600 flex items-center gap-1 hover:underline shrink-0 whitespace-nowrap"
+            >
               Xem tất cả <ArrowUpRight size={14} />
             </Link>
           </div>
@@ -705,8 +642,9 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
                 const displayTitle = hasCustomNote ? (tx.note || tx.description) : (tx.category?.name || "Giao dịch");
 
                 return (
-                  <div
+                  <Link
                     key={tx.id}
+                    href={`/transactions/${tx.id}/edit`}
                     className="flex items-center gap-3.5 py-3 hover:bg-slate-50/80 -mx-2 px-2 rounded-xl transition-colors"
                   >
                     {/* Icon */}
@@ -756,7 +694,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
                         {tx.type === "INCOME" ? "+" : "-"}{formatCurrencyCompact(Number(tx.amount))}
                       </span>
                     </div>
-                  </div>
+                  </Link>
                 );
               })}
             </div>

@@ -53,6 +53,10 @@ import { getWalletKind, WALLET_KIND_EMOJI, type WalletKind } from "@/lib/credit-
 import { sumMoney } from "@/lib/money";
 import { CreditCardSection, type CreditInfo } from "./credit-card-section";
 import { CreditCardFields } from "./credit-card-fields";
+import { WalletBalanceFields } from "./wallet-balance-fields";
+import { ForeignAmount } from "@/components/ui/foreign-amount";
+import { formatForeign, isForeign } from "@/lib/currency";
+import { BANKS } from "@/lib/vietqr";
 import { FitAmount } from "@/components/ui/fit-amount";
 
 interface WalletItem {
@@ -62,6 +66,10 @@ interface WalletItem {
   accountNumber: string | null;
   balance: number;
   currentBalance: number;
+  currency: string;
+  openingOriginal: number | null;
+  /** Chỉ ví ngoại tệ: số dư theo ngoại tệ và giá trị theo tỷ giá hôm nay */
+  foreign: { amount: number; todayVnd: number | null } | null;
   income: number;
   expense: number;
   txCount: number;
@@ -98,9 +106,9 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
   const [isSavingWallet, setIsSavingWallet] = useState(false);
   const [isDeletingWallet, setIsDeletingWallet] = useState(false);
   const [isReassignOpen, setIsReassignOpen] = useState(false);
-  const [reassignTargetId, setReassignTargetId] = useState<string>(
-    wallets[0]?.id || ""
-  );
+  const [reassignChoice, setReassignTargetId] = useState<string>("");
+  // Lựa chọn trống hoặc ví đã bị xóa → ví đầu tiên hiện có
+  const reassignTargetId = wallets.some((w) => w.id === reassignChoice) ? reassignChoice : wallets[0]?.id || "";
 
   // Transfer between wallets modal state
   const [isTransferOpen, setIsTransferOpen] = useState(false);
@@ -108,6 +116,9 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
   const [transferToId, setTransferToId] = useState<string>(wallets[1]?.id || "");
   const [transferAmount, setTransferAmount] = useState<number | string>("");
   const [transferFee, setTransferFee] = useState<number | string>(0);
+  const [transferOriginal, setTransferOriginal] = useState(0);
+  const transferSides = wallets.filter((w) => (w.id === transferFromId || w.id === transferToId) && isForeign(w.currency));
+  const transferForeign = transferSides.length === 1 ? transferSides[0] : null;
 
   // Cash vs Bank vs Credit card categorization
   const cashWallets = wallets.filter((w) => getWalletKind(w) === "CASH");
@@ -260,6 +271,16 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
     }
   }
 
+  // Chọn trùng ví thì hai đầu đổi chỗ cho nhau, không để form kẹt
+  function pickTransferFrom(id: string) {
+    if (id === transferToId) setTransferToId(transferFromId);
+    setTransferFromId(id);
+  }
+  function pickTransferTo(id: string) {
+    if (id === transferFromId) setTransferFromId(transferToId);
+    setTransferToId(id);
+  }
+
   function handleTransferSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -299,12 +320,12 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
             </button>
           )}
 
-          {wallets.length >= 2 && (
+          {moneyWallets.length >= 2 && (
             <button
               type="button"
               onClick={() => {
-                setTransferFromId(wallets[0]?.id || "");
-                setTransferToId(wallets[1]?.id || "");
+                setTransferFromId(moneyWallets[0]?.id || "");
+                setTransferToId(moneyWallets[1]?.id || "");
                 setIsTransferOpen(true);
               }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-orange-200 bg-orange-50 text-orange-800 hover:bg-orange-100 text-xs font-bold shadow-2xs transition-all cursor-pointer"
@@ -511,7 +532,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                       <span>Tiền mặt trong ví</span>
                     </div>
                     <span className="text-[11px] font-mono tracking-wider text-emerald-200 uppercase">
-                      VND • Cash
+                      {wallet.currency} • Cash
                     </span>
                   </div>
                 ) : (
@@ -539,8 +560,14 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                     {theme.isCash ? "Số dư tiền mặt" : "Số dư khả dụng"}
                   </span>
                   <p className="text-xl md:text-2xl font-black tracking-tight text-white mt-0.5 min-w-0">
-                    <FitAmount>{formatCurrency(wallet.currentBalance)}</FitAmount>
+                    <FitAmount>{wallet.foreign ? formatForeign(wallet.foreign.amount, wallet.currency) : formatCurrency(wallet.currentBalance)}</FitAmount>
                   </p>
+                  {wallet.foreign && (
+                    <p className="text-[11px] text-white/80">
+                      Ghi sổ {formatCurrency(wallet.currentBalance)}
+                      {wallet.foreign.todayVnd !== null && <>, hôm nay {formatCurrency(wallet.foreign.todayVnd)}</>}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -693,11 +720,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                     name="bankName"
                     className="w-full px-3 py-2 text-sm rounded-xl border border-border bg-card outline-none focus:border-primary"
                   >
-                    <option value="TPBank">TPBank</option>
-                    <option value="Techcombank">Techcombank</option>
-                    <option value="Vietcombank">Vietcombank</option>
-                    <option value="MBBank">MB Bank</option>
-                    <option value="VPBank">VPBank</option>
+                    {BANKS.map((b) => <option key={b.bin} value={b.name}>{b.name}</option>)}
                     <option value="Khác">Ngân hàng khác</option>
                   </select>
                 </div>
@@ -717,21 +740,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
               </div>
             )}
 
-            {createType !== "CREDIT" && (
-            <div>
-              <label htmlFor="wallet-balance" className="text-xs font-semibold text-foreground block mb-1">
-                Số dư ban đầu (VNĐ)
-              </label>
-              <SmartCurrencyInput
-                id="wallet-balance"
-                name="balance"
-                defaultValue={0}
-                className="w-full px-3 py-2 text-sm rounded-xl border border-border bg-card outline-none focus:border-primary"
-                showQuickButtons
-                showWordsPreview
-              />
-            </div>
-            )}
+            {createType !== "CREDIT" && <WalletBalanceFields />}
 
             <div className="flex items-center gap-2 pt-1">
               <input
@@ -834,11 +843,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                       defaultValue={editingWallet.bankName && editingWallet.bankName !== "CASH" ? editingWallet.bankName : "TPBank"}
                       className="w-full px-3 py-2 text-sm rounded-xl border border-border bg-card outline-none focus:border-primary"
                     >
-                      <option value="TPBank">TPBank</option>
-                      <option value="Techcombank">Techcombank</option>
-                      <option value="Vietcombank">Vietcombank</option>
-                      <option value="MBBank">MB Bank</option>
-                      <option value="VPBank">VPBank</option>
+                      {BANKS.map((b) => <option key={b.bin} value={b.name}>{b.name}</option>)}
                       <option value="Khác">Ngân hàng khác</option>
                     </select>
                   </div>
@@ -859,21 +864,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                 </div>
               )}
 
-              {editType !== "CREDIT" && (
-                <div>
-                  <label htmlFor="wallet-balance-2" className="text-xs font-semibold text-foreground block mb-1">
-                    Số dư ban đầu (VNĐ)
-                  </label>
-                  <SmartCurrencyInput
-                    id="wallet-balance-2"
-                    name="balance"
-                    defaultValue={editingWallet.balance}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-border bg-card outline-none focus:border-primary"
-                    showQuickButtons
-                    showWordsPreview
-                  />
-                </div>
-              )}
+              {editType !== "CREDIT" && <WalletBalanceFields key={editingWallet.id} defaults={editingWallet} />}
 
               <div className="flex items-center gap-2 pt-1">
                 <input
@@ -969,7 +960,7 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
           </DialogHeader>
 
           <form onSubmit={handleTransferSubmit} className="space-y-4 pt-2">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] gap-3 sm:items-end">
               <div>
                 <label htmlFor="wallet-fromWalletId" className="text-xs font-semibold text-foreground block mb-1">
                   Từ ví nguồn *
@@ -978,17 +969,30 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                   id="wallet-fromWalletId"
                   name="fromWalletId"
                   value={transferFromId}
-                  onChange={(e) => setTransferFromId(e.target.value)}
+                  onChange={(e) => pickTransferFrom(e.target.value)}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-border bg-card outline-none focus:border-primary font-medium"
                   required
                 >
-                  {wallets.map((w) => (
+                  {moneyWallets.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.name} ({formatCurrency(w.currentBalance)})
                     </option>
                   ))}
                 </select>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTransferFromId(transferToId);
+                  setTransferToId(transferFromId);
+                }}
+                aria-label="Đảo chiều ví nguồn và ví đích"
+                title="Đảo chiều"
+                className="justify-self-center p-2.5 rounded-xl border border-border bg-card text-primary hover:bg-muted cursor-pointer"
+              >
+                <ArrowLeftRight size={14} aria-hidden="true" />
+              </button>
 
               <div>
                 <label htmlFor="wallet-toWalletId" className="text-xs font-semibold text-foreground block mb-1">
@@ -998,12 +1002,12 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                   id="wallet-toWalletId"
                   name="toWalletId"
                   value={transferToId}
-                  onChange={(e) => setTransferToId(e.target.value)}
+                  onChange={(e) => pickTransferTo(e.target.value)}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-border bg-card outline-none focus:border-primary font-medium"
                   required
                 >
-                  {wallets.map((w) => (
-                    <option key={w.id} value={w.id} disabled={w.id === transferFromId}>
+                  {moneyWallets.map((w) => (
+                    <option key={w.id} value={w.id}>
                       {w.name} ({formatCurrency(w.currentBalance)})
                     </option>
                   ))}
@@ -1027,6 +1031,16 @@ export function WalletsClient({ initialWallets, unassignedCount }: WalletsClient
                 required
               />
             </div>
+            {transferForeign && (
+              <>
+                <ForeignAmount key={transferForeign.id} currency={transferForeign.currency} label={`Số tiền ở ${transferForeign.name}`}
+                  onChange={(original, vnd) => {
+                    setTransferOriginal(original);
+                    if (vnd > 0) setTransferAmount(vnd);
+                  }} />
+                <input type="hidden" name="originalAmount" value={transferOriginal || ""} />
+              </>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>

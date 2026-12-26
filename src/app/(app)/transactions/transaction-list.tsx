@@ -4,7 +4,7 @@
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { parseSearchAmount, toCents, fromCents, subMoney } from "@/lib/money";
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { StyledSelect } from "@/components/ui/select";
@@ -55,11 +55,22 @@ import { WalletBadge } from "@/components/ui/wallet-badge";
 import { EvidenceModal } from "@/components/ui/evidence-modal";
 import { evidenceViewPath } from "@/lib/evidence";
 import { toastDeleted } from "@/lib/undo-toast";
+import { runningBalances } from "@/lib/running-balance";
+import { BulkEditControls } from "./bulk-edit-controls";
+import {
+  readTxListFilters,
+  rememberTxListUrl,
+  writeTxListFilters,
+  type TxSort,
+  type TxTypeFilter,
+  type TxView,
+} from "@/lib/tx-list-url";
 import { isDebtCategory, extractDebtPerson } from "@/lib/debt-sync";
 import { parseTransactionNote } from "@/lib/constants";
 import { FitAmount } from "@/components/ui/fit-amount";
 
 interface Category {
+ isHidden?: boolean;
  id: string;
  name: string;
  type: string;
@@ -90,6 +101,7 @@ interface TransactionItem {
  walletId?: string | null;
  wallet?: Wallet | null;
  hasEvidence?: boolean;
+ labels?: { id: string; name: string; color: string }[];
 }
 
 interface Props {
@@ -101,24 +113,28 @@ interface Props {
   initialWallet?: string;
   /** Số dư đầu kỳ / cuối kỳ theo phạm vi ví (tính bằng SQL trên server, cùng công thức với /wallets) */
   scopeBalances?: { opening: number; closing: number; creditDebt: number; scopeKind: string } | null;
+  labelNames?: string[];
 }
 
 export function TransactionList({
   initialTransactions,
   categories,
-  wallets: _wallets = [],
+  wallets = [],
   initialMonth,
   initialYear,
   initialWallet = "ALL",
   scopeBalances = null,
+  labelNames = [],
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const [search, setSearch] = useState("");
-  const [selectedType, setSelectedType] = useState<"ALL" | "EXPENSE" | "INCOME">("ALL");
-  const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
+  // Bộ lọc khởi tạo từ URL và ghi ngược lại URL (xem effect bên dưới)
+  const [initialFilters] = useState(() => readTxListFilters(searchParams ?? new URLSearchParams()));
+  const [search, setSearch] = useState(initialFilters.q);
+  const [selectedType, setSelectedType] = useState<TxTypeFilter>(initialFilters.type);
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialFilters.cat);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [isDeletingSingle, setIsDeletingSingle] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -174,13 +190,31 @@ export function TransactionList({
   const selectedWallet = initialWallet || "ALL";
 
   // Sorting
-  const [sortOption, setSortOption] = useState<"date-desc" | "date-asc" | "amount-desc" | "amount-asc">("date-desc");
+  const [sortOption, setSortOption] = useState<TxSort>(initialFilters.sort);
 
   // View Mode: Grouped by day vs Flat Table
-  const [viewMode, setViewMode] = useState<"grouped" | "table">("grouped");
+  const [viewMode, setViewMode] = useState<TxView>(initialFilters.view);
 
   // Pagination
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialFilters.page);
+
+  // replaceState chỉ đổi URL, không tải lại dữ liệu từ server
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const qs = writeTxListFilters(window.location.search, {
+        q: search,
+        type: selectedType,
+        cat: selectedCategory,
+        sort: sortOption,
+        view: viewMode,
+        page,
+      });
+      const url = qs ? `${pathname}?${qs}` : pathname;
+      if (url !== window.location.pathname + window.location.search) window.history.replaceState(null, "", url);
+      rememberTxListUrl(url);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [pathname, search, selectedType, selectedCategory, sortOption, viewMode, page]);
   const pageSize = viewMode === "grouped" ? 7 : 15; // 7 days per page in grouped view, 15 items in table view
 
   // Filtered & Sorted Transactions
@@ -214,7 +248,8 @@ export function TransactionList({
           const amountMatch =
             (searchAmount !== null && Number(tx.amount) === searchAmount) ||
             (/^\d+$/.test(digitsOnly) && amtStr.includes(digitsOnly));
-          if (!desc.includes(q) && !cat.includes(q) && !amountMatch) return false;
+          const labelMatch = tx.labels?.some((l) => `#${l.name}`.toLowerCase().includes(q));
+          if (!desc.includes(q) && !cat.includes(q) && !amountMatch && !labelMatch) return false;
         }
 
         // Time / Month filters (driven by Sidebar — chuẩn hóa theo múi giờ Việt Nam UTC+7)
@@ -257,6 +292,32 @@ export function TransactionList({
     sortOption,
   ]);
 
+  // Số dư ngay sau từng giao dịch: chỉ có nghĩa khi xem một ví tiền
+  const balances = useMemo(() => {
+    if (!scopeBalances || !["BANK", "CASH"].includes(scopeBalances.scopeKind)) return null;
+    return runningBalances(initialTransactions.filter((t) => t.walletId === selectedWallet), scopeBalances.closing);
+  }, [initialTransactions, scopeBalances, selectedWallet]);
+  const balanceAfter = (tx: TransactionItem) => {
+    const value = balances?.get(tx.id);
+    return value === undefined ? null : (
+      <span className="block text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">Số dư {formatCurrency(value)}</span>
+    );
+  };
+
+  const labelChips = (tx: TransactionItem) =>
+    tx.labels?.map((l) => (
+      <button
+        key={l.id}
+        type="button"
+        onClick={() => setSearch(`#${l.name}`)}
+        title={`Lọc theo nhãn "${l.name}"`}
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-card text-foreground cursor-pointer hover:bg-muted"
+        style={{ borderColor: l.color }}
+      >
+        <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: l.color }} aria-hidden="true" />#{l.name}
+      </button>
+    ));
+
   const toggleSelectAllFiltered = () => {
     if (selectedIds.size === filtered.length && filtered.length > 0) {
       setSelectedIds(new Set());
@@ -266,6 +327,18 @@ export function TransactionList({
   };
 
 
+ // Mặc định chỉ cộng thu/chi thật (khớp Dashboard / Báo cáo). Khi tự lọc danh mục hoặc tìm kiếm thì cộng đúng những gì đang hiện.
+ const countsInTotals = useMemo(() => {
+  const allWallets = !selectedWallet || selectedWallet === "ALL";
+  const q = search.toLowerCase();
+  const searchingTransfer = q.includes("chuyển") || q.includes("transfer");
+  const onlyRealFlow = selectedCategory === "ALL" && search.trim() === "";
+  return (tx: TransactionItem) => {
+   if (allWallets && !searchingTransfer && isTransfer(tx)) return false;
+   return !onlyRealFlow || isRealFlow(tx, tx.category?.type, { includeTransfers: !allWallets });
+  };
+ }, [selectedWallet, selectedCategory, search]);
+
  // Overall Financial Summary for current filter (with automatic previous month carry-over)
  // Mọi phép cộng dồn tính bằng xu (số nguyên) để không lệch do dấu phẩy động.
  const summary = useMemo(() => {
@@ -274,15 +347,9 @@ export function TransactionList({
   const daysWithExpense = new Set<string>();
 
   const isAllWallets = !selectedWallet || selectedWallet === "ALL";
-  const isSearchingTransfer = search.toLowerCase().includes("chuyển") || search.toLowerCase().includes("transfer");
-
-  const onlyRealFlow = selectedCategory === "ALL" && search.trim() === "";
 
   filtered.forEach((tx) => {
-    const isInternalTransfer = isAllWallets && !isSearchingTransfer && isTransfer(tx);
-    if (isInternalTransfer) return;
-    // Mặc định chỉ cộng thu/chi thật (khớp Dashboard / Báo cáo). Khi tự lọc danh mục hoặc tìm kiếm thì cộng đúng những gì đang hiện.
-    if (onlyRealFlow && !isRealFlow(tx, tx.category?.type, { includeTransfers: !isAllWallets })) return;
+    if (!countsInTotals(tx)) return;
 
     const amt = toCents(String(tx.amount));
     const { year: y, month: m, day } = getVNDateParts(tx.recordedAt);
@@ -390,8 +457,7 @@ export function TransactionList({
    initialTransactions,
    scopeBalances,
    selectedWallet,
-   selectedCategory,
-   search,
+   countsInTotals,
    selectedMonth,
    selectedYear,
  ]);
@@ -412,7 +478,8 @@ export function TransactionList({
 
  filtered.forEach((tx) => {
  const d = toDate(tx.recordedAt);
- const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+ const vn = getVNDateParts(tx.recordedAt);
+ const dateKey = `${vn.year}-${String(vn.month).padStart(2, "0")}-${String(vn.day).padStart(2, "0")}`;
 
  if (!map.has(dateKey)) {
  map.set(dateKey, {
@@ -428,7 +495,10 @@ export function TransactionList({
 
  const group = map.get(dateKey)!;
  const amt = Number(tx.amount);
- if (tx.type === "INCOME") {
+ // Tổng ngày theo cùng quy tắc với KPI đầu trang: không cộng khoản không phải thu / chi thật
+ if (!countsInTotals(tx)) {
+ // chỉ hiển thị, không cộng
+ } else if (tx.type === "INCOME") {
  group.totalIncome += amt;
  } else {
  group.totalExpense += amt;
@@ -444,7 +514,7 @@ export function TransactionList({
  }
  return b.dateObj.getTime() - a.dateObj.getTime();
  });
- }, [filtered, sortOption]);
+ }, [filtered, sortOption, countsInTotals]);
 
  // Pagination calculations
  const totalPages =
@@ -643,7 +713,13 @@ export function TransactionList({
  </span>
  <StyledSelect
  value={sortOption}
- onChange={(val) => setSortOption(val as any)}
+ onChange={(val) => {
+ const next = val as TxSort;
+ setSortOption(next);
+ // Sắp theo số tiền cần danh sách phẳng: nhóm theo ngày sẽ luôn giữ thứ tự ngày
+ if (next.startsWith("amount")) setViewMode("table");
+ setPage(1);
+ }}
  options={[
  { value: "date-desc", label: "Ngày: Mới nhất trước" },
  { value: "date-asc", label: "Ngày: Cũ nhất trước" },
@@ -659,6 +735,7 @@ export function TransactionList({
  <button
  onClick={() => {
  setViewMode("grouped");
+ if (sortOption.startsWith("amount")) setSortOption("date-desc");
  setPage(1);
  }}
  title="Xem nhóm theo ngày & tổng tiền ngày"
@@ -892,7 +969,7 @@ export function TransactionList({
                           const isDebt = isDebtCategory(tx.category);
                           const { person } = extractDebtPerson(tx.note || tx.description);
                           const isSynced = (tx.note || tx.description)?.includes("[Đã vào sổ nợ]");
-                          if (!isDebt && !person) return null;
+                          if (!isDebt) return null;
                           return (
                             <>
                               {person && (
@@ -914,6 +991,8 @@ export function TransactionList({
                             </>
                           );
                         })()}
+
+                        {labelChips(tx)}
 
                         {/* Wallet Badge */}
                         {tx.wallet && (
@@ -965,6 +1044,7 @@ export function TransactionList({
  {tx.type === "INCOME" ? "+" : "-"}
  {formatCurrency(Number(tx.amount))}
  </span>
+ {balanceAfter(tx)}
  </div>
 
  {/* Edit / Delete Buttons */}
@@ -1086,7 +1166,7 @@ export function TransactionList({
               const isDebt = isDebtCategory(tx.category);
               const { person } = extractDebtPerson(tx.note || tx.description);
               const isSynced = (tx.note || tx.description)?.includes("[Đã vào sổ nợ]");
-              if (!isDebt && !person) return null;
+              if (!isDebt) return null;
               return (
                 <>
                   {person && (
@@ -1102,6 +1182,7 @@ export function TransactionList({
                 </>
               );
             })()}
+            {labelChips(tx)}
             {tx.wallet && (
               <WalletBadge
                 wallet={tx.wallet}
@@ -1125,6 +1206,7 @@ export function TransactionList({
           <div className="col-span-2 text-xs text-muted-foreground">
             <span className="font-medium text-foreground block">{formatDate(tx.recordedAt)}</span>
             <span>{formatTime(tx.recordedAt)}</span>
+            {balanceAfter(tx)}
           </div>
 
           {/* Amount & Actions */}
@@ -1273,6 +1355,15 @@ export function TransactionList({
       <BulkActionBar
         selectedCount={selectedIds.size}
         itemName="giao dịch"
+        actions={
+          <BulkEditControls
+            ids={Array.from(selectedIds)}
+            categories={categories.filter((c) => !c.isHidden)}
+            wallets={wallets}
+            labelNames={labelNames}
+            onDone={() => setSelectedIds(new Set())}
+          />
+        }
         deleteNotice="Các giao dịch được giữ trong Thùng rác 30 ngày."
         onClearSelection={() => setSelectedIds(new Set())}
         onConfirmDelete={async () => {

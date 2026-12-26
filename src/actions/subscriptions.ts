@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { toInstant, toDate, serializeData, getVNDateParts } from "@/lib/utils";
-import { formatTransactionNote } from "@/lib/constants";
 import { isTransfer } from "@/lib/finance";
-import { ActionError, actionErrorMessage } from "@/lib/optimistic-update";
+import { toCents } from "@/lib/money";
+import { ActionError, actionErrorMessage, lockOwnedRow } from "@/lib/optimistic-update";
+import { postSubscriptionPayment } from "@/lib/recurring-post";
 import {
   DEFAULT_USD_TO_VND,
   advanceBillingDate,
@@ -23,10 +24,8 @@ import {
   SubscriptionSchema,
   SubscriptionStatusSchema,
   UpdateExchangeRateSchema,
+  type SubscriptionInput,
 } from "@/schemas/subscription";
-
-/** Tag ghi vào giao dịch khi đánh dấu "Đã thanh toán" gói đăng ký */
-const SUBSCRIPTION_TX_TAG = "Gói đăng ký";
 
 async function getUserId(): Promise<string> {
   const session = await auth();
@@ -35,7 +34,7 @@ async function getUserId(): Promise<string> {
 }
 
 function revalidateSubscriptionPaths(withTransactions = false) {
-  revalidatePath("/subscriptions");
+  revalidatePath("/income");
   revalidatePath("/dashboard");
   // Badge trên Sidebar nằm ở layout (app)
   revalidatePath("/", "layout");
@@ -113,6 +112,13 @@ export async function getSubscriptionsPageData() {
     ]);
 
   const subs = serializeData<any[]>(rawSubs);
+  const subIds = subs.map((s) => s.id as string);
+  const [prices, members] = subIds.length
+    ? ((await Promise.all([
+        db.orm.public.SubscriptionPrice.where((p: any) => p.subscriptionId.in(subIds)).orderBy((p) => p.changedAt.asc()).all(),
+        db.orm.public.SubscriptionMember.where((m: any) => m.subscriptionId.in(subIds)).all(),
+      ])) as any[][])
+    : [[], []];
   const wallets = serializeData<any[]>(rawWallets);
   const categories = serializeData<any[]>(rawCategories);
   const walletMap = new Map(wallets.map((w) => [w.id, w]));
@@ -179,6 +185,11 @@ export async function getSubscriptionsPageData() {
       ...s,
       amount: Number(s.amount),
       exchangeRate: s.exchangeRate === null || s.exchangeRate === undefined ? null : Number(s.exchangeRate),
+      autoPost: Boolean(s.autoPost),
+      prices: prices
+        .filter((p) => p.subscriptionId === s.id)
+        .map((p) => ({ amount: Number(p.amount), currency: p.currency as string, changedAt: toDate(p.changedAt).toISOString() })),
+      members: members.filter((m) => m.subscriptionId === s.id).map((m) => ({ person: m.person as string, shareAmount: Number(m.shareAmount) })),
       walletName: s.walletId ? walletMap.get(s.walletId)?.name ?? null : null,
       categoryName: s.categoryId ? categoryMap.get(s.categoryId)?.name ?? null : null,
     })),
@@ -212,25 +223,6 @@ export async function getDueSubscriptionBadgeCount(): Promise<number> {
   }
 }
 
-/** Gói sắp đến hạn cho banner Dashboard — lỗi → null (ẩn banner) */
-export async function getUpcomingSubscriptionsForDashboard() {
-  try {
-    const userId = await getUserId();
-    const [rows, usdRate] = await Promise.all([
-      db.orm.public.Subscription
-        .where({ userId })
-        .where((s) => s.status.in(["ACTIVE", "TRIAL"]))
-        .all(),
-      getUserUsdRate(userId),
-    ]);
-    const subs = serializeData<any[]>(rows).map((s) => toSubscriptionLike(s));
-    const result = getUpcomingSubscriptions(subs, usdRate, new Date(), 3);
-    return result.totalCount > 0 ? result : null;
-  } catch {
-    return null;
-  }
-}
-
 // ─── Ghi dữ liệu ────────────────────────────────────────────────────────────
 
 function toDbData(d: ReturnType<typeof SubscriptionSchema.parse>) {
@@ -252,7 +244,16 @@ function toDbData(d: ReturnType<typeof SubscriptionSchema.parse>) {
     note: d.note?.trim() || null,
     walletId: d.walletId ?? null,
     categoryId: d.categoryId ?? null,
+    autoPost: d.autoPost,
   };
+}
+
+async function saveMembers(t: any, subscriptionId: string, members: SubscriptionInput["members"]) {
+  await t.orm.public.SubscriptionMember.where({ subscriptionId }).deleteAndCount();
+  if (members.length === 0) return;
+  await t.orm.public.SubscriptionMember.createAndCount(
+    members.map((m) => ({ subscriptionId, person: m.person, shareAmount: String(m.shareAmount) }))
+  );
 }
 
 /** Ngày thu tiền trong tháng mặc định = ngày (giờ VN) của hạn trả đầu tiên, cho chu kỳ tháng/quý/năm */
@@ -270,10 +271,13 @@ export async function createSubscription(formData: FormData) {
   if (refError) return { error: refError };
 
   try {
-    await db.orm.public.Subscription.create({
-      ...toDbData(parsed.data),
-      billingDay: resolveBillingDay(parsed.data),
-      userId,
+    await db.transaction(async (t: any) => {
+      const created = await t.orm.public.Subscription.create({
+        ...toDbData(parsed.data),
+        billingDay: resolveBillingDay(parsed.data),
+        userId,
+      });
+      await saveMembers(t, created.id, parsed.data.members);
     });
   } catch (err) {
     return { error: actionErrorMessage(err) };
@@ -288,16 +292,27 @@ export async function updateSubscription(id: string, formData: FormData) {
   const parsed = SubscriptionSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.flatten().fieldErrors };
 
-  const existing = await db.orm.public.Subscription.select("id").where({ id, userId }).first();
-  if (!existing) return { error: "Không tìm thấy gói đăng ký" };
-
   const refError = await assertOwnedRefs(userId, parsed.data.walletId, parsed.data.categoryId);
   if (refError) return { error: refError };
 
   try {
-    await db.orm.public.Subscription.where({ id, userId }).update({
-      ...toDbData(parsed.data),
-      billingDay: resolveBillingDay(parsed.data),
+    await db.transaction(async (t: any) => {
+      const old = await lockOwnedRow<any>(t.orm.public.Subscription, id, userId);
+      if (!old) throw new ActionError("Không tìm thấy gói đăng ký");
+      const { amount, currency } = parsed.data;
+      if (toCents(old.amount) !== toCents(amount) || old.currency !== currency) {
+        // Lần đổi giá đầu tiên: ghi cả giá cũ để có mốc so sánh
+        const history = t.orm.public.SubscriptionPrice;
+        if (!(await history.select("id").where({ subscriptionId: id }).first())) {
+          await history.create({ subscriptionId: id, amount: String(old.amount), currency: old.currency, changedAt: old.createdAt });
+        }
+        await history.create({ subscriptionId: id, amount: String(amount), currency });
+      }
+      await t.orm.public.Subscription.where({ id, userId }).update({
+        ...toDbData(parsed.data),
+        billingDay: resolveBillingDay(parsed.data),
+      });
+      await saveMembers(t, id, parsed.data.members);
     });
   } catch (err) {
     return { error: actionErrorMessage(err) };
@@ -330,94 +345,14 @@ export async function deleteSubscription(id: string) {
   return { success: true };
 }
 
-/**
- * Đánh dấu "Đã thanh toán" kỳ hiện tại: tạo giao dịch CHI (số dư ví tự tính lại qua Transaction,
- * KHÔNG sửa Wallet.balance) và dời hạn trả sang kỳ kế tiếp.
- * Chống bấm 2 lần: chỉ cập nhật khi nextBillingDate vẫn là giá trị vừa đọc.
- */
 export async function markSubscriptionPaid(formData: FormData) {
   const userId = await getUserId();
   const parsed = MarkSubscriptionPaidSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.flatten().fieldErrors };
-  const data = parsed.data;
-
-  const sub = await db.orm.public.Subscription.where({ id: data.subscriptionId, userId }).first();
-  if (!sub) return { error: "Không tìm thấy gói đăng ký" };
-  if (sub.status === "CANCELLED" || sub.status === "PAUSED") {
-    return { error: "Gói đang tạm dừng / đã hủy — hãy kích hoạt lại trước khi ghi nhận thanh toán" };
-  }
-
-  const wallet = await db.orm.public.Wallet.where({ id: data.walletId, userId }).first();
-  if (!wallet) return { error: "Không tìm thấy ví / thẻ thanh toán" };
-
-  let categoryId = data.categoryId ?? sub.categoryId ?? null;
-  if (categoryId) {
-    const cat = await db.orm.public.Category.select("id").where({ id: categoryId, userId }).first();
-    if (!cat) categoryId = null;
-  }
-
-  const nextDate = advanceBillingDate(toDate(sub.nextBillingDate), sub.billingCycle as any, sub.billingDay);
-  const amount = Math.round(data.actualAmountVnd);
-  const original =
-    sub.currency === "USD" ? ` (${Number(sub.amount).toLocaleString("en-US", { maximumFractionDigits: 2 })} USD)` : "";
-
-  try {
-    await db.transaction(async (tx: any) => {
-      const claimed = await tx.orm.public.Subscription
-        .where({ id: sub.id, userId, status: sub.status, nextBillingDate: sub.nextBillingDate })
-        .updateAndCount({
-          nextBillingDate: toInstant(nextDate),
-          lastPaidAt: toInstant(data.paidDate),
-          ...(data.convertTrialToActive && sub.status === "TRIAL" ? { status: "ACTIVE" } : {}),
-        });
-      if (!claimed) throw new ActionError("Kỳ này vừa được ghi nhận. Vui lòng tải lại trang.");
-
-      let resolvedCategoryId = categoryId;
-      if (!resolvedCategoryId) {
-        const existingCat = await tx.orm.public.Category.select("id").where({ userId, name: "Hóa đơn" }).first();
-        if (existingCat) {
-          resolvedCategoryId = existingCat.id;
-        } else {
-          const anyExpense = await tx.orm.public.Category.select("id").where({ userId, type: "EXPENSE" }).first();
-          resolvedCategoryId = anyExpense?.id ?? null;
-        }
-        if (!resolvedCategoryId) {
-          const created = await tx.orm.public.Category.create({
-            name: "Hóa đơn",
-            type: "EXPENSE",
-            color: "#be123c",
-            icon: "🧾",
-            userId,
-          });
-          resolvedCategoryId = created.id;
-        }
-      }
-
-      await tx.orm.public.Transaction.create({
-        amount: String(amount),
-        type: "EXPENSE",
-        note: formatTransactionNote({
-          tag: SUBSCRIPTION_TX_TAG,
-          description: data.note?.trim() || `Thanh toán gói ${sub.name}${original}`,
-        }),
-        recordedAt: toInstant(data.paidDate),
-        walletId: wallet.id,
-        categoryId: resolvedCategoryId,
-        userId,
-      });
-    });
-  } catch (err) {
-    return { error: actionErrorMessage(err) };
-  }
-
+  const res = await postSubscriptionPayment(userId, parsed.data);
+  if ("error" in res) return res;
   revalidateSubscriptionPaths(true);
-  return {
-    success: true,
-    name: sub.name,
-    amount,
-    walletName: wallet.name,
-    nextBillingDate: nextDate.toISOString(),
-  };
+  return res;
 }
 
 /** Bỏ qua kỳ này (VD được tặng / đã trả ngoài ứng dụng) — chỉ dời hạn, không tạo giao dịch */

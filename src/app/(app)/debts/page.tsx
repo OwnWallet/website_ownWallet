@@ -2,48 +2,61 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { formatCurrency, serializeData } from "@/lib/utils";
+import { formatCurrency, getVNDateParts, serializeData } from "@/lib/utils";
 import { DebtActions } from "./debt-actions";
 import { DebtListClient } from "./debt-list-client";
 import { DebtSyncModal } from "./debt-sync-modal";
 import { DebtCalculatorModal } from "./debt-calculator-modal";
 import { HandCoins, TrendingDown, TrendingUp } from "lucide-react";
-import { FitAmount } from "@/components/ui/fit-amount";
-
-
-
 import { getWallets } from "@/actions/wallets";
+import { LinkTabs } from "@/components/layout/link-tabs";
+import { FitAmount } from "@/components/ui/fit-amount";
+import { balancesByPerson, personKey, remaining } from "@/lib/counterparty";
+import { getWalletKind } from "@/lib/credit-card";
+import type { PlanDebt } from "@/lib/debt-plan";
+import { calculateDebtAmortization, parseDebtMetadata } from "@/lib/debt-schedule";
+import { sumMoney } from "@/lib/money";
+import { GroupSplitButton } from "./group-split-dialog";
+import { PeoplePanel } from "./people-panel";
+import { PlanPanel } from "./plan-panel";
 
 export const metadata = { title: pageTitle("/debts") };
 
-export default async function DebtsPage() {
+const TABS = [
+  { key: "list", label: "Khoản nợ", href: "/debts" },
+  { key: "people", label: "Theo người", href: "/debts?tab=people" },
+  { key: "plan", label: "Kế hoạch trả nợ", href: "/debts?tab=plan" },
+];
+
+/** Lãi suất và mức trả hằng tháng lấy từ lịch trả nợ của khoản đó */
+function toPlanDebt(d: any): PlanDebt {
+  const { schedule } = parseDebtMetadata(d.note);
+  const rate = schedule?.hasInterest ? schedule.rate ?? 0 : 0;
+  const balance = remaining(d);
+  const minimum = schedule?.isMonthly
+    ? calculateDebtAmortization(Number(d.amount), rate, schedule.rateType ?? "year", schedule.months ?? 12, schedule.method ?? "annuity").monthlyPayment
+    : 0;
+  return { id: d.id, person: d.person, balance, annualRate: schedule?.rateType === "month" ? rate * 12 : rate, minimum: Math.round(minimum) };
+}
+
+export default async function DebtsPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) return null;
 
-  let debts: any[] = [];
-  let wallets: any[] = [];
-  try {
-    const [fetchedDebts, fetchedWallets] = await Promise.all([
-      db.orm.public.Debt
-        .where((d) => d.userId.eq(userId))
-        .orderBy((d) => d.createdAt.desc())
-        .all(),
-      getWallets(),
-    ]);
-    debts = fetchedDebts;
-    wallets = fetchedWallets;
-  } catch (error) {
-    console.error("Failed to fetch debts data:", error);
-    return (
-      <div className="empty-state">
-        <span className="empty-state-icon">⚠️</span>
-        <p className="empty-state-title text-rose-600">Đã có lỗi xảy ra khi tải dữ liệu nợ.</p>
-      </div>
-    );
-  }
+  const params = await searchParams;
+  const tab = TABS.find((t) => t.key === params.tab)?.key ?? "list";
+  const [debts, wallets, categories, counterparties] = await Promise.all([
+    db.orm.public.Debt
+      .where((d) => d.userId.eq(userId))
+      .orderBy((d) => d.createdAt.desc())
+      .all(),
+    getWallets(),
+    db.orm.public.Category.where({ userId, type: "EXPENSE", isHidden: false }).orderBy((c) => c.name.asc()).all(),
+    db.orm.public.Counterparty.where({ userId }).all(),
+  ]);
 
-  const plainDebts = serializeData(debts);
+  const plainDebts = serializeData<any[]>(debts);
   const owes = plainDebts.filter((d: any) => d.direction === "OWE");
   const oweds = plainDebts.filter((d: any) => d.direction === "OWED");
 
@@ -51,8 +64,10 @@ export default async function DebtsPage() {
   const openOwes = owes.filter((d: any) => d.status !== "PAID");
   const openOweds = oweds.filter((d: any) => d.status !== "PAID");
 
-  const totalOwe = openOwes.reduce((sum: number, d: any) => sum + Number(d.amount) - Number(d.paidAmount), 0);
-  const totalOwed = openOweds.reduce((sum: number, d: any) => sum + Number(d.amount) - Number(d.paidAmount), 0);
+  const totalOwe = sumMoney(openOwes.map(remaining));
+  const totalOwed = sumMoney(openOweds.map(remaining));
+  const people = balancesByPerson([...openOwes, ...openOweds]);
+  const today = getVNDateParts(new Date());
 
   return (
     <div className="space-y-6 animate-fade-in w-full">
@@ -64,8 +79,13 @@ export default async function DebtsPage() {
         iconClassName="bg-gradient-to-br from-amber-500 to-orange-600"
         actions={
           <>
+            <GroupSplitButton
+              wallets={wallets.map((w: any) => ({ id: w.id, name: w.name }))}
+              categories={categories.map((c) => ({ id: c.id, name: c.name, icon: c.icon }))}
+              people={[...new Set(plainDebts.map((d) => String(d.person).trim()))]}
+            />
             <DebtCalculatorModal />
-          <DebtSyncModal />
+            <DebtSyncModal />
           </>
         }
       />
@@ -95,11 +115,27 @@ export default async function DebtsPage() {
         </div>
       </div>
 
-      {/* Add Debt Action */}
-      <DebtActions existingDebts={plainDebts} wallets={wallets} />
+      <LinkTabs label="Phần của trang Sổ nợ" tabs={TABS} active={tab} />
 
-      {/* Debt Lists with Bulk Delete */}
-      <DebtListClient owes={owes} oweds={oweds} wallets={wallets} />
+      {tab === "people" && (
+        <PeoplePanel
+          people={people.map((p) => {
+            const bank = counterparties.find((c) => personKey(c.name) === p.key);
+            return { ...p, bankBin: bank?.bankBin ?? "", accountNumber: bank?.accountNumber ?? "" };
+          })}
+          accounts={wallets
+            .filter((w: any) => getWalletKind(w) === "BANK")
+            .map((w: any) => ({ id: w.id, name: w.name, bankName: w.bankName, accountNumber: w.accountNumber }))}
+          ownerName={session.user?.name ?? "Toi"}
+        />
+      )}
+      {tab === "plan" && <PlanPanel debts={openOwes.map(toPlanDebt)} year={today.year} month={today.month} />}
+      {tab === "list" && (
+        <>
+          <DebtActions existingDebts={plainDebts} wallets={wallets} />
+          <DebtListClient owes={owes} oweds={oweds} wallets={wallets} />
+        </>
+      )}
     </div>
   );
 }

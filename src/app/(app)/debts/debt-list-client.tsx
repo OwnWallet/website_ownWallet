@@ -25,7 +25,7 @@ interface DebtListClientProps {
 }
 
 type ViewMode = "tabs" | "split";
-type StatusFilter = "ALL" | "PENDING" | "PARTIAL" | "OVERDUE";
+type StatusFilter = "ALL" | "PENDING" | "PARTIAL" | "OVERDUE" | "PAID";
 type PriorityFilter = "ALL" | "HIGH";
 
 function subscribeStorage(callback: () => void) {
@@ -192,7 +192,7 @@ function DebtPanel({
                   type="button"
                   disabled={page <= 1}
                   onClick={() => handlePageChange(page - 1)}
-                  className="p-1.5 rounded-lg border border-border bg-background text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+                  className="p-1.5 rounded-lg border border-border bg-background text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
                   title="Trang trước"
                 >
                   <ChevronLeft size={14} />
@@ -206,7 +206,7 @@ function DebtPanel({
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => handlePageChange(page + 1)}
-                  className="p-1.5 rounded-lg border border-border bg-background text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+                  className="p-1.5 rounded-lg border border-border bg-background text-foreground hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
                   title="Trang sau"
                 >
                   <ChevronRight size={14} />
@@ -311,6 +311,7 @@ export function DebtListClient({ owes, oweds, wallets = [] }: DebtListClientProp
       // Status filter
       if (statusFilter === "PENDING" && d.status !== "PENDING") return false;
       if (statusFilter === "PARTIAL" && d.status !== "PARTIAL") return false;
+      if (statusFilter === "PAID" && d.status !== "PAID") return false;
       if (statusFilter === "OVERDUE") {
         const isOverdue = d.dueDate && toDate(d.dueDate) < new Date() && d.status !== "PAID";
         if (!isOverdue) return false;
@@ -390,13 +391,13 @@ export function DebtListClient({ owes, oweds, wallets = [] }: DebtListClientProp
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Tab Switcher (Visible in 'tabs' mode) */}
         {viewMode === "tabs" ? (
-          <div className="inline-flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-border shadow-2xs">
+          <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-border shadow-2xs">
             <button
               type="button"
               onClick={() => setActiveTab("OWE")}
               className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === "OWE"
-                  ? "bg-white dark:bg-slate-900 text-rose-600 shadow-xs"
+                  ? "bg-white text-rose-600 shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -416,7 +417,7 @@ export function DebtListClient({ owes, oweds, wallets = [] }: DebtListClientProp
               onClick={() => setActiveTab("OWED")}
               className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === "OWED"
-                  ? "bg-white dark:bg-slate-900 text-emerald-600 shadow-xs"
+                  ? "bg-white text-emerald-600 shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -445,14 +446,14 @@ export function DebtListClient({ owes, oweds, wallets = [] }: DebtListClientProp
 
         {/* View Mode Toggle Button (Tabs vs Split) */}
         <div className="flex items-center gap-2 ml-auto">
-          <div className="inline-flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-border">
+          <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-border">
             <button
               type="button"
               onClick={() => changeViewMode("tabs")}
               title="Xem lần lượt từng nhóm nợ (Gọn gàng, tối ưu)"
               className={`p-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
                 viewMode === "tabs"
-                  ? "bg-white dark:bg-slate-900 text-primary shadow-2xs font-bold"
+                  ? "bg-white text-primary shadow-2xs font-bold"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -465,7 +466,7 @@ export function DebtListClient({ owes, oweds, wallets = [] }: DebtListClientProp
               title="Xem 2 nhóm nợ song song cùng lúc (Có khung cuộn riêng)"
               className={`p-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
                 viewMode === "split"
-                  ? "bg-white dark:bg-slate-900 text-primary shadow-2xs font-bold"
+                  ? "bg-white text-primary shadow-2xs font-bold"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -502,13 +503,14 @@ export function DebtListClient({ owes, oweds, wallets = [] }: DebtListClientProp
         {/* Filter Chips */}
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {/* Status Filter */}
-          <div className="inline-flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg border border-border/80">
+          <div className="inline-flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg border border-border/80">
             {(
               [
                 { label: "Tất cả", value: "ALL" },
                 { label: "Chờ trả", value: "PENDING" },
                 { label: "Trả 1 phần", value: "PARTIAL" },
                 { label: "Quá hạn", value: "OVERDUE" },
+                { label: "Đã xong", value: "PAID" },
               ] as const
             ).map((st) => (
               <button
@@ -517,7 +519,7 @@ export function DebtListClient({ owes, oweds, wallets = [] }: DebtListClientProp
                 onClick={() => handleStatusFilterChange(st.value)}
                 className={`px-2 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
                   statusFilter === st.value
-                    ? "bg-white dark:bg-slate-900 text-primary font-bold shadow-2xs"
+                    ? "bg-white text-primary font-bold shadow-2xs"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -532,7 +534,7 @@ export function DebtListClient({ owes, oweds, wallets = [] }: DebtListClientProp
             onClick={handlePriorityFilterToggle}
             className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
               priorityFilter === "HIGH"
-                ? "bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-950/50"
+                ? "bg-rose-50 border-rose-200 text-rose-700"
                 : "bg-background border-border text-muted-foreground hover:text-foreground"
             }`}
           >

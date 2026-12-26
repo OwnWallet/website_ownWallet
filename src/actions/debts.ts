@@ -216,6 +216,26 @@ export async function recordPayment(id: string, formData: FormData) {
         }
       }
 
+      if (parsed.data.interest > 0) {
+        const isOwe = debt.direction === "OWE";
+        const name = isOwe ? "Trả lãi" : "Thu lãi";
+        const type = isOwe ? "EXPENSE" : "INCOME";
+        const category = await tx.orm.public.Category.upsert({
+          create: { userId, name, type, color: "#64748b", icon: "🧮" },
+          update: {},
+          conflictOn: { userId, name },
+        });
+        await tx.orm.public.Transaction.create({
+          amount: String(parsed.data.interest),
+          type,
+          note: `${isOwe ? "Tiền lãi trả" : "Tiền lãi thu từ"} ${debt.person}`,
+          recordedAt: paidAt,
+          categoryId: category.id,
+          walletId: walletName ? walletId : null,
+          userId,
+        });
+      }
+
       const paymentNote =
         parsed.data.note?.trim() ||
         (debt.direction === "OWE"

@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { listTags } from "@/lib/tags-db";
 import { serializeData } from "@/lib/utils";
 import { NewTransactionForm, type OpenDebtOption } from "./transaction-form";
 
@@ -10,10 +11,12 @@ export default async function NewTransactionPage() {
   let categories: any[] = [];
   let wallets: any[] = [];
   let openDebts: OpenDebtOption[] = [];
+  let labelNames: string[] = [];
   try {
-    const [cats, rawWallets, rawDebts] = await Promise.all([
+    const [cats, rawWallets, rawDebts, tags] = await Promise.all([
       db.orm.public.Category
         .where((c) => c.userId.eq(session.user.id))
+        .where({ isHidden: false })
         .orderBy((c) => c.name.asc())
         .all(),
       db.orm.public.Wallet
@@ -25,7 +28,9 @@ export default async function NewTransactionPage() {
         .where((d) => d.status.neq("PAID"))
         .orderBy((d) => d.createdAt.asc())
         .all(),
+      listTags(session.user.id),
     ]);
+    labelNames = tags.map((t) => t.name);
     categories = serializeData(cats);
     wallets = serializeData(rawWallets);
     openDebts = (serializeData(rawDebts) as any[]).map((d) => ({
@@ -45,6 +50,7 @@ export default async function NewTransactionPage() {
       categories={categories}
       wallets={wallets}
       openDebts={openDebts}
+      labelNames={labelNames}
     />
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import type { NetWorth } from "@/lib/net-worth";
 import { formatCurrencyCompact, formatMetric } from "@/lib/utils";
 import { TrendingUp, TrendingDown } from "lucide-react";
 
@@ -10,15 +11,7 @@ interface FinancialHealthProps {
   totalDebt: number; // total payable debt (OWE)
   totalWalletBalance: number;
   /** Tài sản ròng hiện tại trên mọi ví (không theo bộ lọc tháng / ví) */
-  netWorth: {
-    cash: number;
-    goals: number;
-    investments: number;
-    receivables: number;
-    cardDebt: number;
-    payables: number;
-    total: number;
-  };
+  netWorth: NetWorth;
   budgets: { spent: number; limitAmount: number }[];
   monthlyExpenseAvg?: number; // last 3-month avg expense for runway calc
 }
@@ -169,7 +162,7 @@ export function FinancialHealthScore({
             </p>
             <p className="text-xs text-slate-600 mt-1 font-medium break-words">
               Ví: {formatCurrencyCompact(netWorth.cash)}
-              {netWorth.goals > 0 ? ` + Mục tiêu: ${formatCurrencyCompact(netWorth.goals)}` : ""} + ĐT: {formatCurrencyCompact(netWorth.investments)}
+              {netWorth.goals > 0 ? ` + Mục tiêu: ${formatCurrencyCompact(netWorth.goals)}` : ""}{netWorth.deposits > 0 ? ` + Sổ tiết kiệm: ${formatCurrencyCompact(netWorth.deposits)}` : ""} + ĐT: {formatCurrencyCompact(netWorth.investments)}
               {netWorth.receivables > 0 ? ` + Phải thu: ${formatCurrencyCompact(netWorth.receivables)}` : ""} − Nợ: {formatCurrencyCompact(debtNow)}
               {netWorth.cardDebt > 0 ? ` (gồm thẻ TD: ${formatCurrencyCompact(netWorth.cardDebt)})` : ""}
             </p>

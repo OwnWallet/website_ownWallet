@@ -1,14 +1,13 @@
 "use client";
 
 
-import { DialogA11y } from "@/components/ui/dialog-a11y";
-import { useState, useEffect, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { ModalFrame } from "@/components/ui/modal-frame";
+import { useState, useSyncExternalStore } from "react";
 import { Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { updateDebt } from "@/actions/debts";
 import { SmartCurrencyInput } from "@/components/ui/smart-currency-input";
-import { formatCurrency, toDate, toVNDateInputValue } from "@/lib/utils";
+import { formatCurrency, toVNDateInputValue } from "@/lib/utils";
 import {
   parseDebtMetadata,
   encodeDebtMetadata,
@@ -97,15 +96,6 @@ export function DebtEditModal({
     setIsOpen(true);
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = originalOverflow;
-    };
-  }, [isOpen]);
-
   const { monthlyPayment: calculatedMonthlyPayment, totalInterest: calculatedTotalInterest } =
     calculateDebtAmortization(
       amountVal,
@@ -134,15 +124,8 @@ export function DebtEditModal({
         </button>
       )}
 
-      {mounted && isOpen && typeof document !== "undefined" && createPortal(
-        <DialogA11y onClose={() => setIsOpen(false)}>
-<div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-backdrop-in">
-          <div
-            className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto animate-scale-in"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-debt-title"
-          >
+      {mounted && isOpen && (
+        <ModalFrame onClose={() => setIsOpen(false)} className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto" aria-labelledby="edit-debt-title">
             {/* Header */}
             <div className="flex justify-between items-center gap-2 border-b border-border pb-3">
               <div className="min-w-0">
@@ -158,7 +141,7 @@ export function DebtEditModal({
                 type="button"
                 disabled={loading}
                 onClick={() => setIsOpen(false)}
-                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
                 aria-label="Đóng"
               >
                 ✕
@@ -166,7 +149,7 @@ export function DebtEditModal({
             </div>
 
             {/* Thông tin đối soát nhanh */}
-            <div className="p-3 bg-slate-50 dark:bg-slate-900/40 rounded-xl border border-border text-xs flex flex-wrap justify-between items-center gap-2">
+            <div className="p-3 bg-slate-50 rounded-xl border border-border text-xs flex flex-wrap justify-between items-center gap-2">
               <div>
                 <span className="text-muted-foreground block text-[11px]">Đã thanh toán trước đó:</span>
                 <span className="font-bold text-emerald-600 text-xs sm:text-sm">{formatCurrency(paidAmount)}</span>
@@ -314,7 +297,7 @@ export function DebtEditModal({
               </div>
 
               {/* Ngày đến hạn */}
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 space-y-2.5">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <span className="text-sm font-semibold text-foreground block">
@@ -354,7 +337,7 @@ export function DebtEditModal({
               </div>
 
               {/* Cấu hình Lãi suất & Trả góp */}
-              <div className="p-3.5 rounded-xl bg-orange-50/50 dark:bg-orange-950/20 border border-orange-200/80 space-y-3.5">
+              <div className="p-3.5 rounded-xl bg-orange-50/50 border border-orange-200/80 space-y-3.5">
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="text-sm font-semibold text-foreground flex items-center gap-1.5">
@@ -461,7 +444,7 @@ export function DebtEditModal({
 
                 {/* Dự toán nhanh */}
                 {(hasInterest || isMonthly) && amountVal > 0 && (
-                  <div className="p-2.5 rounded-lg bg-orange-100/70 dark:bg-orange-900/30 text-xs text-orange-950 dark:text-orange-200 flex flex-wrap items-center justify-between gap-2 animate-fade-in">
+                  <div className="p-2.5 rounded-lg bg-orange-100/70 text-xs text-orange-950 flex flex-wrap items-center justify-between gap-2 animate-fade-in">
                     <span>
                       💡 Dự kiến trả: <strong>{formatCurrency(calculatedMonthlyPayment)}</strong> /tháng
                     </span>
@@ -495,7 +478,7 @@ export function DebtEditModal({
                   type="button"
                   disabled={loading}
                   onClick={() => setIsOpen(false)}
-                  className="px-4 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   Hủy
                 </button>
@@ -514,10 +497,7 @@ export function DebtEditModal({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-</DialogA11y>,
-        document.body
+          </ModalFrame>
       )}
       {/* AlertDialog xác nhận giảm số tiền xuống dưới số đã trả */}
       <AlertDialog open={confirmReduceOpen} onOpenChange={(o) => { if (!o) { setConfirmReduceOpen(false); setPendingFormData(null); } }}>

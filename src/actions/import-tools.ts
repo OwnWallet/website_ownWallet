@@ -1,11 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSystemSetting } from "@/lib/system-settings";
-import { buildGenerationConfig, classifyAiError, describeAiError, getConfiguredModelName } from "@/lib/ai/gemini";
+import { classifyAiError, describeAiError, getConfiguredModelName, pingGeminiModel } from "@/lib/ai/gemini";
 import { LOCAL_PARSER_MODEL, SLOW_MODEL_WARNING_MS } from "@/lib/ai/models";
 import { getCategoryRules, deleteCategoryRule } from "@/lib/category-rules-db";
 import { rateLimit } from "@/lib/rate-limit";
@@ -112,12 +111,7 @@ export async function getAiStatus(requestedModel?: string, force = false): Promi
   const t0 = Date.now();
   let status: AiStatus;
   try {
-    const m = new GoogleGenerativeAI(apiKey).getGenerativeModel(
-      { model, generationConfig: buildGenerationConfig(model) },
-      { timeout: PING_TIMEOUT_MS }
-    );
-    const res = await m.generateContent("Ping. Trả lời đúng một từ: PONG");
-    res.response.text();
+    await pingGeminiModel(apiKey, model, PING_TIMEOUT_MS);
     const latencyMs = Date.now() - t0;
     const sec = (latencyMs / 1000).toFixed(1);
     status =

@@ -33,7 +33,7 @@ type UploadState =
       statementCheck?: StatementCheck;
       ignoredAppendixCount?: number;
     }
-  | { phase: "error"; message: string };
+  | { phase: "error"; message: string; canRetry?: boolean };
 
 type DefaultTagState = { tag: string; mode: DefaultTagMode };
 
@@ -231,6 +231,7 @@ export default function ImportUploadClient({
         setGlobalState({
           phase: "error",
           message: data.error ?? "Lỗi không xác định từ máy chủ.",
+          canRetry: true,
         });
         return;
       }
@@ -256,7 +257,7 @@ export default function ImportUploadClient({
       }
       globalAbortController = null;
       const msg = err instanceof Error ? err.message : "Không thể kết nối máy chủ.";
-      setGlobalState({ phase: "error", message: msg });
+      setGlobalState({ phase: "error", message: msg, canRetry: true });
     }
   }, [selectedModel, defaultTag, defaultTagMode]);
 
@@ -558,6 +559,26 @@ export default function ImportUploadClient({
               <div className="min-w-0">
                 <p className="text-sm font-semibold mb-0.5">Lỗi xử lý file</p>
                 <p className="text-xs text-rose-700 break-words">{state.message}</p>
+                {state.canRetry && (
+                  <div className="flex flex-wrap gap-2 mt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => globalLastFile && processFile(globalLastFile)}
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Thử lại
+                    </button>
+                    {selectedModel !== LOCAL_PARSER_MODEL && (
+                      <button
+                        type="button"
+                        onClick={switchToLocalParser}
+                        className="px-3 py-1.5 rounded-lg border border-rose-300 bg-white text-rose-800 text-xs font-semibold hover:bg-rose-100 cursor-pointer"
+                      >
+                        Đọc trực tiếp, không dùng AI
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}

@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { serializeData, getVNDateParts, getFilterDateRange, toInstant } from "@/lib/utils";
 import { TX_LIST_COLUMNS, applyWalletScope, walletStatsDb, computeWalletScopeBalances, type WalletStat } from "@/lib/tx-aggregates";
+import { tagsByTransaction } from "@/lib/tags-db";
 import { ArrowLeftRight, Trash2 } from "lucide-react";
 import { TransactionList } from "./transaction-list";
 import Link from "next/link";
@@ -61,6 +62,7 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
   let categories: any[] = [];
   let wallets: any[] = [];
   let scopeBalances: { opening: number; closing: number; creditDebt: number; scopeKind: string } | null = null;
+  let labelNames: string[] = [];
   let loadError = false;
   const ALL_TIME_LIMIT = 2000;
 
@@ -86,7 +88,7 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
       );
     }
 
-    const [txs, evidenceRows, cats, rawWallets, statsAtOpen, statsAtClose] = await Promise.all([
+    const [txs, evidenceRows, cats, rawWallets, statsAtOpen, statsAtClose, labels] = await Promise.all([
       txQuery
         .select(...TX_LIST_COLUMNS)
         .include("category", (cat: any) => cat)
@@ -107,12 +109,14 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
       // Số dư đầu kỳ / cuối kỳ theo ví (cùng công thức với /wallets). Toàn thời gian: đầu kỳ = số dư ban đầu.
       period ? walletStatsDb(userId, { before: period.from }) : Promise.resolve(new Map<string, WalletStat>()),
       walletStatsDb(userId, period ? { upTo: period.to } : {}),
+      tagsByTransaction(userId),
     ]);
 
     const opening = computeWalletScopeBalances(rawWallets as any[], statsAtOpen, initialWallet);
     const closing = computeWalletScopeBalances(rawWallets as any[], statsAtClose, initialWallet);
     const withEvidence = new Set((evidenceRows as { id: string }[]).map((r) => r.id));
-    transactions = serializeData<any[]>(txs).map((t) => ({ ...t, hasEvidence: withEvidence.has(t.id) }));
+    transactions = serializeData<any[]>(txs).map((t) => ({ ...t, hasEvidence: withEvidence.has(t.id), labels: labels.byTx.get(t.id) ?? [] }));
+    labelNames = labels.tags.map((t) => t.name);
     scopeBalances = {
       opening: opening.scopeBalance,
       closing: closing.scopeBalance,
@@ -161,6 +165,7 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
         initialYear={initialYear}
         initialWallet={initialWallet}
         scopeBalances={scopeBalances}
+        labelNames={labelNames}
       />
     </div>
   );

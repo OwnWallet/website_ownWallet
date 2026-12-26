@@ -111,7 +111,7 @@ export function DebtCard({
 
         {/* Schedule & Interest Tag */}
         {(schedule?.hasInterest || schedule?.isMonthly) && (
-          <div className="flex items-center gap-2 flex-wrap text-[11px] font-semibold text-orange-800 dark:text-orange-300 bg-orange-50 dark:bg-orange-950/40 border border-orange-200/80 px-2.5 py-1 rounded-lg w-fit">
+          <div className="flex items-center gap-2 flex-wrap text-[11px] font-semibold text-orange-800 bg-orange-50 border border-orange-200/80 px-2.5 py-1 rounded-lg w-fit">
             <span>🧮</span>
             {schedule.hasInterest && (
               <span>Lãi {schedule.rate}%/{schedule.rateType === "month" ? "tháng" : "năm"}</span>
@@ -164,7 +164,7 @@ export function DebtCard({
                 <button
                   type="button"
                   title="Xem lịch trả nợ & tính lãi chi tiết"
-                  className="text-xs px-2.5 py-1.5 rounded-lg font-medium transition-all cursor-pointer shadow-2xs hover:shadow-xs flex items-center gap-1.5 bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 border border-violet-200 dark:border-violet-800 hover:bg-violet-100 active:scale-95"
+                  className="text-xs px-2.5 py-1.5 rounded-lg font-medium transition-all cursor-pointer shadow-2xs hover:shadow-xs flex items-center gap-1.5 bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100 active:scale-95"
                 >
                   <Calculator size={12} />
                   <span>{debt.direction === "OWE" ? "Lịch trả nợ" : "Lịch thu nợ"}</span>

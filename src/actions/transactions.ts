@@ -8,13 +8,15 @@ import { toInstant } from "@/lib/utils";
 import { isDebtCategory, analyzeDebtTransaction } from "@/lib/debt-sync";
 import { formatTransactionNote } from "@/lib/constants";
 import { applyDebtSync, reverseDebtLogsForTx, updateDebtLogsForTxEdit } from "@/lib/debt-sync-db";
+import { isForeign } from "@/lib/currency";
 import { instantMs, isTransfer, TRANSFER_PREFIX } from "@/lib/finance";
 import { subMoney } from "@/lib/money";
 import { lockOwnedRow, ActionError, safeErrorMessage } from "@/lib/optimistic-update";
 import { evidenceViewPath } from "@/lib/evidence";
 import { deleteEvidence, storeEvidence } from "@/lib/evidence-storage";
 import { newTrashBatch, purgeExpiredTrash } from "@/lib/trash";
-import { adjustGoalSaved, findCounterpartTx, trashTxWithEffects } from "@/lib/tx-effects";
+import { setTransactionTags } from "@/lib/tags-db";
+import { adjustGoalSaved, assertNotDepositTx, findCounterpartTx, goalSign, trashTxWithEffects } from "@/lib/tx-effects";
 
 async function getUserId(): Promise<string> {
   const session = await auth();
@@ -61,10 +63,14 @@ export async function createTransaction(formData: FormData) {
   });
 
   // Xác thực quyền sở hữu ví (nếu có chọn ví)
+  let original: { originalAmount: string | null; originalCurrency: string | null } = { originalAmount: null, originalCurrency: null };
   if (data.walletId) {
     const wallet = await db.orm.public.Wallet.where({ id: data.walletId, userId }).first();
     if (!wallet) {
       return { error: { walletId: ["Ví không tồn tại hoặc không thuộc quyền sở hữu"] } };
+    }
+    if (isForeign(wallet.currency) && data.originalAmount) {
+      original = { originalAmount: String(data.originalAmount), originalCurrency: wallet.currency };
     }
   }
 
@@ -94,6 +100,7 @@ export async function createTransaction(formData: FormData) {
   }
 
   let evidenceUrl: string | null = null;
+  let createdId = "";
   try {
     // Tải ảnh trước khi mở transaction để không giữ khóa DB trong lúc chờ mạng
     evidenceUrl = await storeEvidence(userId, data.evidenceUrl);
@@ -109,8 +116,12 @@ export async function createTransaction(formData: FormData) {
         recordedAt: toInstant(data.recordedAt),
         goalId: data.goalId || null,
         walletId: data.walletId || null,
+        ...original,
         userId,
       });
+
+      createdId = createdTx.id;
+      if (data.labels?.length) await setTransactionTags(tx, userId, createdTx.id, data.labels);
 
       // Nếu liên kết Goal → tăng savedAmount (an toàn khi có request đồng thời)
       if (data.goalId) await adjustGoalSaved(tx, data.goalId, userId, Number(data.amount));
@@ -137,7 +148,7 @@ export async function createTransaction(formData: FormData) {
   }
 
   revalidateAll();
-  return { success: true };
+  return { success: true, id: createdId };
 }
 
 export async function updateTransaction(id: string, formData: FormData) {
@@ -177,10 +188,14 @@ export async function updateTransaction(id: string, formData: FormData) {
   });
 
   // Xác thực quyền sở hữu ví (nếu có chọn ví)
+  let original: { originalAmount: string | null; originalCurrency: string | null } = { originalAmount: null, originalCurrency: null };
   if (data.walletId) {
     const wallet = await db.orm.public.Wallet.where({ id: data.walletId, userId }).first();
     if (!wallet) {
       return { error: { walletId: ["Ví không tồn tại hoặc không thuộc quyền sở hữu"] } };
+    }
+    if (isForeign(wallet.currency) && data.originalAmount) {
+      original = { originalAmount: String(data.originalAmount), originalCurrency: wallet.currency };
     }
   }
 
@@ -200,6 +215,7 @@ export async function updateTransaction(id: string, formData: FormData) {
       // Khóa và đọc lại trong transaction: phần chênh lệch mục tiêu / sổ nợ phải tính trên số tiền mới nhất
       const existingTx = await lockOwnedRow<any>(t.orm.public.Transaction, id, userId);
       if (!existingTx) throw new ActionError("Không tìm thấy giao dịch");
+      await assertNotDepositTx(t, id, userId);
 
       // Chuyển khoản nội bộ: giữ 2 vế khớp nhau
       const existingIsTransfer = isTransfer(existingTx);
@@ -219,6 +235,10 @@ export async function updateTransaction(id: string, formData: FormData) {
       const newGoalId = data.type === "EXPENSE" || isLegacyIncomeLink ? requestedGoalId : null;
       const oldAmount = Number(existingTx.amount);
       const newAmount = Number(data.amount);
+      // Rút tiền khỏi mục tiêu: chỉ còn là lệnh rút khi vẫn là khoản thu của đúng mục tiêu đó
+      const oldSign = goalSign(existingTx);
+      const stillWithdraw = Boolean(existingTx.goalWithdraw) && data.type === "INCOME" && newGoalId !== null && newGoalId === oldGoalId;
+      const newSign = goalSign({ goalWithdraw: stillWithdraw });
       const wasMarked = String(existingTx.note || "").includes(DEBT_SYNCED_MARK);
 
       // Đồng bộ Sổ nợ khi sửa giao dịch đã liên kết
@@ -255,8 +275,12 @@ export async function updateTransaction(id: string, formData: FormData) {
           evidenceUrl: keepEvidence ? existingTx.evidenceUrl : newEvidence,
           recordedAt: toInstant(data.recordedAt),
           goalId: newGoalId,
+          goalWithdraw: stillWithdraw,
           walletId: data.walletId || null,
+          ...original,
         });
+
+      if (data.labels) await setTransactionTags(t, userId, id, data.labels);
 
       // Vế đối ứng của chuyển khoản: đồng bộ số tiền; thời điểm chỉ đồng bộ khi hai vế vốn cùng lúc
       // (hai sao kê có thể ghi lệch ngày — không ghi đè ngày thật của ngân hàng bên kia)
@@ -269,10 +293,11 @@ export async function updateTransaction(id: string, formData: FormData) {
 
       // Đồng bộ Goal.savedAmount khi thay đổi goalId hoặc thay đổi số tiền (cộng/trừ an toàn đồng thời)
       if (newGoalId && oldGoalId === newGoalId) {
-        if (newAmount !== oldAmount) await adjustGoalSaved(t, newGoalId, userId, subMoney(newAmount, oldAmount));
+        const delta = subMoney(newSign * newAmount, oldSign * oldAmount);
+        if (delta !== 0) await adjustGoalSaved(t, newGoalId, userId, delta);
       } else {
-        if (oldGoalId) await adjustGoalSaved(t, oldGoalId, userId, -oldAmount);
-        if (newGoalId) await adjustGoalSaved(t, newGoalId, userId, newAmount);
+        if (oldGoalId) await adjustGoalSaved(t, oldGoalId, userId, -oldSign * oldAmount);
+        if (newGoalId) await adjustGoalSaved(t, newGoalId, userId, newSign * newAmount);
       }
       if (!keepEvidence) replacedEvidence = existingTx.evidenceUrl ?? null;
     });

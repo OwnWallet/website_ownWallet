@@ -1,8 +1,12 @@
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 
-// Routes không cần đăng nhập
-const PUBLIC_ROUTES = ["/login", "/register"];
+// Trang xác thực: không cần đăng nhập; nếu đã đăng nhập thì chuyển thẳng vào /dashboard
+const AUTH_ROUTES = ["/login", "/register", "/forgot-password", "/reset-password"];
+// Trang công khai luôn mở cho cả khách và người đã đăng nhập (VD: bản dùng thử)
+const OPEN_ROUTES = ["/demo"];
+// API nhận dữ liệu từ ngoài (tự xác thực bằng Bearer token / Telegram secret header)
+const EXTERNAL_API_ROUTES = ["/api/webhook/ingest", "/api/telegram/webhook"];
 
 // Các phần mở rộng tĩnh trong public/ không cần qua middleware xác thực
 const STATIC_FILE_REGEX = /\.(png|jpg|jpeg|gif|webp|svg|ico|json|txt|woff|woff2)$/i;
@@ -16,20 +20,29 @@ export default auth((req) => {
     return NextResponse.next();
   }
 
-  const isPublic = PUBLIC_ROUTES.some((r) => pathname.startsWith(r));
+  // Webhook/Telegram tự kiểm tra chữ ký/token trong route handler
+  if (EXTERNAL_API_ROUTES.some((r) => pathname === r || pathname.startsWith(`${r}/`))) {
+    return NextResponse.next();
+  }
+
+  if (OPEN_ROUTES.some((r) => pathname === r || pathname.startsWith(`${r}/`))) {
+    return NextResponse.next();
+  }
+
+  const isAuthRoute = pathname === "/" || AUTH_ROUTES.some((r) => pathname.startsWith(r));
 
   // API routes chưa đăng nhập → trả JSON 401 thay vì redirect HTML
-  if (!session && !isPublic && pathname.startsWith("/api/")) {
+  if (!session && !isAuthRoute && pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   // Chưa login + vào route bảo vệ → redirect login
-  if (!session && !isPublic) {
+  if (!session && !isAuthRoute) {
     return NextResponse.redirect(new URL("/login", nextUrl));
   }
 
-  // Đã login + vào trang auth → redirect dashboard
-  if (session && isPublic) {
+  // Đã login + vào trang auth / landing → redirect dashboard
+  if (session && isAuthRoute) {
     return NextResponse.redirect(new URL("/dashboard", nextUrl));
   }
 

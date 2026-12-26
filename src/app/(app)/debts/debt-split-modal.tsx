@@ -1,9 +1,8 @@
 "use client";
 
 
-import { DialogA11y } from "@/components/ui/dialog-a11y";
-import { useState, useEffect, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { ModalFrame } from "@/components/ui/modal-frame";
+import { useState, useSyncExternalStore } from "react";
 import {
   Scissors,
   X,
@@ -98,15 +97,6 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
     loadLogs();
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = originalOverflow;
-    };
-  }, [isOpen]);
-
   const handleSplitLog = async (logId: string) => {
     const targetPerson = (logPersons[logId] || debt.person).trim();
     if (!targetPerson) {
@@ -190,14 +180,8 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
         </button>
       )}
 
-      {mounted && isOpen && typeof document !== "undefined" && createPortal(
-        <DialogA11y onClose={() => setIsOpen(false)}>
-<div className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-backdrop-in">
-          <div
-            className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg w-full flex flex-col max-h-[90dvh] overflow-hidden animate-scale-in text-foreground"
-            role="dialog"
-            aria-modal="true"
-          >
+      {mounted && isOpen && (
+        <ModalFrame onClose={() => setIsOpen(false)} className="bg-card border border-border shadow-2xl rounded-2xl max-w-lg flex flex-col max-h-[90dvh] overflow-hidden text-foreground">
             {/* Header */}
             <div className="p-4 sm:p-5 border-b border-border flex items-start justify-between gap-2 bg-card shrink-0">
               <div className="flex items-center gap-3 min-w-0">
@@ -217,7 +201,7 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
                 type="button"
                 disabled={submitting || Boolean(splittingLogId)}
                 onClick={() => setIsOpen(false)}
-                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="shrink-0 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
                 aria-label="Đóng"
               >
                 <X size={18} />
@@ -225,7 +209,7 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
             </div>
 
             {/* Quick Overview Strip */}
-            <div className="flex items-center justify-between px-5 py-2.5 bg-slate-50 dark:bg-slate-800/40 border-b border-border text-xs shrink-0 flex-wrap gap-2">
+            <div className="flex items-center justify-between px-5 py-2.5 bg-slate-50 border-b border-border text-xs shrink-0 flex-wrap gap-2">
               <div>
                 <span className="text-muted-foreground">Tổng nợ gốc: </span>
                 <strong className="text-foreground">{formatCurrency(totalAmount)}</strong>
@@ -278,7 +262,7 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
                   </div>
                 ) : topupLogs.length === 0 ? (
                   <div className="py-10 flex flex-col items-center justify-center gap-3 text-center">
-                    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-muted-foreground flex items-center justify-center text-lg">
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 text-muted-foreground flex items-center justify-center text-lg">
                       📋
                     </div>
                     <div>
@@ -322,7 +306,7 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
                           </div>
 
                           {log.note && (
-                            <p className="text-[11px] text-muted-foreground bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg border border-border/60 italic break-words">
+                            <p className="text-[11px] text-muted-foreground bg-slate-50 p-2 rounded-lg border border-border/60 italic break-words">
                               {log.note}
                             </p>
                           )}
@@ -453,15 +437,12 @@ export function DebtSplitModal({ debt, triggerButton }: DebtSplitModalProps) {
                 type="button"
                 disabled={submitting || Boolean(splittingLogId)}
                 onClick={() => setIsOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 Đóng
               </button>
             </div>
-          </div>
-        </div>
-</DialogA11y>,
-        document.body
+          </ModalFrame>
       )}
     </>
   );

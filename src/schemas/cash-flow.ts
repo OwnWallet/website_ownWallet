@@ -32,7 +32,9 @@ export const CashFlowSourceSchema = z.object({
   categoryId: z.preprocess((val) => (val === "" || val === null || val === undefined ? null : String(val)), z.string().nullable().optional()),
   investmentId: z.preprocess((val) => (val === "" || val === null || val === undefined ? null : String(val)), z.string().nullable().optional()),
   note: z.string().max(500).optional().nullable(),
-});
+  /** Tự ghi giao dịch khi đến ngày (cần có ví) */
+  autoPost: z.preprocess((v) => v === "true" || v === true, z.boolean()).default(false),
+}).refine((d) => !d.autoPost || d.walletId, { message: "Chọn ví để tự ghi giao dịch", path: ["walletId"] });
 
 export const CollectCashFlowSchema = z.object({
   sourceId: z.string().min(1),

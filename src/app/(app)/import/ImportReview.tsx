@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useMediaQuery } from "@/hooks/use-dialog-a11y";
 import type { ParsedTransaction } from "@/schemas/ai-import";
 import { confirmAiImport } from "@/actions/ai-import";
 import { useRouter } from "next/navigation";
@@ -111,6 +112,12 @@ function formatDate(iso: string) {
   }
 }
 
+/** Giờ Việt Nam cho ô datetime-local ("" nếu ngày không đọc được) */
+function toVNInput(iso: string) {
+  const ms = new Date(iso).getTime();
+  return Number.isNaN(ms) ? "" : new Date(ms + 7 * 3600_000).toISOString().slice(0, 16);
+}
+
 /**
  * Gợi ý tài khoản phía bên kia của một dòng chuyển khoản:
  *  1. Tài khoản có 4 số cuối khớp một dãy số trong nội dung giao dịch.
@@ -172,6 +179,8 @@ function confidenceBadge(c: number) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Component
 // ─────────────────────────────────────────────────────────────────────────────
+
+const ROWS_STEP = 100;
 
 export default function ImportReview({
   transactions,
@@ -314,11 +323,31 @@ export default function ImportReview({
   const bulkTagChips = recentTags.filter((t) => t !== cleanTag(bulkTag)).slice(0, 8);
   const evidenceCount = rows.filter((r) => r._selected && r._evidenceUrl).length;
 
-  const [filterMode, setFilterMode] = useState<"all" | "valid" | "duplicate" | "untagged">("all");
+  const [filterMode, setFilterMode] = useState<"all" | "valid" | "duplicate" | "untagged" | "uncategorized">("all");
   const [untaggedIds, setUntaggedIds] = useState<Set<string>>(() => new Set());
   const showUntagged = () => {
     setUntaggedIds(new Set(rows.filter((r) => !cleanTag(r._tag)).map((r) => r._id)));
     setFilterMode("untagged");
+  };
+
+  const needsCategory = (r: ReviewRow) => !r._isTransfer && !r.categoryName?.trim();
+  const uncategorizedCount = rows.filter(needsCategory).length;
+  const showUncategorized = () => {
+    setUntaggedIds(new Set(rows.filter(needsCategory).map((r) => r._id)));
+    setFilterMode("uncategorized");
+  };
+  const [bulkCategory, setBulkCategory] = useState("");
+  const applyBulkCategory = () => {
+    const cat = categories.find((c) => c.id === bulkCategory);
+    if (!cat) return;
+    // Chỉ gán cho dòng đã chọn cùng loại thu / chi, bỏ qua chuyển khoản nội bộ
+    setRows((prev) =>
+      prev.map((r) =>
+        r._selected && !r._isTransfer && r.type === cat.type
+          ? { ...r, categoryName: cat.name, _tag: r._tagManual ? r._tag : suggestStatementTag(r.note, cat.name) }
+          : r
+      )
+    );
   };
 
   const [importResult, setImportResult] = useState<{
@@ -348,9 +377,14 @@ export default function ImportReview({
     if (filterMode === "valid") return !r.duplicateInfo?.isDuplicate;
     if (filterMode === "duplicate") return Boolean(r.duplicateInfo?.isDuplicate);
     // Giữ dòng đang được gõ tag trong danh sách: chỉ lọc theo trạng thái lúc bấm nút lọc
-    if (filterMode === "untagged") return untaggedIds.has(r._id);
+    if (filterMode === "untagged" || filterMode === "uncategorized") return untaggedIds.has(r._id);
     return true;
   });
+
+  // Chỉ vẽ từng đợt dòng; chọn tất cả / nhập vẫn áp dụng cho toàn bộ dòng khớp bộ lọc
+  const isDesktop = useMediaQuery("(min-width: 48rem)");
+  const [rowLimit, setRowLimit] = useState(ROWS_STEP);
+  const shownRows = visibleRows.slice(0, rowLimit);
 
   // ── Select all toggle ──
   const allVisibleSelected = visibleRows.length > 0 && visibleRows.every((r) => r._selected);
@@ -474,6 +508,22 @@ export default function ImportReview({
       <option value="INCOME">Thu nhập</option>
       <option value="EXPENSE">Chi tiêu</option>
     </select>
+  );
+
+  const renderDate = (row: ReviewRow, v: CellVariant) => (
+    <input
+      id={`row-date-${v === "card" ? "m-" : ""}${row._id}`}
+      type="datetime-local"
+      value={toVNInput(row.recordedAt)}
+      onChange={(e) => {
+        // Xóa trống thì giữ ngày cũ: mỗi dòng nhập đều cần thời điểm
+        const next = new Date(`${e.target.value}:00+07:00`);
+        if (e.target.value && !Number.isNaN(next.getTime())) updateRow(row._id, "recordedAt", next.toISOString());
+      }}
+      aria-label="Ngày giờ giao dịch"
+      title={formatDate(row.recordedAt)}
+      className="w-full min-w-0 rounded-lg border border-border bg-card px-2 py-1.5 text-xs tabular-nums outline-none focus:border-primary"
+    />
   );
 
   const renderAmount = (row: ReviewRow, v: CellVariant) => (
@@ -854,6 +904,15 @@ export default function ImportReview({
           >
             Chưa có tag ({rows.filter((r) => !cleanTag(r._tag)).length})
           </button>
+          <button
+            type="button"
+            onClick={showUncategorized}
+            className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+              filterMode === "uncategorized" ? "bg-white shadow-2xs text-orange-800 font-bold" : "text-slate-600 hover:text-orange-800"
+            }`}
+          >
+            Chưa có danh mục ({uncategorizedCount})
+          </button>
           {totalDuplicates > 0 && (
             <button
               type="button"
@@ -981,7 +1040,7 @@ export default function ImportReview({
             type="button"
             onClick={() => applyBulkTag(bulkTag)}
             disabled={!cleanTag(bulkTag) || selectedCount === 0}
-            className="whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-orange-600 text-white font-semibold hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             Gán cho {selectedCount} dòng
           </button>
@@ -1012,6 +1071,32 @@ export default function ImportReview({
             Xóa tag
           </button>
         </div>
+        <div className="flex flex-wrap items-center gap-1.5 w-full border-t border-orange-200/70 pt-2.5">
+          <label htmlFor="bulk-category" className="font-bold text-orange-900">
+            📂 Danh mục cho các dòng đã chọn:
+          </label>
+          <select
+            id="bulk-category"
+            value={bulkCategory}
+            onChange={(e) => setBulkCategory(e.target.value)}
+            className="flex-1 min-w-[180px] sm:flex-none sm:w-60 rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 outline-none focus:border-orange-400"
+          >
+            <option value="">-- Chọn danh mục --</option>
+            {categories.filter((c) => c.type === "INCOME" || c.type === "EXPENSE").map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.type === "INCOME" ? "Thu" : "Chi"})
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={applyBulkCategory}
+            disabled={!bulkCategory || selectedCount === 0}
+            className="whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          >
+            Gán danh mục
+          </button>
+        </div>
         {bulkTagChips.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 w-full">
             <span className="text-xs font-semibold text-orange-900">Bạn hay dùng:</span>
@@ -1029,14 +1114,15 @@ export default function ImportReview({
         )}
       </div>
 
-      {/* ── Bảng rà soát (md+) ── */}
+      {/* ── Bảng rà soát (md+) ── chỉ dựng một trong hai giao diện để không nhân đôi hàng nghìn ô nhập */}
+      {isDesktop ? (
       <div
-        className="review-table-wrapper hidden md:block"
+        className="review-table-wrapper"
         tabIndex={0}
         role="region"
         aria-label="Bảng rà soát giao dịch nhập từ sao kê"
       >
-        <table className="review-table min-w-[1240px]">
+        <table className="review-table min-w-[1300px]">
           <thead>
             <tr>
               <th className="w-10 text-center">
@@ -1049,7 +1135,7 @@ export default function ImportReview({
                   title="Chọn / Bỏ chọn tất cả mục hiển thị"
                 />
               </th>
-              <th className="min-w-[130px]">Ngày giờ</th>
+              <th className="min-w-[190px]">Ngày giờ</th>
               <th className="min-w-[106px]">Loại</th>
               <th className="min-w-[140px]">Số tiền</th>
               <th className="min-w-[220px]">Danh mục</th>
@@ -1060,7 +1146,7 @@ export default function ImportReview({
             </tr>
           </thead>
           <tbody>
-            {visibleRows.map((row) => {
+            {shownRows.map((row) => {
               const badge = confidenceBadge(row.confidence);
               const isDup = row.duplicateInfo?.isDuplicate;
               return (
@@ -1083,7 +1169,7 @@ export default function ImportReview({
 
                   {/* Date */}
                   <td className="cell-date text-subtle text-sm whitespace-nowrap tabular-nums">
-                    {formatDate(row.recordedAt)}
+                    {renderDate(row, "table")}
                   </td>
 
                   {/* Type badge */}
@@ -1113,9 +1199,9 @@ export default function ImportReview({
           </tbody>
         </table>
       </div>
-
-      {/* ── Danh sách thẻ (mobile < md) ── */}
-      <div className="md:hidden space-y-3">
+      ) : (
+      /* ── Danh sách thẻ (mobile < md) ── */
+      <div className="space-y-3">
         {visibleRows.length > 0 && (
           <label
             htmlFor="select-all-toggle-mobile"
@@ -1132,7 +1218,7 @@ export default function ImportReview({
           </label>
         )}
         <ul className="space-y-3" aria-label="Danh sách giao dịch nhập từ sao kê">
-          {visibleRows.map((row) => {
+          {shownRows.map((row) => {
             const badge = confidenceBadge(row.confidence);
             const isDup = row.duplicateInfo?.isDuplicate;
             return (
@@ -1162,6 +1248,8 @@ export default function ImportReview({
                     {badge.label}
                   </span>
                 </div>
+
+                {renderDate(row, "card")}
 
                 {/* Loại + Số tiền */}
                 <div className="grid grid-cols-2 gap-2">
@@ -1209,6 +1297,19 @@ export default function ImportReview({
           })}
         </ul>
       </div>
+      )}
+
+      {visibleRows.length > shownRows.length && (
+        <div className="text-center">
+          <button
+            type="button"
+            onClick={() => setRowLimit((n) => n + ROWS_STEP)}
+            className="px-4 py-2 rounded-xl border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+          >
+            Hiện thêm {Math.min(ROWS_STEP, visibleRows.length - shownRows.length)} dòng (đang hiện {shownRows.length}/{visibleRows.length})
+          </button>
+        </div>
+      )}
 
       {/* ── Actions (dính đáy màn hình; mobile đặt cao hơn để không bị nút nổi "Giao dịch" che) ── */}
       <div className="review-actions sticky bottom-20 md:bottom-3 z-20 rounded-xl border border-border bg-card/95 p-3 shadow-md backdrop-blur-md">

@@ -12,7 +12,8 @@ import {
   Settings,
   FileUp,
   Landmark,
-  CalendarClock,
+  Calculator,
+  Inbox,
   type LucideIcon,
 } from "lucide-react";
 
@@ -28,14 +29,15 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/dashboard", label: "Tổng quan", icon: LayoutDashboard },
       { href: "/reports", label: "Báo cáo & Phân tích", icon: BarChart3 },
+      { href: "/tools", label: "Công cụ tính", icon: Calculator },
     ],
   },
   {
     title: "Dòng tiền & Ngân sách",
     items: [
       { href: "/transactions", label: "Sổ giao dịch", icon: ArrowLeftRight },
-      { href: "/income", label: "Dòng tiền định kỳ", icon: Banknote },
-      { href: "/subscriptions", label: "Chi phí & Gói đăng ký", icon: CalendarClock },
+      { href: "/inbox", label: "Hộp thư chờ duyệt", icon: Inbox },
+      { href: "/income", label: "Dòng tiền", icon: Banknote },
       { href: "/budget", label: "Ngân sách", icon: Wallet },
       { href: "/import", label: "Nhập sao kê", icon: FileUp },
     ],
@@ -56,6 +58,26 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
 ];
 
 export const NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
+
+/** Bộ lọc kỳ / ví dùng chung giữa các trang; tham số khác (VD ?tab=) chỉ có nghĩa ở trang của nó */
+const SHARED_FILTERS = ["month", "year", "wallet"];
+
+/** Đường dẫn menu, giữ lại bộ lọc dùng chung đang có trên URL */
+export function withSharedFilters(href: string, params: { get(name: string): string | null } | null): string {
+  const [path, query = ""] = href.split("?");
+  const next = new URLSearchParams(query);
+  for (const key of SHARED_FILTERS) {
+    const value = params?.get(key);
+    if (value) next.set(key, value);
+  }
+  const qs = next.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+/** Các trang thực sự áp dụng bộ lọc ví / thời gian ở thanh bên */
+export function usesSharedFilters(pathname: string): boolean {
+  return ["/dashboard", "/transactions", "/budget", "/reports"].includes(pathname);
+}
 
 /** Tên trang theo đường dẫn — dùng cho H1 và metadata.title */
 export function pageTitle(href: string): string {

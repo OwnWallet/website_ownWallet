@@ -9,6 +9,9 @@ export const GoalSchema = z.object({
   targetAmount: z.coerce.number().positive("Số tiền mục tiêu phải lớn hơn 0"),
   deadline: z.preprocess(emptyToUndefined, z.coerce.date({ error: "Hạn chót không hợp lệ" }).optional()),
   note: z.preprocess(emptyToUndefined, z.string().max(200).optional()),
+  icon: z.preprocess(emptyToUndefined, z.string().trim().max(8, "Chọn một biểu tượng").optional()),
+  /** Quỹ khẩn cấp: số tháng chi tiêu cần có */
+  emergencyMonths: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1, "Từ 1 đến 24 tháng").max(24, "Từ 1 đến 24 tháng").optional()),
 });
 
 export const GoalContributionSchema = z.object({

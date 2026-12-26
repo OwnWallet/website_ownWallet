@@ -265,7 +265,7 @@ export const SmartCurrencyInput = forwardRef<HTMLInputElement, SmartCurrencyInpu
     return (
       <div className={cn("w-full space-y-1.5", containerClassName)}>
         {/* Hidden input để gửi FormData thuần số nguyên cho native HTML forms */}
-        {name && <input type="hidden" name={name} value={rawValue > 0 ? rawValue : ""} />}
+        {name && <input type="hidden" name={name} value={displayValue !== "" ? rawValue : ""} />}
 
         {/* Ô nhập tiền trực quan có bộ lọc và format */}
         <div className="relative flex items-center">

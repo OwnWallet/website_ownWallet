@@ -100,3 +100,14 @@ export async function deleteCategoryRule(userId: string, id: string): Promise<bo
   const res = await pool.query(`DELETE FROM "CategoryRule" WHERE "id" = $1 AND "userId" = $2`, [id, userId]);
   return (res.rowCount ?? 0) > 0;
 }
+
+/** Gộp danh mục: quy tắc cũ trỏ sang danh mục mới */
+export async function moveCategoryRules(userId: string, fromCategoryId: string, toCategoryId: string): Promise<void> {
+  const pool = await ensureTable();
+  if (!pool) return;
+  await pool.query(`UPDATE "CategoryRule" SET "categoryId" = $3 WHERE "userId" = $1 AND "categoryId" = $2`, [
+    userId,
+    fromCategoryId,
+    toCategoryId,
+  ]);
+}

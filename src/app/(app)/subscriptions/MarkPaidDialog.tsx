@@ -75,7 +75,7 @@ export function MarkPaidDialog({
           <SmartCurrencyInput id="paid-amount" value={amount > 0 ? amount : undefined} allowDecimals={false}
             showQuickButtons={false} showWordsPreview onChangeValue={(v) => setAmount(v)} />
           {sub.currency === "USD" && (
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 tabular-nums">
+            <p className="text-xs text-slate-600 mt-1 tabular-nums">
               {sub.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} USD × {" "}
               {getEffectiveExchangeRate(sub, usdToVndRate).toLocaleString("vi-VN")} ₫ — sửa theo số tiền ngân hàng thực trừ
               (gồm phí chuyển đổi ngoại tệ nếu có).
@@ -117,7 +117,7 @@ export function MarkPaidDialog({
         </div>
 
         {sub.status === "TRIAL" && (
-          <label className="flex items-center gap-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+          <label className="flex items-center gap-2.5 text-sm font-medium text-slate-700 cursor-pointer select-none">
             <input type="checkbox" checked={toActive} onChange={(e) => setToActive(e.target.checked)} className="w-4 h-4 accent-emerald-600" />
             Hết dùng thử — chuyển sang &quot;Đang dùng&quot;
           </label>
@@ -125,7 +125,7 @@ export function MarkPaidDialog({
 
         <div className="flex justify-end gap-2 pt-2 border-t border-border">
           <button type="button" onClick={onClose}
-            className="px-4 py-2.5 rounded-xl text-sm font-semibold border border-border hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+            className="px-4 py-2.5 rounded-xl text-sm font-semibold border border-border hover:bg-slate-50 cursor-pointer">
             Hủy
           </button>
           <button type="submit" disabled={isPending}

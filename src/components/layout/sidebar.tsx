@@ -9,7 +9,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { SidebarTimeFilter } from "./SidebarTimeFilter";
 import { SidebarWalletSelector, WalletItem } from "./SidebarWalletSelector";
 import { cn } from "@/lib/utils";
-import { NAV_GROUPS } from "@/lib/navigation";
+import { NAV_GROUPS, withSharedFilters } from "@/lib/navigation";
+import { saveShellPref } from "@/lib/shell-prefs";
 import { X } from "lucide-react";
 
 export { NAV_GROUPS, NAV_ITEMS } from "@/lib/navigation";
@@ -41,7 +42,6 @@ export function Sidebar({
 }: SidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const searchStr = searchParams ? searchParams.toString() : "";
 
   // Mobile drawer: Esc để đóng, giữ Tab trong drawer, focus vào nút đóng khi mở và trả focus khi đóng.
   // Khi đóng (dưới lg), drawer bị `inert` để các link ẩn không nằm trong thứ tự Tab.
@@ -63,12 +63,8 @@ export function Sidebar({
 
     function handleMouseUp(e: MouseEvent) {
       setIsResizing?.(false);
-      try {
-        const finalWidth = Math.min(Math.max(e.clientX, 210), 400);
-        localStorage.setItem("ownwallet_sidebar_width", String(finalWidth));
-      } catch {
-        // Ignore
-      }
+      const finalWidth = Math.min(Math.max(e.clientX, 210), 400);
+      saveShellPref("sidebarWidth", String(finalWidth));
     }
 
     window.addEventListener("mousemove", handleMouseMove);
@@ -192,7 +188,7 @@ export function Sidebar({
                         pathname === item.href ||
                         (item.href !== "/dashboard" && pathname.startsWith(`${item.href}`));
                       const Icon = item.icon;
-                      const targetHref = searchStr ? `${item.href}?${searchStr}` : item.href;
+                      const targetHref = withSharedFilters(item.href, searchParams);
                       const badge = navBadges?.[item.href] ?? 0;
                       const badgeText = badge > 9 ? "9+" : String(badge);
 
@@ -209,7 +205,7 @@ export function Sidebar({
                               ? "px-3 py-2 lg:justify-center lg:px-0 lg:py-2"
                               : "gap-3 px-3 py-2",
                             isActive
-                              ? "bg-gradient-to-r from-orange-500 to-amber-500 text-white font-semibold shadow-lg shadow-orange-500/25 border border-orange-400/40"
+                              ? "bg-primary text-primary-foreground font-semibold shadow-lg shadow-black/20 border border-white/15"
                               : "text-slate-300 hover:text-white hover:bg-white/10 border border-transparent"
                           )}
                         >

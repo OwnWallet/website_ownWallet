@@ -131,6 +131,18 @@ model User {
   cardInstallments CardInstallment[]
   subscriptions Subscription[]
   trashItems   TrashItem[]
+  tags              Tag[]
+  templates         TransactionTemplate[]
+  projectBudgets    ProjectBudget[]
+  termDeposits      TermDeposit[]
+  allocationTargets AllocationTarget[]
+  netWorthSnapshots NetWorthSnapshot[]
+  counterparties    Counterparty[]
+  inboxItems        InboxItem[]
+  importPresets     ImportPreset[]
+  apiTokens         ApiToken[]
+  oneTimeCodes      OneTimeCode[]
+  telegramLinks     TelegramLink[]
 
   @@map("User")
 }
@@ -148,6 +160,8 @@ model Wallet {
   creditLimit   Decimal?      // Hạn mức tín dụng (chỉ dùng cho CREDIT)
   statementDay  Int?          // Ngày chốt sao kê trong tháng (1 - 31)
   paymentDueDay Int?          // Ngày đến hạn thanh toán (1 - 31, nếu <= statementDay thì thuộc tháng sau)
+  currency        String        @default("VND") // Ví ngoại tệ: mọi phép tính tổng vẫn dùng số VNĐ, số gốc chỉ để đối chiếu
+  openingOriginal Decimal?      // Số dư ban đầu theo currency (chỉ ví ngoại tệ)
   createdAt     DateTime      @default(now())
   updatedAt     temporal.updatedAt()
 
@@ -170,6 +184,10 @@ model Category {
   icon      String?
   isDefault Boolean      @default(false)
   createdAt DateTime     @default(now())
+  isHidden     Boolean  @default(false) // Ẩn khỏi ô chọn, giao dịch cũ giữ nguyên
+  budgetGroup  String?  // NEEDS | WANTS | SAVINGS (quy tắc 50/30/20)
+  rolloverMode String   @default("POSITIVE") // POSITIVE: cộng phần dư | FULL: cộng cả phần vượt | NONE
+  rolloverCap  Decimal? // Trần số tiền được cộng dồn sang tháng sau
 
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -178,6 +196,7 @@ model Category {
   budgets      Budget[]
   cashFlowSources CashFlowSource[]
   subscriptions Subscription[]
+  templates     TransactionTemplate[]
 
   @@unique([userId, name])
   @@map("Category")
@@ -207,10 +226,18 @@ model Transaction {
   // KHÔNG dùng: thùng rác lưu ở bảng TrashItem (bản code cũ dùng chung DB không biết lọc cột này). Giữ cột để khỏi phải DROP.
   deletedAt DateTime?
 
+  // Các phần của cùng một hóa đơn được tách dùng chung mã này
+  splitGroupId     String?
+  originalAmount   Decimal? // Số tiền theo ngoại tệ (amount luôn là VNĐ)
+  originalCurrency String?
+  goalWithdraw     Boolean  @default(false) // true: rút khỏi mục tiêu (goalId), làm giảm savedAmount
+  tags             TransactionTag[]
+
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([transferGroupId])
+  @@index([splitGroupId])
   @@index([userId, recordedAt])
   @@index([userId, categoryId])
   @@index([userId, type])
@@ -246,6 +273,8 @@ model Investment {
   buyPrice     Decimal
   currentPrice Decimal?
   boughtAt     DateTime
+  priceSource    String?   // VN_STOCK | CRYPTO | GOLD_CHI | GOLD_LUONG | null = tự nhập giá
+  priceUpdatedAt DateTime?
   createdAt    DateTime @default(now())
   updatedAt    temporal.updatedAt()
 
@@ -254,6 +283,7 @@ model Investment {
 
   logs InvestLog[]
   cashFlowSources CashFlowSource[]
+  incomes InvestIncome[]
 
   @@map("Investment")
 }
@@ -324,6 +354,8 @@ model Goal {
   savedAmount  Decimal   @default("0")
   deadline     DateTime?
   note         String?
+  icon         String?
+  emergencyMonths Int?     // Quỹ dự phòng động: số tháng chi thiết yếu cần giữ (null = mục tiêu thường)
   createdAt    DateTime  @default(now())
   updatedAt    temporal.updatedAt()
 
@@ -343,6 +375,7 @@ model CashFlowSource {
   dayOfMonth       Int?               // Ngày nhận trong tháng (1 - 31) nếu MONTHLY
   nextExpectedDate DateTime           // Ngày dự kiến nhận tiền tiếp theo
   isActive         Boolean            @default(true)
+  autoPost         Boolean            @default(false) // Tự ghi giao dịch khi đến ngày
   note             String?
   createdAt        DateTime           @default(now())
   updatedAt        temporal.updatedAt()
@@ -408,6 +441,9 @@ model Subscription {
   cancelUrl        String?              // Link quản lý / hủy gói (chỉ http/https)
   note             String?
   lastPaidAt       DateTime?
+  autoPost         Boolean              @default(false) // Tự ghi giao dịch khi đến ngày
+  prices           SubscriptionPrice[]
+  members          SubscriptionMember[]
   createdAt        DateTime             @default(now())
   updatedAt        temporal.updatedAt()
 
@@ -443,6 +479,281 @@ model TrashItem {
   @@index([userId, groupId])
   @@index([userId, batchId])
   @@map("TrashItem")
+}
+
+// Nhãn tự đặt, một giao dịch gắn được nhiều nhãn (khác "tag chi tiết" suy từ ghi chú theo danh mục)
+model Tag {
+  id        String   @id @default(cuid(2))
+  name      String
+  color     String   @default("#64748b")
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions   TransactionTag[]
+  projectBudgets ProjectBudget[]
+
+  @@unique([userId, name])
+  @@map("Tag")
+}
+
+model TransactionTag {
+  id            String      @id @default(cuid(2))
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  tagId         String
+  tag           Tag         @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([transactionId, tagId])
+  @@index([tagId])
+  @@map("TransactionTag")
+}
+
+// Mẫu giao dịch bấm một chạm
+model TransactionTemplate {
+  id        String   @id @default(cuid(2))
+  name      String
+  type      TxType
+  amount    Decimal
+  note      String?
+  createdAt DateTime @default(now())
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  walletId   String?  // Ví đã xóa thì coi như không gắn ví
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("TransactionTemplate")
+}
+
+// Ngân sách trọn gói theo nhãn, không phụ thuộc tháng (chuyến đi, đám cưới, sửa nhà)
+model ProjectBudget {
+  id          String    @id @default(cuid(2))
+  name        String
+  limitAmount Decimal
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime  @default(now())
+
+  tagId String
+  tag   Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("ProjectBudget")
+}
+
+// Sổ tiết kiệm có kỳ hạn
+model TermDeposit {
+  id           String    @id @default(cuid(2))
+  name         String
+  principal    Decimal
+  annualRate   Decimal   // %/năm
+  termMonths   Int
+  openedAt     DateTime
+  maturityAt   DateTime
+  onMaturity   String    @default("CLOSE") // CLOSE | ROLL_PRINCIPAL | ROLL_ALL
+  status       String    @default("ACTIVE") // ACTIVE | CLOSED
+  walletId     String?   // Ví nguồn / ví nhận khi tất toán
+  openTxId     String?
+  closeTxId    String?
+  interestTxId String?
+  interestPaid Decimal?  // Tổng lãi thực nhận khi tất toán
+  closedAt     DateTime?
+  note         String?
+  createdAt    DateTime  @default(now())
+  updatedAt    temporal.updatedAt()
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("TermDeposit")
+}
+
+// Cổ tức, cổ phiếu thưởng, lãi staking của khoản đầu tư
+model InvestIncome {
+  id         String   @id @default(cuid(2))
+  kind       String   // CASH | STOCK
+  amount     Decimal  @default("0") // Tiền nhận (CASH)
+  quantity   Decimal  @default("0") // Số lượng nhận thêm (STOCK)
+  txId       String?
+  recordedAt DateTime
+  createdAt  DateTime @default(now())
+
+  investmentId String
+  investment   Investment @relation(fields: [investmentId], references: [id], onDelete: Cascade)
+
+  @@index([investmentId])
+  @@index([txId])
+  @@map("InvestIncome")
+}
+
+model AllocationTarget {
+  id        String  @id @default(cuid(2))
+  assetType String
+  percent   Decimal
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, assetType])
+  @@map("AllocationTarget")
+}
+
+model NetWorthSnapshot {
+  id          String   @id @default(cuid(2))
+  day         String   // YYYY-MM-DD theo giờ VN
+  cash        Decimal
+  goals       Decimal
+  deposits    Decimal
+  investments Decimal
+  receivables Decimal
+  cardDebt    Decimal
+  payables    Decimal
+  total       Decimal
+  createdAt   DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
+  @@map("NetWorthSnapshot")
+}
+
+// Giá thị trường và tỷ giá dùng chung (VD: FX:USD, VN_STOCK:FPT, CRYPTO:BTC, GOLD:SJC), luôn quy về VNĐ
+model MarketPrice {
+  symbol    String   @id
+  price     Decimal
+  source    String
+  fetchedAt DateTime @default(now())
+
+  @@map("MarketPrice")
+}
+
+// Người có công nợ: thông tin chuyển khoản để tạo VietQR
+model Counterparty {
+  id            String   @id @default(cuid(2))
+  name          String
+  bankBin       String?
+  accountNumber String?
+  createdAt     DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@map("Counterparty")
+}
+
+model SubscriptionPrice {
+  id        String               @id @default(cuid(2))
+  amount    Decimal
+  currency  SubscriptionCurrency
+  changedAt DateTime             @default(now())
+
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, changedAt])
+  @@map("SubscriptionPrice")
+}
+
+// Người dùng chung gói: mỗi kỳ trả sinh một khoản nợ phải thu
+model SubscriptionMember {
+  id          String  @id @default(cuid(2))
+  person      String
+  shareAmount Decimal // VNĐ mỗi kỳ
+
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId])
+  @@map("SubscriptionMember")
+}
+
+// Giao dịch gửi vào từ webhook / Telegram / email, chờ người dùng xác nhận
+model InboxItem {
+  id         String   @id @default(cuid(2))
+  source     String   // WEBHOOK | TELEGRAM
+  rawText    String
+  amount     Decimal
+  type       TxType
+  note       String?
+  categoryId String?
+  walletId   String?
+  status     String   @default("PENDING") // PENDING | DONE | DISMISSED
+  dedupeKey  String
+  recordedAt DateTime
+  createdAt  DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, status])
+  @@map("InboxItem")
+}
+
+// Cách đọc cột của file sao kê lạ, nhận ra lại bằng chữ ký dòng tiêu đề
+model ImportPreset {
+  id        String   @id @default(cuid(2))
+  name      String
+  signature String
+  mapping   String   // JSON
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, signature])
+  @@map("ImportPreset")
+}
+
+model ApiToken {
+  id         String    @id @default(cuid(2))
+  name       String
+  tokenHash  String    @unique // SHA-256, không lưu token gốc
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("ApiToken")
+}
+
+// Mã dùng một lần: đặt lại mật khẩu, liên kết Telegram
+model OneTimeCode {
+  id        String    @id @default(cuid(2))
+  purpose   String    // PASSWORD_RESET | TELEGRAM_LINK
+  codeHash  String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("OneTimeCode")
+}
+
+model TelegramLink {
+  id        String   @id @default(cuid(2))
+  chatId    String   @unique
+  createdAt DateTime @default(now())
+
+  userId String   @unique
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("TelegramLink")
 }
 
 // Cấu hình hệ thống (src/lib/system-settings.ts) — bảng tự quản lý bằng SQL thô, khai báo để Prisma
