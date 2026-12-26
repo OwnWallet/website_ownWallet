@@ -29,6 +29,7 @@ import {
 import { deleteTransaction } from "@/actions/transactions";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { toast } from "sonner";
+import { toastDeleted } from "@/lib/undo-toast";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -262,7 +263,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
     try {
       const res = await deleteTransaction(txId);
       if (res?.success) {
-        toast.success("Đã xóa giao dịch thành công.");
+        toastDeleted("Đã xóa giao dịch", res.batchId);
         setCandidates((prev) => prev.filter((c) => c.txId !== txId));
         setSelectedTxIds((prev) => {
           const next = new Set(prev);
@@ -929,7 +930,7 @@ export function DebtSyncModal({ triggerButton }: { triggerButton?: React.ReactNo
       >
         <AlertDialogContent className="z-[120]" overlayClassName="z-[110] bg-black/30">
           <AlertDialogHeader>
-            <AlertDialogTitle>Xóa vĩnh viễn giao dịch này?</AlertDialogTitle>
+            <AlertDialogTitle>Xóa giao dịch này?</AlertDialogTitle>
             <AlertDialogDescription>
               Giao dịch sẽ bị xóa khỏi sổ. Số dư ví và thống kê sẽ được tính lại. Không thể hoàn tác.
             </AlertDialogDescription>

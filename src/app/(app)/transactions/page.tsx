@@ -5,8 +5,9 @@ import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { serializeData, getVNDateParts, getFilterDateRange, toInstant } from "@/lib/utils";
 import { TX_LIST_COLUMNS, applyWalletScope, walletStatsDb, computeWalletScopeBalances, type WalletStat } from "@/lib/tx-aggregates";
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowLeftRight, Trash2 } from "lucide-react";
 import { TransactionList } from "./transaction-list";
+import Link from "next/link";
 
 interface TransactionsPageProps {
   searchParams: Promise<{
@@ -138,6 +139,14 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
                   ? "Đang hiển thị 2.000 giao dịch gần nhất"
                   : `Tổng cộng ${transactions.length} giao dịch`
                 : `${period?.label ?? ""} · ${transactions.filter((t: any) => period && new Date(t.recordedAt).getTime() >= period.from.getTime()).length} giao dịch`}</>}
+        actions={
+          <Link
+            href="/transactions/trash"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          >
+            <Trash2 size={16} aria-hidden="true" /> Thùng rác
+          </Link>
+        }
       />
 
       {/* Transaction List with filters, search, edit & delete */}

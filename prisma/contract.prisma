@@ -130,6 +130,7 @@ model User {
   cashFlowSources CashFlowSource[]
   cardInstallments CardInstallment[]
   subscriptions Subscription[]
+  trashItems   TrashItem[]
 
   @@map("User")
 }
@@ -203,7 +204,7 @@ model Transaction {
 
   // Hai vế của cùng một lần chuyển khoản nội bộ dùng chung mã này (null = giao dịch thường / chuyển khoản một vế)
   transferGroupId String?
-  // Thùng rác (xóa mềm) — CHƯA dùng: chỉ được ghi khi mọi truy vấn đã lọc deletedAt IS NULL
+  // KHÔNG dùng: thùng rác lưu ở bảng TrashItem (bản code cũ dùng chung DB không biết lọc cột này). Giữ cột để khỏi phải DROP.
   deletedAt DateTime?
 
   userId String
@@ -423,6 +424,25 @@ model Subscription {
   @@index([userId, status])
   @@index([userId, nextBillingDate])
   @@map("Subscription")
+}
+
+// Thùng rác: giao dịch đã xóa, giữ TRASH_DAYS ngày (src/lib/trash.ts). Giao dịch thật sự rời bảng Transaction
+// nên mọi phép tính số dư / báo cáo không cần biết tới thùng rác.
+model TrashItem {
+  id          String   @id @default(cuid(2))
+  batchId     String   // Một lần bấm xóa (nút Hoàn tác khôi phục cả lô)
+  groupId     String   // Đơn vị khôi phục: 1 giao dịch, hoặc cả 2 vế của chuyển khoản
+  payload     String   // JSON: bản chụp giao dịch và các hiệu ứng phụ đã hoàn tác
+  evidenceUrl String?  // Ảnh chứng từ đi theo giao dịch, chỉ dọn khi xóa vĩnh viễn
+  deletedAt   DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deletedAt])
+  @@index([userId, groupId])
+  @@index([userId, batchId])
+  @@map("TrashItem")
 }
 
 // Cấu hình hệ thống (src/lib/system-settings.ts) — bảng tự quản lý bằng SQL thô, khai báo để Prisma

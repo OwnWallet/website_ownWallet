@@ -56,6 +56,10 @@
       "model": "Transaction",
       "namespace": "public"
     },
+    "TrashItem": {
+      "model": "TrashItem",
+      "namespace": "public"
+    },
     "User": {
       "model": "User",
       "namespace": "public"
@@ -2416,6 +2420,103 @@
               "table": "Transaction"
             }
           },
+          "TrashItem": {
+            "fields": {
+              "batchId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "deletedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "evidenceUrl": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "groupId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "payload": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "user": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "batchId": {
+                  "column": "batchId"
+                },
+                "deletedAt": {
+                  "column": "deletedAt"
+                },
+                "evidenceUrl": {
+                  "column": "evidenceUrl"
+                },
+                "groupId": {
+                  "column": "groupId"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "payload": {
+                  "column": "payload"
+                },
+                "userId": {
+                  "column": "userId"
+                }
+              },
+              "namespaceId": "public",
+              "table": "TrashItem"
+            }
+          },
           "User": {
             "fields": {
               "createdAt": {
@@ -2608,6 +2709,21 @@
                 },
                 "to": {
                   "model": "Transaction",
+                  "namespace": "public"
+                }
+              },
+              "trashItems": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "TrashItem",
                   "namespace": "public"
                 }
               },
@@ -4751,6 +4867,111 @@
               },
               "uniques": []
             },
+            "TrashItem": {
+              "columns": {
+                "batchId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "deletedAt": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamptz",
+                  "nullable": false
+                },
+                "evidenceUrl": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "groupId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "payload": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "userId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "TrashItem"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "User"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "userId",
+                    "batchId"
+                  ],
+                  "name": "TrashItem_userId_batchId_idx_05774d39",
+                  "prefix": "TrashItem_userId_batchId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    "deletedAt"
+                  ],
+                  "name": "TrashItem_userId_deletedAt_idx_88e5d6f2",
+                  "prefix": "TrashItem_userId_deletedAt_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    "groupId"
+                  ],
+                  "name": "TrashItem_userId_groupId_idx_231db15f",
+                  "prefix": "TrashItem_userId_groupId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "TrashItem_userId_idx_a489d58a",
+                  "prefix": "TrashItem_userId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
             "User": {
               "columns": {
                 "createdAt": {
@@ -5094,10 +5315,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "3bdacbe4daed9c5484ad496f5951b9a70895048f0cdf6cdd256d6be46ef1993e"
+    "storageHash": "3201f4b098014b401881018df84c12189daa925fa3941d5ddd7c80a0cc68ecf6"
   },
   "execution": {
-    "executionHash": "563b5b651461b7b4866dd9bd74286606dfd4e3481617083f54713b54e125676b",
+    "executionHash": "28ab227d404a6ba29c810958f334ed4d39f0d42f300ebe65337245f314e58d10",
     "mutations": {
       "defaults": [
         {
@@ -5324,6 +5545,17 @@
             "column": "updatedAt",
             "namespace": "public",
             "table": "Transaction"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "cuid2",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "id",
+            "namespace": "public",
+            "table": "TrashItem"
           }
         },
         {

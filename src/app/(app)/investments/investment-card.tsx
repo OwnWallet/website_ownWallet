@@ -506,7 +506,7 @@ export function InvestmentCard({
                   toast.error(String((res as any).error));
                 } else {
                   const removed = (res as any).txRemoved ?? 0;
-                  toast.success(`Đã xóa tài sản "${inv.name}"${removed ? ` và ${removed} giao dịch ví` : ""}`);
+                  toast.success(`Đã xóa tài sản "${inv.name}"${removed ? `. ${removed} giao dịch ví đã chuyển vào Thùng rác` : ""}`);
                 }
                 setShowDeleteConfirm(false);
               }}

@@ -185,10 +185,17 @@ export async function applyDebtSync(t: any, input: ApplyDebtSyncInput): Promise<
   return { debtId: newDebt.id, action: "CREATE" };
 }
 
+/** Những gì reverseDebtLogsForTx đã gỡ, đủ để dựng lại khi khôi phục giao dịch */
+export type DebtUndo =
+  | { kind: "debt"; debt: any; logs: any[] } // cả khoản nợ bị xóa theo giao dịch
+  // khoản nợ còn, chỉ gỡ 1 dòng lịch sử; before/after = [amount, paidAmount] của khoản nợ trước và sau khi gỡ
+  | { kind: "log"; log: any; before: [number, number]; after: [number, number] };
+
 /**
  * Hoàn tác toàn bộ ảnh hưởng của một giao dịch lên Sổ nợ (khi xóa giao dịch).
  */
-export async function reverseDebtLogsForTx(t: any, txId: string, userId: string) {
+export async function reverseDebtLogsForTx(t: any, txId: string, userId: string): Promise<DebtUndo[]> {
+  const undo: DebtUndo[] = [];
   const linkedLogs = await t.orm.public.DebtLog.where({ txId }).all();
   const escapedId = txId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -211,6 +218,7 @@ export async function reverseDebtLogsForTx(t: any, txId: string, userId: string)
       (log.type === "INIT" && updatedAmount <= 0 && updatedPaid <= 0) ||
       (log.type === "PAYMENT" && Number(debt.amount) === logAmt && updatedPaid <= 0 && debt.status === "PAID" && (await isOnlyLog(t, debt.id, log.id)))
     ) {
+      undo.push({ kind: "debt", debt, logs: await t.orm.public.DebtLog.where({ debtId: debt.id }).all() });
       await t.orm.public.DebtLog.where({ debtId: debt.id }).deleteAndCount();
       await t.orm.public.Debt.where({ id: debt.id, userId }).delete();
       continue;
@@ -228,7 +236,55 @@ export async function reverseDebtLogsForTx(t: any, txId: string, userId: string)
       note: updatedNote || null,
     });
     await t.orm.public.DebtLog.where({ id: log.id }).delete();
+    undo.push({
+      kind: "log",
+      log,
+      before: [Number(debt.amount), Number(debt.paidAmount || 0)],
+      after: [updatedAmount, updatedPaid],
+    });
   }
+  return undo;
+}
+
+/** Dựng lại phần Sổ nợ đã gỡ. Trả về false nếu có khoản nợ không còn để gắn lại. */
+export async function reapplyDebtUndo(t: any, undo: DebtUndo[], userId: string): Promise<boolean> {
+  let complete = true;
+  // Ngược thứ tự lúc gỡ: khoản nợ bị xóa sau cùng phải được dựng lại trước
+  for (const u of [...undo].reverse()) {
+    if (u.kind === "debt") {
+      const { updatedAt: _updatedAt, ...debt } = u.debt;
+      await t.orm.public.Debt.create({ ...debt, userId });
+      for (const log of u.logs) await t.orm.public.DebtLog.create({ ...log, debtId: debt.id });
+      continue;
+    }
+    const debt = await lockOwnedRow<any>(t.orm.public.Debt, u.log.debtId, userId);
+    if (!debt) {
+      complete = false;
+      continue;
+    }
+    let amount = Number(debt.amount);
+    let paid = Number(debt.paidAmount || 0);
+    let logAmount = Number(u.log.amount || 0);
+    if (amount === u.after[0] && paid === u.after[1]) {
+      // Khoản nợ chưa đổi gì từ lúc xóa → trả về đúng trạng thái cũ
+      [amount, paid] = u.before;
+    } else if (u.log.type === "PAYMENT") {
+      // Khoản nợ có thể đã được trả bằng cách khác trong lúc giao dịch nằm ở thùng rác
+      const applied = Math.min(logAmount, Math.max(0, subMoney(amount, paid)));
+      if (applied < logAmount) complete = false;
+      logAmount = applied;
+      paid = addMoney(paid, applied);
+    } else if (u.log.type === "TOPUP" || u.log.type === "INIT") {
+      amount = addMoney(amount, logAmount);
+    }
+    await t.orm.public.Debt.where({ id: debt.id, userId }).update({
+      amount: String(amount),
+      paidAmount: String(paid),
+      status: computeDebtStatus(amount, paid),
+    });
+    await t.orm.public.DebtLog.create({ ...u.log, amount: u.log.amount == null ? null : String(logAmount) });
+  }
+  return complete;
 }
 
 async function isOnlyLog(t: any, debtId: string, logId: string): Promise<boolean> {

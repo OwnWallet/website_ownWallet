@@ -1,15 +1,20 @@
 // Hiệu ứng phụ khi sửa/xóa giao dịch (mục tiêu, sổ nợ, trả góp, chuyển khoản, đầu tư).
 // Server-only — KHÔNG phải server action: người gọi phải tự xác thực userId và mở db.transaction.
-import { reverseDebtLogsForTx } from "@/lib/debt-sync-db";
+import { reapplyDebtUndo, reverseDebtLogsForTx } from "@/lib/debt-sync-db";
 import { findTransferCounterpart, isTransfer } from "@/lib/finance";
-import { addMoney } from "@/lib/money";
+import { addMoney, subMoney } from "@/lib/money";
 import { ActionError, lockOwnedRow, updateWithRetry } from "@/lib/optimistic-update";
+import { packTrash, type TrashPayload, type TrashTarget } from "@/lib/trash";
 
-/** Cộng/trừ Goal.savedAmount an toàn khi có request đồng thời; không để âm */
-export async function adjustGoalSaved(t: any, goalId: string, userId: string, delta: number) {
-  await updateWithRetry(t.orm.public.Goal, { id: goalId, userId }, "savedAmount", (g: any) => ({
+/**
+ * Cộng/trừ Goal.savedAmount an toàn khi có request đồng thời; không để âm.
+ * @returns mức thay đổi thực tế (khác delta khi bị chặn ở 0), null nếu mục tiêu không còn
+ */
+export async function adjustGoalSaved(t: any, goalId: string, userId: string, delta: number): Promise<number | null> {
+  const res = await updateWithRetry<any, { savedAmount: string }>(t.orm.public.Goal, { id: goalId, userId }, "savedAmount", (g: any) => ({
     savedAmount: String(Math.max(0, addMoney(g.savedAmount ?? 0, delta))),
   }));
+  return res ? subMoney(res.patch.savedAmount, res.before.savedAmount ?? 0) : null;
 }
 
 /**
@@ -33,16 +38,11 @@ export async function findCounterpartTx(t: any, tx: any, userId: string): Promis
 }
 
 /**
- * Xóa 1 giao dịch kèm các hiệu ứng phụ (mục tiêu, sổ nợ, trả góp thẻ) — dùng trong transaction.
- * @param removedEvidence nhận ảnh chứng từ của giao dịch đã xóa — người gọi dọn bằng deleteEvidence SAU khi commit
+ * Chuyển 1 giao dịch vào thùng rác và hoàn tác các hiệu ứng phụ (mục tiêu, sổ nợ, trả góp thẻ, đầu tư) —
+ * dùng trong transaction. Ảnh chứng từ đi theo vào thùng rác, chỉ dọn khi xóa vĩnh viễn.
  * @returns false nếu giao dịch đã bị request khác xóa trước (không hoàn tác hiệu ứng phụ lần 2)
  */
-export async function deleteTxWithEffects(
-  t: any,
-  txId: string,
-  userId: string,
-  removedEvidence: (string | null)[]
-): Promise<boolean> {
+export async function trashTxWithEffects(t: any, txId: string, userId: string, target: TrashTarget): Promise<boolean> {
   const tx = await lockOwnedRow<any>(t.orm.public.Transaction, txId, userId);
   if (!tx) return false;
 
@@ -60,11 +60,90 @@ export async function deleteTxWithEffects(
     await t.orm.public.CardInstallment.where({ id: feeOf.id, userId }).update({ feeTransactionId: null, feeAmount: "0" });
   }
 
+  const category = await t.orm.public.Category.where({ id: tx.categoryId, userId }).first();
+  const wallet = tx.walletId ? await t.orm.public.Wallet.select("id", "name").where({ id: tx.walletId, userId }).first() : null;
+
   await t.orm.public.Transaction.where({ id: tx.id, userId }).delete();
-  if (tx.goalId) await adjustGoalSaved(t, tx.goalId, userId, -Number(tx.amount));
-  await reverseDebtLogsForTx(t, tx.id, userId);
+  const goalDelta = tx.goalId ? await adjustGoalSaved(t, tx.goalId, userId, -Number(tx.amount)) : null;
+  const debtUndo = await reverseDebtLogsForTx(t, tx.id, userId);
   // Nhật ký đầu tư vẫn giữ, chỉ gỡ liên kết tới giao dịch ví vừa xóa
-  await t.orm.public.InvestLog.where({ txId: tx.id }).updateAndCount({ txId: null });
-  removedEvidence.push(tx.evidenceUrl ?? null);
+  const investLogs = (await t.orm.public.InvestLog.select("id").where({ txId: tx.id }).all()) as { id: string }[];
+  if (investLogs.length > 0) await t.orm.public.InvestLog.where({ txId: tx.id }).updateAndCount({ txId: null });
+
+  const { evidenceUrl, updatedAt: _updatedAt, ...txRow } = tx;
+  const payload: TrashPayload = {
+    v: 1,
+    seq: target.batch.seq++,
+    tx: txRow,
+    category: category ? { name: category.name, type: category.type, color: category.color, icon: category.icon ?? null } : null,
+    walletName: wallet?.name ?? null,
+    goalDelta,
+    debtUndo,
+    investLogIds: investLogs.map((l) => l.id),
+    installmentFee: feeOf ? { id: feeOf.id, feeAmount: String(feeOf.feeAmount) } : null,
+  };
+  await t.orm.public.TrashItem.create({
+    batchId: target.batch.id,
+    groupId: target.groupId,
+    payload: packTrash(payload),
+    evidenceUrl: evidenceUrl ?? null,
+    userId,
+  });
   return true;
+}
+
+/**
+ * Dựng lại 1 giao dịch từ thùng rác (cùng id) và các hiệu ứng phụ — dùng trong transaction, sau khi đã lấy mục ra khỏi thùng rác.
+ * @returns những phần không gắn lại được vì dữ liệu liên quan đã bị xóa / thay đổi
+ */
+export async function restoreTxWithEffects(t: any, payload: TrashPayload, evidenceUrl: string | null, userId: string): Promise<string[]> {
+  const warnings: string[] = [];
+  const row = payload.tx;
+
+  let categoryId: string = row.categoryId;
+  if (!(await t.orm.public.Category.select("id").where({ id: categoryId, userId }).first())) {
+    if (!payload.category) throw new ActionError("Danh mục của giao dịch này không còn, không thể khôi phục.");
+    // Danh mục đã bị xóa → dùng lại danh mục cùng tên, hoặc tạo lại
+    const category = await t.orm.public.Category.upsert({
+      create: { ...payload.category, userId },
+      update: {},
+      conflictOn: { userId, name: payload.category.name },
+    });
+    categoryId = category.id;
+  }
+
+  let walletId: string | null = row.walletId ?? null;
+  if (walletId && !(await t.orm.public.Wallet.select("id").where({ id: walletId, userId }).first())) {
+    walletId = null;
+    warnings.push(`ví "${payload.walletName ?? ""}" đã bị xóa`);
+  }
+
+  let goalId: string | null = row.goalId ?? null;
+  if (goalId) {
+    // Trả lại đúng phần đã trừ khi xóa
+    const applied = await adjustGoalSaved(t, goalId, userId, -(payload.goalDelta ?? 0));
+    if (applied === null) {
+      goalId = null;
+      warnings.push("mục tiêu đã bị xóa");
+    }
+  }
+
+  await t.orm.public.Transaction.create({ ...row, categoryId, walletId, goalId, evidenceUrl, userId });
+
+  if (!(await reapplyDebtUndo(t, payload.debtUndo, userId))) warnings.push("khoản nợ liên quan đã thay đổi");
+
+  for (const id of payload.investLogIds) {
+    const log = await t.orm.public.InvestLog.select("id", "investmentId").where({ id, txId: null }).first();
+    const owned = log && (await t.orm.public.Investment.select("id").where({ id: log.investmentId, userId }).first());
+    if (owned) await t.orm.public.InvestLog.where({ id, txId: null }).updateAndCount({ txId: row.id });
+  }
+
+  if (payload.installmentFee) {
+    const { id, feeAmount } = payload.installmentFee;
+    const linked = await t.orm.public.CardInstallment
+      .where({ id, userId, feeTransactionId: null })
+      .updateAndCount({ feeTransactionId: row.id, feeAmount });
+    if (linked === 0) warnings.push("khoản trả góp đã bị xóa");
+  }
+  return warnings;
 }
