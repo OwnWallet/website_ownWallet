@@ -201,9 +201,15 @@ model Transaction {
   walletId String?
   wallet   Wallet? @relation(fields: [walletId], references: [id])
 
+  // Hai vế của cùng một lần chuyển khoản nội bộ dùng chung mã này (null = giao dịch thường / chuyển khoản một vế)
+  transferGroupId String?
+  // Thùng rác (xóa mềm) — CHƯA dùng: chỉ được ghi khi mọi truy vấn đã lọc deletedAt IS NULL
+  deletedAt DateTime?
+
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([transferGroupId])
   @@index([userId, recordedAt])
   @@index([userId, categoryId])
   @@index([userId, type])
@@ -256,12 +262,17 @@ model InvestLog {
   action     InvestAction
   quantity   Decimal
   price      Decimal
+  feeAmount   Decimal?   // Phí giao dịch
+  taxAmount   Decimal?   // Thuế (bán)
+  realizedPnl Decimal?   // Lãi/lỗ đã chốt của lệnh BÁN theo giá vốn bình quân tại thời điểm bán
+  txId       String?      // ID Transaction ví liên kết (nếu có)
   recordedAt DateTime
   createdAt  DateTime     @default(now())
 
   investmentId String
   investment   Investment @relation(fields: [investmentId], references: [id], onDelete: Cascade)
 
+  @@index([txId])
   @@map("InvestLog")
 }
 
@@ -373,6 +384,8 @@ model CardInstallment {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, walletId])
+  @@index([transactionId])
+  @@index([feeTransactionId])
   @@map("CardInstallment")
 }
 
@@ -415,9 +428,9 @@ model Subscription {
 // Cấu hình hệ thống (src/lib/system-settings.ts) — bảng tự quản lý bằng SQL thô, khai báo để Prisma
 // không lập kế hoạch DROP (mất API key). Không sinh DDL.
 model SystemSetting {
-  key       String    @id
+  key       VarChar(255) @id // khớp bảng do system-settings.ts tạo; sai kiểu sẽ làm `db update` thất bại
   value     String
-  updatedAt DateTime? @default(now())
+  updatedAt DateTime?    @default(now())
 
   @@control(tolerated)
   @@map("SystemSetting")

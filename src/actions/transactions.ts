@@ -8,9 +8,10 @@ import { toInstant } from "@/lib/utils";
 import { isDebtCategory, analyzeDebtTransaction } from "@/lib/debt-sync";
 import { formatTransactionNote } from "@/lib/constants";
 import { applyDebtSync, reverseDebtLogsForTx, updateDebtLogsForTxEdit } from "@/lib/debt-sync-db";
-import { isTransfer, findTransferCounterpart, TRANSFER_PREFIX } from "@/lib/finance";
-import { addMoney, subMoney } from "@/lib/money";
-import { updateWithRetry, lockOwnedRow, ActionError, safeErrorMessage } from "@/lib/optimistic-update";
+import { instantMs, isTransfer, TRANSFER_PREFIX } from "@/lib/finance";
+import { subMoney } from "@/lib/money";
+import { lockOwnedRow, ActionError, safeErrorMessage } from "@/lib/optimistic-update";
+import { adjustGoalSaved, deleteTxWithEffects, findCounterpartTx } from "@/lib/tx-effects";
 
 async function getUserId(): Promise<string> {
   const session = await auth();
@@ -19,55 +20,6 @@ async function getUserId(): Promise<string> {
 }
 
 const DEBT_SYNCED_MARK = "[Đã vào sổ nợ]";
-
-/** Cộng/trừ Goal.savedAmount an toàn khi có request đồng thời; không để âm */
-async function adjustGoalSaved(t: any, goalId: string, userId: string, delta: number) {
-  await updateWithRetry(t.orm.public.Goal, { id: goalId, userId }, "savedAmount", (g: any) => ({
-    savedAmount: String(Math.max(0, addMoney(g.savedAmount ?? 0, delta))),
-  }));
-}
-
-/**
- * Vế đối ứng của giao dịch chuyển khoản nội bộ (cùng thời điểm, cùng số tiền, ngược chiều, khác ví).
- * null nếu không phải chuyển khoản hoặc là chuyển khoản một vế (VD import sao kê).
- */
-async function findCounterpartTx(t: any, tx: any, userId: string): Promise<any | null> {
-  if (!isTransfer(tx) || !tx.recordedAt) return null;
-  const candidates = (await t.orm.public.Transaction
-    .where({ userId })
-    .where((r: any) => r.recordedAt.gte(tx.recordedAt))
-    .where((r: any) => r.recordedAt.lte(tx.recordedAt))
-    .all()) as any[];
-  return findTransferCounterpart(tx, candidates);
-}
-
-/**
- * Xóa 1 giao dịch kèm các hiệu ứng phụ (mục tiêu, sổ nợ, trả góp thẻ) — dùng trong transaction.
- * @returns false nếu giao dịch đã bị request khác xóa trước (không hoàn tác hiệu ứng phụ lần 2)
- */
-async function deleteTxWithEffects(t: any, txId: string, userId: string): Promise<boolean> {
-  const tx = await lockOwnedRow<any>(t.orm.public.Transaction, txId, userId);
-  if (!tx) return false;
-
-  // Giao dịch gốc đã chuyển đổi trả góp: xóa sẽ làm sai sao kê thẻ (gốc trả góp vẫn được tính)
-  const installment = await t.orm.public.CardInstallment.where({ userId, transactionId: tx.id }).first();
-  if (installment) {
-    throw new ActionError(
-      `Giao dịch này đã được chuyển đổi trả góp ("${installment.name}"). Hãy xóa khoản trả góp ở trang Ví trước.`
-    );
-  }
-  // Giao dịch phí chuyển đổi: gỡ liên kết và bỏ phí khỏi lịch trả góp — dư nợ thẻ đã giảm đúng bằng phí,
-  // giữ feeAmount sẽ làm số tiền sao kê bị tính thiếu
-  const feeOf = await t.orm.public.CardInstallment.where({ userId, feeTransactionId: tx.id }).first();
-  if (feeOf) {
-    await t.orm.public.CardInstallment.where({ id: feeOf.id, userId }).update({ feeTransactionId: null, feeAmount: "0" });
-  }
-
-  await t.orm.public.Transaction.where({ id: tx.id, userId }).delete();
-  if (tx.goalId) await adjustGoalSaved(t, tx.goalId, userId, -Number(tx.amount));
-  await reverseDebtLogsForTx(t, tx.id, userId);
-  return true;
-}
 
 function revalidateAll() {
   revalidatePath("/dashboard");
@@ -302,11 +254,13 @@ export async function updateTransaction(id: string, formData: FormData) {
           walletId: data.walletId || null,
         });
 
-      // Vế đối ứng của chuyển khoản: đồng bộ số tiền & thời điểm để 2 vế luôn khớp
+      // Vế đối ứng của chuyển khoản: đồng bộ số tiền; thời điểm chỉ đồng bộ khi hai vế vốn cùng lúc
+      // (hai sao kê có thể ghi lệch ngày — không ghi đè ngày thật của ngân hàng bên kia)
       if (counterpart) {
+        const sameTime = instantMs(counterpart.recordedAt) === instantMs(existingTx.recordedAt);
         await t.orm.public.Transaction
           .where({ id: counterpart.id, userId })
-          .update({ amount: String(data.amount), recordedAt: toInstant(data.recordedAt) });
+          .update({ amount: String(data.amount), ...(sameTime ? { recordedAt: toInstant(data.recordedAt) } : {}) });
       }
 
       // Đồng bộ Goal.savedAmount khi thay đổi goalId hoặc thay đổi số tiền (cộng/trừ an toàn đồng thời)

@@ -371,12 +371,16 @@ async function performTransfer(userId: string, input: TransferInput, mode: Trans
     const transferOutCat = await getOrCreateTransferCategory(tx, userId, "EXPENSE");
     const transferInCat = await getOrCreateTransferCategory(tx, userId, "INCOME");
 
+    // Hai vế dùng chung mã nhóm để sửa/xóa luôn đi theo cặp
+    const transferGroupId = crypto.randomUUID();
+
     // 1. Ghi giảm Ví nguồn (EXPENSE)
     await tx.orm.public.Transaction.create({
       amount: String(amount),
       type: "EXPENSE",
       categoryId: transferOutCat.id,
       note: outNote,
+      transferGroupId,
       walletId: fromWallet.id,
       userId,
       recordedAt: recordedInstant,
@@ -388,6 +392,7 @@ async function performTransfer(userId: string, input: TransferInput, mode: Trans
       type: "INCOME",
       categoryId: transferInCat.id,
       note: inNote,
+      transferGroupId,
       walletId: toWallet.id,
       userId,
       recordedAt: recordedInstant,

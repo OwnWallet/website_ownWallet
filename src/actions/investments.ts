@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { toCents, fromCents } from "@/lib/money";
 import { toInstant } from "@/lib/utils";
 import { ActionError, lockOwnedRow, safeErrorMessage } from "@/lib/optimistic-update";
+import { deleteTxWithEffects } from "@/lib/tx-effects";
 import {
   InvestmentSchema,
   UpdatePriceSchema,
@@ -64,16 +65,7 @@ export async function createInvestment(formData: FormData) {
       userId,
     });
 
-    // Ghi nhận InvestLog khởi tạo (BUY)
-    if (created?.id) {
-      await tx.orm.public.InvestLog.create({
-        action: "BUY",
-        quantity: String(invData.quantity),
-        price: String(invData.buyPrice),
-        recordedAt: boughtInstant,
-        investmentId: created.id,
-      });
-    }
+    let walletTxId: string | null = null;
 
     // Nếu người dùng chọn Ví nguồn để trích tiền mua đầu tư
     if (walletId) {
@@ -85,7 +77,7 @@ export async function createInvestment(formData: FormData) {
         const category = await getOrCreateInvestCategory(tx, userId);
 
         if (category) {
-          await tx.orm.public.Transaction.create({
+          const walletTx = await tx.orm.public.Transaction.create({
             amount: String(totalAmount),
             type: "EXPENSE",
             categoryId: category.id,
@@ -94,8 +86,21 @@ export async function createInvestment(formData: FormData) {
             userId,
             recordedAt: boughtInstant,
           });
+          walletTxId = walletTx.id;
         }
       }
+    }
+
+    // Ghi nhận InvestLog khởi tạo (BUY)
+    if (created?.id) {
+      await tx.orm.public.InvestLog.create({
+        action: "BUY",
+        quantity: String(invData.quantity),
+        price: String(invData.buyPrice),
+        recordedAt: boughtInstant,
+        investmentId: created.id,
+        txId: walletTxId,
+      });
     }
   });
 
@@ -143,7 +148,12 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
         throw new ActionError(`Số lượng bán (${tradeQty}) vượt quá số lượng đang có (${currentQty})`);
       }
 
+      let walletTxId: string | null = null;
+      let realizedPnl: number | null = null;
+
       if (parsed.data.action === "SELL") {
+        // Lãi/lỗ đã chốt theo giá vốn bình quân tại thời điểm bán (giá vốn có thể đổi ở lần mua sau)
+        realizedPnl = roundMoney(tradeQty * (parsed.data.price - Number(investment.buyPrice)));
         newQty = Math.max(0, cleanQty(currentQty - tradeQty));
 
         // Cập nhật số lượng còn lại của khoản đầu tư
@@ -164,7 +174,7 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
             const category = await getOrCreateInvestCategory(tx, userId);
 
             if (category) {
-              await tx.orm.public.Transaction.create({
+              const walletTx = await tx.orm.public.Transaction.create({
                 amount: String(totalAmount),
                 type: "INCOME",
                 categoryId: category.id,
@@ -173,6 +183,7 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
                 userId,
                 recordedAt: toInstant(parsed.data.recordedAt),
               });
+              walletTxId = walletTx.id;
             }
           }
         }
@@ -203,7 +214,7 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
             const category = await getOrCreateInvestCategory(tx, userId);
 
             if (category) {
-              await tx.orm.public.Transaction.create({
+              const walletTx = await tx.orm.public.Transaction.create({
                 amount: String(totalAmount),
                 type: "EXPENSE",
                 categoryId: category.id,
@@ -212,6 +223,7 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
                 userId,
                 recordedAt: toInstant(parsed.data.recordedAt),
               });
+              walletTxId = walletTx.id;
             }
           }
         }
@@ -224,6 +236,8 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
         price: String(parsed.data.price),
         recordedAt: toInstant(parsed.data.recordedAt),
         investmentId,
+        txId: walletTxId,
+        realizedPnl: realizedPnl === null ? null : String(realizedPnl),
       });
     });
   } catch (err) {
@@ -248,16 +262,45 @@ export async function addInvestLog(investmentId: string, formData: FormData) {
 }
 
 
-export async function deleteInvestment(id: string) {
+/**
+ * Xóa 1 khoản đầu tư trong transaction đang mở.
+ * @param removeWalletTx xóa luôn các giao dịch ví đã sinh ra khi mua/bán (hoàn lại số dư ví);
+ *   false = giữ lại, tiền coi như vẫn đã chi/thu
+ */
+async function removeInvestment(t: any, id: string, userId: string, removeWalletTx: boolean): Promise<{ found: boolean; txRemoved: number }> {
+  const inv = await lockOwnedRow<any>(t.orm.public.Investment, id, userId);
+  if (!inv) return { found: false, txRemoved: 0 };
+
+  let txRemoved = 0;
+  if (removeWalletTx) {
+    const logs = (await t.orm.public.InvestLog.select("id", "txId").where({ investmentId: id }).all()) as { txId: string | null }[];
+    for (const txId of new Set(logs.map((l) => l.txId))) {
+      if (txId && (await deleteTxWithEffects(t, txId, userId))) txRemoved++;
+    }
+  }
+  await t.orm.public.CashFlowSource.where({ userId, investmentId: id }).updateAndCount({ investmentId: null });
+  await t.orm.public.Investment.where({ id, userId }).delete();
+  return { found: true, txRemoved };
+}
+
+function revalidateAfterDelete() {
+  for (const p of ["/investments", "/income", "/dashboard", "/wallets", "/transactions", "/reports"]) revalidatePath(p);
+}
+
+export async function deleteInvestment(id: string, options: { removeWalletTx?: boolean } = {}) {
   const userId = await getUserId();
-  await db.transaction(async (t: any) => {
-    await t.orm.public.CashFlowSource.where({ userId, investmentId: id }).updateAndCount({ investmentId: null });
-    await t.orm.public.Investment.where({ id, userId }).delete();
-  });
-  revalidatePath("/investments");
-  revalidatePath("/income");
-  revalidatePath("/dashboard");
-  return { success: true };
+  let txRemoved = 0;
+  try {
+    await db.transaction(async (t: any) => {
+      const res = await removeInvestment(t, id, userId, options.removeWalletTx === true);
+      if (!res.found) throw new ActionError("Không tìm thấy khoản đầu tư");
+      txRemoved = res.txRemoved;
+    });
+  } catch (err) {
+    return { error: safeErrorMessage(err, "Không thể xóa khoản đầu tư") };
+  }
+  revalidateAfterDelete();
+  return { success: true as const, txRemoved };
 }
 
 export async function deleteInvestments(ids: string[]) {
@@ -266,18 +309,11 @@ export async function deleteInvestments(ids: string[]) {
 
   let count = 0;
   await db.transaction(async (t: any) => {
-    for (const id of ids) {
-      const inv = await t.orm.public.Investment.where({ id, userId }).first();
-      if (!inv) continue;
-      await t.orm.public.CashFlowSource.where({ userId, investmentId: id }).updateAndCount({ investmentId: null });
-      await t.orm.public.Investment.where({ id, userId }).delete();
-      count++;
+    for (const id of new Set(ids)) {
+      if ((await removeInvestment(t, id, userId, false)).found) count++;
     }
   });
 
-  revalidatePath("/investments");
-  revalidatePath("/income");
-  revalidatePath("/dashboard");
+  revalidateAfterDelete();
   return { success: true, count };
 }
-

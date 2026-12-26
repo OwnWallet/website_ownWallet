@@ -8,7 +8,7 @@ import { ConfirmImportSchema } from "@/schemas/ai-import";
 import { revalidatePath } from "next/cache";
 import { collectCorrections } from "@/lib/category-rules";
 import { upsertCategoryRules, reinforceCategoryRules } from "@/lib/category-rules-db";
-import { TRANSFER_CATEGORY_NAME, TRANSFER_PREFIX } from "@/lib/finance";
+import { isTransfer, TRANSFER_CATEGORY_NAME, TRANSFER_PREFIX } from "@/lib/finance";
 import { getOrCreateTransferCategory } from "@/lib/transfer-category";
 import { formatTransactionNote } from "@/lib/constants";
 import { ActionError, lockUser, safeErrorMessage } from "@/lib/optimistic-update";
@@ -199,6 +199,7 @@ export async function confirmAiImport(
           userId,
           // Ảnh hóa đơn chỉ gắn vào vế chính (vế đối ứng của chuyển khoản không nhân đôi ảnh)
           evidenceUrl: t.evidenceUrl || null,
+          transferGroupId: null as string | null,
         };
       });
 
@@ -207,20 +208,22 @@ export async function confirmAiImport(
       // (tiền mất mà nợ vẫn còn). Tạo thêm vế ngược chiều trên tài khoản đối ứng — trừ khi vế đó đã có sẵn
       // (VD đã import sao kê thẻ hoặc đã ghi "Thanh toán thẻ" trước đó) để không ghi nhận hai lần.
       const mirrorData: typeof transactionData = [];
-      const mirrorRows = transactions.filter((t) => t.isTransfer && t.counterpartWalletId);
+      const mirrorRows = transactions
+        .map((t, index) => ({ t, row: transactionData[index] }))
+        .filter(({ t }) => t.isTransfer && t.counterpartWalletId);
       if (mirrorRows.length > 0) {
-        const times = mirrorRows.map((t) => Date.parse(t.recordedAt));
+        const times = mirrorRows.map(({ t }) => Date.parse(t.recordedAt));
         const fromInstant = toInstant(new Date(Math.min(...times) - MIRROR_MATCH_WINDOW_MS));
         const toInstantEnd = toInstant(new Date(Math.max(...times) + MIRROR_MATCH_WINDOW_MS));
         const nearby = (await tx.orm.public.Transaction
-          .select("id", "walletId", "type", "amount", "recordedAt")
+          .select("id", "walletId", "type", "amount", "recordedAt", "note", "transferGroupId")
           .where((t: any) => t.userId.eq(userId))
           .where((t: any) => t.recordedAt.gte(fromInstant))
           .where((t: any) => t.recordedAt.lte(toInstantEnd))
           .all()) as any[];
         const used = new Set<string>();
 
-        for (const t of mirrorRows) {
+        for (const { t, row } of mirrorRows) {
           const cpId = t.counterpartWalletId as string;
           const mirrorType = t.type === "INCOME" ? "EXPENSE" : "INCOME";
           const cents = toCents(t.amount);
@@ -236,11 +239,20 @@ export async function confirmAiImport(
           if (existing) {
             used.add(existing.id);
             counterpartMatched++;
+            // Ghép cặp với vế có sẵn — trừ khi vế đó đã thuộc cặp khác hoặc không được ghi là chuyển khoản
+            if (!existing.transferGroupId && isTransfer(existing)) {
+              const groupId = crypto.randomUUID();
+              const linked = await tx.orm.public.Transaction
+                .where({ id: existing.id, userId, transferGroupId: null })
+                .updateAndCount({ transferGroupId: groupId });
+              if (linked === 1) row.transferGroupId = groupId;
+            }
             continue;
           }
           const baseNote = (t.note ?? "").trim().replace(/^\[TRANSFER\]\s*/, "");
           const mirrorTag = (t.tag ?? "").replace(/[[\]]/g, "").trim();
           const direction = mirrorType === "INCOME" ? `Nhận từ ${sourceWalletName}` : `Chuyển sang ${sourceWalletName}`;
+          row.transferGroupId = crypto.randomUUID();
           mirrorData.push({
             amount: String(t.amount),
             type: mirrorType,
@@ -254,6 +266,7 @@ export async function confirmAiImport(
             walletId: cpId,
             userId,
             evidenceUrl: null,
+            transferGroupId: row.transferGroupId,
           });
         }
       }

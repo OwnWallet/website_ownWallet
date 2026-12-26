@@ -70,6 +70,10 @@ export type InvestLog = {
   action: InvestAction;
   quantity: number;
   price: number;
+  feeAmount: number | null;
+  taxAmount: number | null;
+  realizedPnl: number | null;
+  txId: string | null;
   recordedAt: Date;
   createdAt: Date;
   investmentId: string;

@@ -47,7 +47,7 @@ type TransferSide = {
   recordedAt?: unknown;
 };
 
-function instantMs(value: unknown): number | null {
+export function instantMs(value: unknown): number | null {
   if (value == null) return null;
   if (value instanceof Date) return value.getTime();
   const v = value as { epochMilliseconds?: number; toString?: () => string };
