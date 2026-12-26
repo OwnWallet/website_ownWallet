@@ -1,7 +1,7 @@
 import { formatCurrency, formatDate, toInstant } from "@/lib/utils";
 import { extractSyncedTxIds } from "@/lib/debt-sync";
 import { addMoney, subMoney } from "@/lib/money";
-import { updateWithRetry } from "@/lib/optimistic-update";
+import { ActionError, lockOwnedRow, updateWithRetry } from "@/lib/optimistic-update";
 
 /**
  * Các thao tác Sổ nợ dùng chung cho Server Actions (chạy bên trong db.transaction).
@@ -100,7 +100,7 @@ export async function applyDebtSync(t: any, input: ApplyDebtSyncInput): Promise<
     if (target) {
       // Tính trên dữ liệu mới nhất, an toàn khi có request đồng thời
       let applied = 0;
-      await updateWithRetry(t.orm.public.Debt, { id: target.id, userId }, "paidAmount", (current: any) => {
+      await updateWithRetry(t.orm.public.Debt, { id: target.id, userId }, ["amount", "paidAmount"], (current: any) => {
         const total = Number(current.amount);
         const oldPaid = Number(current.paidAmount || 0);
         applied = Math.min(amount, Math.max(0, subMoney(total, oldPaid)));
@@ -146,9 +146,9 @@ export async function applyDebtSync(t: any, input: ApplyDebtSyncInput): Promise<
   if (input.mode === "MERGE") {
     const target = await findTargetDebt(t, userId, input.targetDebtId, direction);
     if (!target) {
-      throw new Error("Khoản nợ cần gộp không tồn tại hoặc khác chiều nợ");
+      throw new ActionError("Khoản nợ cần gộp không tồn tại hoặc khác chiều nợ");
     }
-    await updateWithRetry(t.orm.public.Debt, { id: target.id, userId }, "amount", (current: any) => {
+    await updateWithRetry(t.orm.public.Debt, { id: target.id, userId }, ["amount", "paidAmount"], (current: any) => {
       const newAmount = addMoney(current.amount, amount);
       return { amount: String(newAmount), status: computeDebtStatus(newAmount, Number(current.paidAmount || 0)) };
     });
@@ -193,40 +193,40 @@ export async function reverseDebtLogsForTx(t: any, txId: string, userId: string)
   const escapedId = txId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
   for (const log of linkedLogs) {
-    const debt = await t.orm.public.Debt.where({ id: log.debtId, userId }).first();
-    if (debt) {
-      const logAmt = Number(log.amount || 0);
-      let updatedAmount = Number(debt.amount);
-      let updatedPaid = Number(debt.paidAmount || 0);
+    const debt = await lockOwnedRow<any>(t.orm.public.Debt, log.debtId, userId);
+    // DebtLog không có userId → không bao giờ đụng tới log thuộc khoản nợ của người khác
+    if (!debt) continue;
+    const logAmt = Number(log.amount || 0);
+    let updatedAmount = Number(debt.amount);
+    let updatedPaid = Number(debt.paidAmount || 0);
 
-      if (log.type === "PAYMENT") {
-        updatedPaid = Math.max(0, updatedPaid - logAmt);
-      } else if (log.type === "TOPUP" || log.type === "INIT") {
-        updatedAmount = Math.max(0, updatedAmount - logAmt);
-      }
-
-      // Khoản nợ chỉ sinh ra từ giao dịch này → xóa hẳn
-      if (
-        (log.type === "INIT" && updatedAmount <= 0 && updatedPaid <= 0) ||
-        (log.type === "PAYMENT" && Number(debt.amount) === logAmt && updatedPaid <= 0 && debt.status === "PAID" && (await isOnlyLog(t, debt.id, log.id)))
-      ) {
-        await t.orm.public.DebtLog.where({ debtId: debt.id }).delete();
-        await t.orm.public.Debt.where({ id: debt.id, userId }).delete();
-        continue;
-      }
-
-      // Dọn tag cũ (dữ liệu trước khi chuyển sang DebtLog)
-      const updatedNote = debt.note
-        ? debt.note.replace(new RegExp(`\\[tx_id:\\s*${escapedId}\\]`, "g"), "").trim()
-        : debt.note;
-
-      await t.orm.public.Debt.where({ id: debt.id, userId }).update({
-        amount: String(updatedAmount),
-        paidAmount: String(updatedPaid),
-        status: computeDebtStatus(updatedAmount, updatedPaid),
-        note: updatedNote || null,
-      });
+    if (log.type === "PAYMENT") {
+      updatedPaid = Math.max(0, subMoney(updatedPaid, logAmt));
+    } else if (log.type === "TOPUP" || log.type === "INIT") {
+      updatedAmount = Math.max(0, subMoney(updatedAmount, logAmt));
     }
+
+    // Khoản nợ chỉ sinh ra từ giao dịch này → xóa hẳn
+    if (
+      (log.type === "INIT" && updatedAmount <= 0 && updatedPaid <= 0) ||
+      (log.type === "PAYMENT" && Number(debt.amount) === logAmt && updatedPaid <= 0 && debt.status === "PAID" && (await isOnlyLog(t, debt.id, log.id)))
+    ) {
+      await t.orm.public.DebtLog.where({ debtId: debt.id }).deleteAndCount();
+      await t.orm.public.Debt.where({ id: debt.id, userId }).delete();
+      continue;
+    }
+
+    // Dọn tag cũ (dữ liệu trước khi chuyển sang DebtLog)
+    const updatedNote = debt.note
+      ? debt.note.replace(new RegExp(`\\[tx_id:\\s*${escapedId}\\]`, "g"), "").trim()
+      : debt.note;
+
+    await t.orm.public.Debt.where({ id: debt.id, userId }).update({
+      amount: String(updatedAmount),
+      paidAmount: String(updatedPaid),
+      status: computeDebtStatus(updatedAmount, updatedPaid),
+      note: updatedNote || null,
+    });
     await t.orm.public.DebtLog.where({ id: log.id }).delete();
   }
 }
@@ -252,7 +252,7 @@ export async function updateDebtLogsForTxEdit(
   const when = toInstant(newRecordedAt);
 
   for (const log of logs) {
-    const debt = await t.orm.public.Debt.where({ id: log.debtId, userId }).first();
+    const debt = await lockOwnedRow<any>(t.orm.public.Debt, log.debtId, userId);
     if (!debt) continue;
 
     const oldLogAmt = Number(log.amount || 0);
@@ -261,15 +261,15 @@ export async function updateDebtLogsForTxEdit(
     let appliedLogAmt = newAmount;
 
     if (log.type === "PAYMENT") {
-      const basePaid = Math.max(0, paid - oldLogAmt);
+      const basePaid = Math.max(0, subMoney(paid, oldLogAmt));
       // Khoản "đã tất toán" tạo từ chính giao dịch này → số tiền gốc đi theo giao dịch
       if (debt.status === "PAID" && amount === oldLogAmt && basePaid === 0 && (await isOnlyLog(t, debt.id, log.id))) {
         amount = newAmount;
       }
-      appliedLogAmt = Math.min(newAmount, Math.max(0, amount - basePaid));
-      paid = basePaid + appliedLogAmt;
+      appliedLogAmt = Math.min(newAmount, Math.max(0, subMoney(amount, basePaid)));
+      paid = addMoney(basePaid, appliedLogAmt);
     } else if (log.type === "INIT" || log.type === "TOPUP") {
-      amount = Math.max(0, amount - oldLogAmt + newAmount);
+      amount = Math.max(0, addMoney(subMoney(amount, oldLogAmt), newAmount));
     }
 
     await t.orm.public.Debt.where({ id: debt.id, userId }).update({

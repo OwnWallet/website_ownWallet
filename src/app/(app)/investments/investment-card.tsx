@@ -23,6 +23,8 @@ interface InvestLog {
   action: "BUY" | "SELL";
   quantity: string | number | { toString: () => string };
   price: string | number | { toString: () => string };
+  txId?: string | null;
+  realizedPnl?: string | number | { toString: () => string } | null;
   recordedAt: any;
 }
 
@@ -77,6 +79,7 @@ export function InvestmentCard({
   const [activeTab, setActiveTab] = useState<"view" | "price" | "trade" | "logs">("view");
   const [loading, setLoading] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [removeWalletTx, setRemoveWalletTx] = useState(false);
   const [tradeAction, setTradeAction] = useState<"BUY" | "SELL">("SELL");
   const [tradeQty, setTradeQty] = useState<string>("");
   const [tradePrice, setTradePrice] = useState<string>("");
@@ -452,6 +455,12 @@ export function InvestmentCard({
                   </span>
                   <span className="text-foreground min-w-0 truncate">
                     {Number(log.quantity).toLocaleString("vi-VN")} @ {formatCurrency(Number(log.price))}
+                    {log.realizedPnl != null && (
+                      <span className={`ml-1 font-semibold ${Number(log.realizedPnl) >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                        ({Number(log.realizedPnl) >= 0 ? "lãi " : "lỗ "}
+                        {formatCurrency(Math.abs(Number(log.realizedPnl)))})
+                      </span>
+                    )}
                   </span>
                   <span className="text-muted text-[10px] shrink-0">{formatRelativeTime(log.recordedAt)}</span>
                 </div>
@@ -473,16 +482,31 @@ export function InvestmentCard({
               Bạn có chắc chắn muốn xóa &ldquo;{inv.name}&rdquo; khỏi danh mục đầu tư? Hành động này không thể hoàn tác.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <label className="flex items-start gap-2 text-sm cursor-pointer">
+            <input
+              type="checkbox"
+              className="w-4 h-4 mt-0.5 accent-primary cursor-pointer shrink-0"
+              checked={removeWalletTx}
+              onChange={(e) => setRemoveWalletTx(e.target.checked)}
+            />
+            <span>
+              Xóa luôn giao dịch ví khi mua/bán (hoàn lại số dư ví)
+              <span className="block text-xs text-muted">
+                Chỉ áp dụng cho lệnh đã liên kết với ví. Bỏ chọn nếu tiền thực sự đã chi/thu.
+              </span>
+            </span>
+          </label>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => setShowDeleteConfirm(false)}>Hủy bỏ</AlertDialogCancel>
             <AlertDialogAction
               className="bg-rose-600 hover:bg-rose-700 text-white"
               onClick={async () => {
-                const res = await deleteInvestment(inv.id);
+                const res = await deleteInvestment(inv.id, { removeWalletTx });
                 if ((res as any)?.error) {
                   toast.error(String((res as any).error));
                 } else {
-                  toast.success(`Đã xóa tài sản "${inv.name}"`);
+                  const removed = (res as any).txRemoved ?? 0;
+                  toast.success(`Đã xóa tài sản "${inv.name}"${removed ? ` và ${removed} giao dịch ví` : ""}`);
                 }
                 setShowDeleteConfirm(false);
               }}

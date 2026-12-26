@@ -33,7 +33,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'f0c465de0b1b9adf2902ef1259b9b3cdacffe7301873a626cd284940f129671f'>;
+  StorageHashBase<'3bdacbe4daed9c5484ad496f5951b9a70895048f0cdf6cdd256d6be46ef1993e'>;
 export type ExecutionHash =
   ExecutionHashBase<'563b5b651461b7b4866dd9bd74286606dfd4e3481617083f54713b54e125676b'>;
 export type ProfileHash =
@@ -342,6 +342,10 @@ export type FieldOutputTypes = {
       readonly action: 'BUY' | 'SELL';
       readonly quantity: CodecTypes['pg/numeric@1']['output'];
       readonly price: CodecTypes['pg/numeric@1']['output'];
+      readonly feeAmount: CodecTypes['pg/numeric@1']['output'] | null;
+      readonly taxAmount: CodecTypes['pg/numeric@1']['output'] | null;
+      readonly realizedPnl: CodecTypes['pg/numeric@1']['output'] | null;
+      readonly txId: CodecTypes['pg/text@1']['output'] | null;
       readonly recordedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
       readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
       readonly investmentId: CodecTypes['pg/text@1']['output'];
@@ -386,6 +390,11 @@ export type FieldOutputTypes = {
       readonly walletId: CodecTypes['pg/text@1']['output'] | null;
       readonly categoryId: CodecTypes['pg/text@1']['output'] | null;
     };
+    readonly SystemSetting: {
+      readonly key: Varchar<255>;
+      readonly value: CodecTypes['pg/text@1']['output'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
+    };
     readonly Transaction: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly amount: CodecTypes['pg/numeric@1']['output'];
@@ -398,6 +407,8 @@ export type FieldOutputTypes = {
       readonly categoryId: CodecTypes['pg/text@1']['output'];
       readonly goalId: CodecTypes['pg/text@1']['output'] | null;
       readonly walletId: CodecTypes['pg/text@1']['output'] | null;
+      readonly transferGroupId: CodecTypes['pg/text@1']['output'] | null;
+      readonly deletedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
       readonly userId: CodecTypes['pg/text@1']['output'];
     };
     readonly User: {
@@ -532,6 +543,10 @@ export type FieldInputTypes = {
       readonly action: 'BUY' | 'SELL';
       readonly quantity: CodecTypes['pg/numeric@1']['input'];
       readonly price: CodecTypes['pg/numeric@1']['input'];
+      readonly feeAmount: CodecTypes['pg/numeric@1']['input'] | null;
+      readonly taxAmount: CodecTypes['pg/numeric@1']['input'] | null;
+      readonly realizedPnl: CodecTypes['pg/numeric@1']['input'] | null;
+      readonly txId: CodecTypes['pg/text@1']['input'] | null;
       readonly recordedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
       readonly investmentId: CodecTypes['pg/text@1']['input'];
@@ -576,6 +591,11 @@ export type FieldInputTypes = {
       readonly walletId: CodecTypes['pg/text@1']['input'] | null;
       readonly categoryId: CodecTypes['pg/text@1']['input'] | null;
     };
+    readonly SystemSetting: {
+      readonly key: CodecTypes['sql/varchar@1']['input'];
+      readonly value: CodecTypes['pg/text@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
+    };
     readonly Transaction: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly amount: CodecTypes['pg/numeric@1']['input'];
@@ -588,6 +608,8 @@ export type FieldInputTypes = {
       readonly categoryId: CodecTypes['pg/text@1']['input'];
       readonly goalId: CodecTypes['pg/text@1']['input'] | null;
       readonly walletId: CodecTypes['pg/text@1']['input'] | null;
+      readonly transferGroupId: CodecTypes['pg/text@1']['input'] | null;
+      readonly deletedAt: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
       readonly userId: CodecTypes['pg/text@1']['input'];
     };
     readonly User: {
@@ -720,11 +742,15 @@ export type StorageColumnTypes = {
     readonly InvestLog: {
       readonly action: 'BUY' | 'SELL';
       readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly feeAmount: CodecTypes['pg/numeric@1']['output'] | null;
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly investmentId: CodecTypes['pg/text@1']['output'];
       readonly price: CodecTypes['pg/numeric@1']['output'];
       readonly quantity: CodecTypes['pg/numeric@1']['output'];
+      readonly realizedPnl: CodecTypes['pg/numeric@1']['output'] | null;
       readonly recordedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly taxAmount: CodecTypes['pg/numeric@1']['output'] | null;
+      readonly txId: CodecTypes['pg/text@1']['output'] | null;
     };
     readonly Investment: {
       readonly assetType: CodecTypes['pg/text@1']['output'] | null;
@@ -766,15 +792,22 @@ export type StorageColumnTypes = {
       readonly userId: CodecTypes['pg/text@1']['output'];
       readonly walletId: CodecTypes['pg/text@1']['output'] | null;
     };
+    readonly SystemSetting: {
+      readonly key: Varchar<255>;
+      readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
+      readonly value: CodecTypes['pg/text@1']['output'];
+    };
     readonly Transaction: {
       readonly amount: CodecTypes['pg/numeric@1']['output'];
       readonly categoryId: CodecTypes['pg/text@1']['output'];
       readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly deletedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
       readonly evidenceUrl: CodecTypes['pg/text@1']['output'] | null;
       readonly goalId: CodecTypes['pg/text@1']['output'] | null;
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly note: CodecTypes['pg/text@1']['output'] | null;
       readonly recordedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly transferGroupId: CodecTypes['pg/text@1']['output'] | null;
       readonly type: 'INCOME' | 'EXPENSE';
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
       readonly userId: CodecTypes['pg/text@1']['output'];
@@ -910,11 +943,15 @@ export type StorageColumnInputTypes = {
     readonly InvestLog: {
       readonly action: 'BUY' | 'SELL';
       readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly feeAmount: CodecTypes['pg/numeric@1']['input'] | null;
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly investmentId: CodecTypes['pg/text@1']['input'];
       readonly price: CodecTypes['pg/numeric@1']['input'];
       readonly quantity: CodecTypes['pg/numeric@1']['input'];
+      readonly realizedPnl: CodecTypes['pg/numeric@1']['input'] | null;
       readonly recordedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly taxAmount: CodecTypes['pg/numeric@1']['input'] | null;
+      readonly txId: CodecTypes['pg/text@1']['input'] | null;
     };
     readonly Investment: {
       readonly assetType: CodecTypes['pg/text@1']['input'] | null;
@@ -956,15 +993,22 @@ export type StorageColumnInputTypes = {
       readonly userId: CodecTypes['pg/text@1']['input'];
       readonly walletId: CodecTypes['pg/text@1']['input'] | null;
     };
+    readonly SystemSetting: {
+      readonly key: CodecTypes['sql/varchar@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
+      readonly value: CodecTypes['pg/text@1']['input'];
+    };
     readonly Transaction: {
       readonly amount: CodecTypes['pg/numeric@1']['input'];
       readonly categoryId: CodecTypes['pg/text@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly deletedAt: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
       readonly evidenceUrl: CodecTypes['pg/text@1']['input'] | null;
       readonly goalId: CodecTypes['pg/text@1']['input'] | null;
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly note: CodecTypes['pg/text@1']['input'] | null;
       readonly recordedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly transferGroupId: CodecTypes['pg/text@1']['input'] | null;
       readonly type: 'INCOME' | 'EXPENSE';
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
       readonly userId: CodecTypes['pg/text@1']['input'];
@@ -1175,6 +1219,18 @@ type ContractBase = Omit<
                   readonly name: 'CardInstallment_userId_walletId_idx_7f86a2cd';
                   readonly prefix: 'CardInstallment_userId_walletId_idx';
                   readonly columns: readonly ['userId', 'walletId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'CardInstallment_transactionId_idx_d3180832';
+                  readonly prefix: 'CardInstallment_transactionId_idx';
+                  readonly columns: readonly ['transactionId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'CardInstallment_feeTransactionId_idx_4ee16c95';
+                  readonly prefix: 'CardInstallment_feeTransactionId_idx';
+                  readonly columns: readonly ['feeTransactionId'];
                   readonly unique: false;
                 },
                 {
@@ -1821,6 +1877,26 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/numeric@1';
                   readonly nullable: false;
                 };
+                readonly feeAmount: {
+                  readonly nativeType: 'numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: true;
+                };
+                readonly taxAmount: {
+                  readonly nativeType: 'numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: true;
+                };
+                readonly realizedPnl: {
+                  readonly nativeType: 'numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: true;
+                };
+                readonly txId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
                 readonly recordedAt: {
                   readonly nativeType: 'timestamptz';
                   readonly codecId: 'pg/timestamptz-temporal@1';
@@ -1841,6 +1917,12 @@ type ContractBase = Omit<
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [];
               indexes: readonly [
+                {
+                  readonly name: 'InvestLog_txId_idx_1334f695';
+                  readonly prefix: 'InvestLog_txId_idx';
+                  readonly columns: readonly ['txId'];
+                  readonly unique: false;
+                },
                 {
                   readonly name: 'InvestLog_investmentId_idx_a040f76a';
                   readonly prefix: 'InvestLog_investmentId_idx';
@@ -2168,6 +2250,31 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly SystemSetting: {
+              columns: {
+                readonly key: {
+                  readonly nativeType: 'character varying';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly length: 255 };
+                };
+                readonly value: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: true;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['key'] };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
             readonly Transaction: {
               columns: {
                 readonly id: {
@@ -2226,6 +2333,16 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
                 };
+                readonly transferGroupId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly deletedAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: true;
+                };
                 readonly userId: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
@@ -2235,6 +2352,12 @@ type ContractBase = Omit<
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [];
               indexes: readonly [
+                {
+                  readonly name: 'Transaction_transferGroupId_idx_f39a2376';
+                  readonly prefix: 'Transaction_transferGroupId_idx';
+                  readonly columns: readonly ['transferGroupId'];
+                  readonly unique: false;
+                },
                 {
                   readonly name: 'Transaction_userId_recordedAt_idx_dcff520b';
                   readonly prefix: 'Transaction_userId_recordedAt_idx';
@@ -2629,6 +2752,10 @@ type ContractBase = Omit<
     readonly Subscription: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'Subscription';
+    };
+    readonly SystemSetting: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'SystemSetting';
     };
     readonly CategoryRule: {
       readonly namespace: 'public' & NamespaceId;
@@ -3375,6 +3502,22 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/numeric@1' };
               };
+              readonly feeAmount: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/numeric@1' };
+              };
+              readonly taxAmount: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/numeric@1' };
+              };
+              readonly realizedPnl: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/numeric@1' };
+              };
+              readonly txId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly recordedAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -3415,6 +3558,10 @@ type ContractBase = Omit<
                 readonly action: { readonly column: 'action' };
                 readonly quantity: { readonly column: 'quantity' };
                 readonly price: { readonly column: 'price' };
+                readonly feeAmount: { readonly column: 'feeAmount' };
+                readonly taxAmount: { readonly column: 'taxAmount' };
+                readonly realizedPnl: { readonly column: 'realizedPnl' };
+                readonly txId: { readonly column: 'txId' };
                 readonly recordedAt: { readonly column: 'recordedAt' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly investmentId: { readonly column: 'investmentId' };
@@ -3701,6 +3848,39 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly SystemSetting: {
+            readonly fields: {
+              readonly key: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly typeParams: { readonly length: 255 };
+                };
+              };
+              readonly value: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'SystemSetting';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly key: { readonly column: 'key' };
+                readonly value: { readonly column: 'value' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
           readonly Transaction: {
             readonly fields: {
               readonly id: {
@@ -3755,6 +3935,17 @@ type ContractBase = Omit<
               readonly walletId: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly transferGroupId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly deletedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
               };
               readonly userId: {
                 readonly nullable: false;
@@ -3816,6 +4007,8 @@ type ContractBase = Omit<
                 readonly categoryId: { readonly column: 'categoryId' };
                 readonly goalId: { readonly column: 'goalId' };
                 readonly walletId: { readonly column: 'walletId' };
+                readonly transferGroupId: { readonly column: 'transferGroupId' };
+                readonly deletedAt: { readonly column: 'deletedAt' };
                 readonly userId: { readonly column: 'userId' };
               };
             };

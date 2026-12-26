@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { toInstant, toDate, serializeData, getVNDateParts } from "@/lib/utils";
-import { computeNextDate } from "@/lib/cash-flow-dates";
+import { toInstant, toDate, serializeData, getFilterDateRange, getVNDateParts } from "@/lib/utils";
+import { computeNextDate, toMonthlyAmount } from "@/lib/cash-flow-dates";
+import { getOccurrencesInRange } from "@/lib/subscriptions";
 import {
   CashFlowSourceSchema,
   CollectCashFlowSchema,
@@ -44,6 +45,8 @@ export async function getCashFlowSources() {
   // Tháng hiện tại theo giờ VN (không theo múi giờ server)
   const { month: currentMonthVN, year: currentYear } = getVNDateParts(now);
 
+  const thisMonth = getFilterDateRange(currentMonthVN, currentYear);
+
   let totalMonthlySalary = 0;
   let totalMonthlyInvestmentYield = 0;
   let totalMonthlyRental = 0;
@@ -61,13 +64,7 @@ export async function getCashFlowSources() {
     );
 
     // Tính quy đổi tương đương theo tháng
-    let monthlyEquiv = 0;
-    if (s.frequency === "MONTHLY") monthlyEquiv = amt;
-    else if (s.frequency === "BIWEEKLY") monthlyEquiv = amt * 2.16;
-    else if (s.frequency === "WEEKLY") monthlyEquiv = amt * 4.33;
-    else if (s.frequency === "QUARTERLY") monthlyEquiv = amt / 3;
-    else if (s.frequency === "YEARLY") monthlyEquiv = amt / 12;
-    else monthlyEquiv = amt;
+    const monthlyEquiv = toMonthlyAmount(amt, s.frequency);
 
     if (s.isActive) {
       if (isBill) {
@@ -79,10 +76,9 @@ export async function getCashFlowSources() {
         else totalMonthlyOther += monthlyEquiv;
 
         // Khoản dự kiến về trong tháng này
-        const dParts = getVNDateParts(d);
-        if (dParts.month === currentMonthVN && dParts.year === currentYear) {
-          totalExpectedThisMonth += amt;
-        }
+        // (khoản tuần / 2 tuần có thể về nhiều lần)
+        totalExpectedThisMonth +=
+          amt * getOccurrencesInRange(d, s.frequency, s.dayOfMonth, thisMonth.from, thisMonth.to).length;
       }
     }
 
@@ -250,6 +246,11 @@ export async function collectCashFlow(formData: FormData) {
   const source = await db.orm.public.CashFlowSource.where({ id: parsed.data.sourceId, userId }).first();
   if (!source) return { error: "Không tìm thấy nguồn dòng tiền" };
 
+  // Khoản một lần đã ghi nhận sẽ bị tắt — không cho ghi nhận lại
+  if (source.frequency === "ONE_TIME" && !source.isActive) {
+    return { error: "Khoản một lần này đã được ghi nhận hoặc đang tạm dừng." };
+  }
+
   const wallet = await db.orm.public.Wallet.where({ id: parsed.data.walletId, userId }).first();
   if (!wallet) return { error: "Không tìm thấy ví nhận tiền" };
 
@@ -287,9 +288,10 @@ export async function collectCashFlow(formData: FormData) {
     await db.transaction(async (tx: any) => {
       // 0. "Chiếm" kỳ này trước: chỉ cập nhật nếu ngày dự kiến vẫn là ngày vừa đọc.
       // Bấm "Đã nhận" 2 lần → lần 2 không khớp → hủy, không tạo giao dịch trùng.
+      // (Khoản ONE_TIME không đổi ngày mà chỉ tắt isActive → phải so sánh cả isActive.)
       const claimed = await tx.orm.public.CashFlowSource
-        .where({ id: source.id, userId, nextExpectedDate: source.nextExpectedDate })
-        .update(isCompleted ? { isActive: false } : { nextExpectedDate: toInstant(nextDate) });
+        .where({ id: source.id, userId, isActive: source.isActive, nextExpectedDate: source.nextExpectedDate })
+        .updateAndCount(isCompleted ? { isActive: false } : { nextExpectedDate: toInstant(nextDate) });
       if (!claimed) {
         throw new ActionError("Khoản này vừa được ghi nhận. Vui lòng tải lại trang.");
       }

@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { walletStatsDb } from "@/lib/tx-aggregates";
 import { z } from "zod";
 import { serializeData, toDate, toInstant } from "@/lib/utils";
-import { isTransfer, TRANSFER_CATEGORY_NAME } from "@/lib/finance";
+import { TRANSFER_CATEGORY_NAME } from "@/lib/finance";
 import {
   getCreditDebt,
   getCreditUtilization,
@@ -18,6 +18,7 @@ import {
   type InstallmentLike,
 } from "@/lib/credit-card";
 import { fromCents, subMoney, sumMoney, toCents } from "@/lib/money";
+import { ActionError, actionErrorMessage, lockUser } from "@/lib/optimistic-update";
 import { getOrCreateTransferCategory } from "@/lib/transfer-category";
 
 /** "" / null / undefined → undefined, để các trường số tùy chọn từ FormData không bị ép thành 0. */
@@ -218,19 +219,13 @@ export async function createWallet(formData: FormData) {
 
   const data = parsed.data;
 
-  // Nếu đánh dấu isDefault, bỏ default của các ví khác
-  if (data.isDefault) {
-    const userWallets = await db.orm.public.Wallet.where((w) => w.userId.eq(userId)).all();
-    for (const uw of userWallets) {
-      if (uw.isDefault) {
-        await db.orm.public.Wallet.where({ id: uw.id }).update({ isDefault: false });
-      }
+  await db.transaction(async (tx: any) => {
+    // Đánh dấu mặc định → bỏ mặc định của các ví khác trong cùng transaction (luôn chỉ có tối đa 1 ví mặc định)
+    if (data.isDefault) {
+      await lockUser(tx, userId);
+      await tx.orm.public.Wallet.where({ userId, isDefault: true }).updateAndCount({ isDefault: false });
     }
-  }
-
-  await db.orm.public.Wallet.create({
-    ...toWalletRecord(data),
-    userId,
+    await tx.orm.public.Wallet.create({ ...toWalletRecord(data), userId });
   });
 
   // Wallet balances feed every finance page (dashboard, reports, budget, income...).
@@ -249,18 +244,20 @@ export async function updateWallet(id: string, formData: FormData) {
 
   const data = parsed.data;
 
-  if (data.isDefault) {
-    const userWallets = await db.orm.public.Wallet.where((w) => w.userId.eq(userId)).all();
-    for (const uw of userWallets) {
-      if (uw.id !== id && uw.isDefault) {
-        await db.orm.public.Wallet.where({ id: uw.id }).update({ isDefault: false });
+  try {
+    await db.transaction(async (tx: any) => {
+      if (data.isDefault) {
+        await lockUser(tx, userId);
+        await tx.orm.public.Wallet.where({ userId, isDefault: true }).updateAndCount({ isDefault: false });
       }
-    }
+      const count = await tx.orm.public.Wallet.where({ id, userId }).updateAndCount(toWalletRecord(data));
+      // Ném lỗi để rollback — không làm mất ví mặc định cũ khi id không hợp lệ
+      if (count === 0) throw new ActionError("Không tìm thấy ví");
+    });
+  } catch (err) {
+    const message = actionErrorMessage(err);
+    return { error: message, message };
   }
-
-  await db.orm.public.Wallet
-    .where({ id, userId })
-    .update(toWalletRecord(data));
 
   // Wallet balances feed every finance page (dashboard, reports, budget, income...).
   revalidatePath("/", "layout");
@@ -374,12 +371,16 @@ async function performTransfer(userId: string, input: TransferInput, mode: Trans
     const transferOutCat = await getOrCreateTransferCategory(tx, userId, "EXPENSE");
     const transferInCat = await getOrCreateTransferCategory(tx, userId, "INCOME");
 
+    // Hai vế dùng chung mã nhóm để sửa/xóa luôn đi theo cặp
+    const transferGroupId = crypto.randomUUID();
+
     // 1. Ghi giảm Ví nguồn (EXPENSE)
     await tx.orm.public.Transaction.create({
       amount: String(amount),
       type: "EXPENSE",
       categoryId: transferOutCat.id,
       note: outNote,
+      transferGroupId,
       walletId: fromWallet.id,
       userId,
       recordedAt: recordedInstant,
@@ -391,6 +392,7 @@ async function performTransfer(userId: string, input: TransferInput, mode: Trans
       type: "INCOME",
       categoryId: transferInCat.id,
       note: inNote,
+      transferGroupId,
       walletId: toWallet.id,
       userId,
       recordedAt: recordedInstant,

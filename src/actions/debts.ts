@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { TX_LIST_COLUMNS } from "@/lib/tx-aggregates";
 import {
   DebtSchema,
   DebtUpdateSchema,
@@ -18,9 +19,17 @@ import {
   stripDebtSystemNotes,
 } from "@/lib/debt-sync";
 import { addMoney, subMoney } from "@/lib/money";
-import { updateWithRetry, ActionError, actionErrorMessage } from "@/lib/optimistic-update";
+import {
+  updateWithRetry,
+  lockOwnedRow,
+  lockUser,
+  ActionError,
+  actionErrorMessage,
+  safeErrorMessage,
+} from "@/lib/optimistic-update";
 import {
   applyDebtSync,
+  computeDebtStatus,
   getSyncedTxIds,
   reverseDebtLogsForTx,
 } from "@/lib/debt-sync-db";
@@ -30,6 +39,9 @@ async function getUserId() {
   if (!session?.user?.id) throw new Error("Unauthorized");
   return session.user.id;
 }
+
+/** Số giao dịch nợ tối đa đọc mỗi lần đối soát */
+const DEBT_SYNC_MAX_ROWS = 5000;
 
 export async function createDebt(formData: FormData) {
   const userId = await getUserId();
@@ -77,54 +89,54 @@ export async function updateDebt(id: string, formData: FormData) {
   const parsed = DebtUpdateSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.flatten().fieldErrors };
 
-  const debt = await db.orm.public.Debt.where({ id, userId }).first();
-  if (!debt) return { error: "Không tìm thấy khoản nợ cần cập nhật" };
+  try {
+    // Đọc – so sánh – cập nhật nợ – ghi lịch sử trong cùng 1 transaction, trên dòng đã khóa,
+    // để không ghi đè mất một lần trả nợ vừa ghi nhận ở nơi khác
+    await db.transaction(async (tx: any) => {
+      const debt = await lockOwnedRow<any>(tx.orm.public.Debt, id, userId);
+      if (!debt) throw new ActionError("Không tìm thấy khoản nợ cần cập nhật");
 
-  const newAmount = parsed.data.amount;
-  const newPaid = parsed.data.paidAmount !== undefined ? parsed.data.paidAmount : Number(debt.paidAmount || 0);
+      const newAmount = parsed.data.amount;
+      const oldPaid = Number(debt.paidAmount || 0);
+      const newPaid = parsed.data.paidAmount ?? oldPaid;
+      // Hạ số nợ xuống dưới số đã trả (không gửi paidAmount) là thao tác có hộp xác nhận ở giao diện → coi như tất toán
 
-  const newStatus: "PAID" | "PARTIAL" | "PENDING" =
-    newPaid >= newAmount
-      ? "PAID"
-      : newPaid > 0
-      ? "PARTIAL"
-      : "PENDING";
+      // Ghi lịch sử chỉnh sửa
+      const changes = [];
+      if (debt.person !== parsed.data.person) changes.push(`đổi tên "${debt.person}" -> "${parsed.data.person}"`);
+      if (Number(debt.amount) !== newAmount) changes.push(`số tiền ${formatCurrency(Number(debt.amount))} -> ${formatCurrency(newAmount)}`);
+      if (oldPaid !== newPaid) changes.push(`đã trả ${formatCurrency(oldPaid)} -> ${formatCurrency(newPaid)}`);
+      if (debt.direction !== parsed.data.direction) changes.push(`chiều nợ -> ${parsed.data.direction === "OWE" ? "Tôi đi vay" : "Cho vay"}`);
+      if (debt.priority !== parsed.data.priority) changes.push(`mức ưu tiên -> ${parsed.data.priority}`);
 
-  // Ghi lịch sử chỉnh sửa
-  const changes = [];
-  if (debt.person !== parsed.data.person) changes.push(`đổi tên "${debt.person}" -> "${parsed.data.person}"`);
-  if (Number(debt.amount) !== newAmount) changes.push(`số tiền ${formatCurrency(Number(debt.amount))} -> ${formatCurrency(newAmount)}`);
-  if (Number(debt.paidAmount || 0) !== newPaid) changes.push(`đã trả ${formatCurrency(Number(debt.paidAmount || 0))} -> ${formatCurrency(newPaid)}`);
-  if (debt.direction !== parsed.data.direction) changes.push(`chiều nợ -> ${parsed.data.direction === "OWE" ? "Tôi đi vay" : "Cho vay"}`);
-  if (debt.priority !== parsed.data.priority) changes.push(`mức ưu tiên -> ${parsed.data.priority}`);
+      const logNote = changes.length > 0
+        ? `Cập nhật thông tin khoản nợ: ${changes.join(", ")}`
+        : "Cập nhật thông tin khoản nợ";
 
-  const logNote = changes.length > 0
-    ? `Cập nhật thông tin khoản nợ: ${changes.join(", ")}`
-    : "Cập nhật thông tin khoản nợ";
+      await tx.orm.public.Debt
+        .where({ id, userId })
+        .update({
+          person: parsed.data.person,
+          amount: String(newAmount),
+          paidAmount: String(newPaid),
+          direction: parsed.data.direction,
+          priority: parsed.data.priority,
+          dueDate: parsed.data.dueDate ? toInstant(parsed.data.dueDate) : null,
+          // Loại bỏ các mệnh đề lịch sử hệ thống cũ (đã nằm trong DebtLog) để note không phình to
+          note: stripDebtSystemNotes(parsed.data.note) || null,
+          status: computeDebtStatus(newAmount, newPaid),
+        });
 
-  // Cập nhật nợ + ghi lịch sử trong cùng 1 transaction để không lệch nhau
-  await db.transaction(async (tx: any) => {
-    await tx.orm.public.Debt
-      .where({ id, userId })
-      .update({
-        person: parsed.data.person,
+      await tx.orm.public.DebtLog.create({
+        type: "NOTE",
         amount: String(newAmount),
-        paidAmount: String(newPaid),
-        direction: parsed.data.direction,
-        priority: parsed.data.priority,
-        dueDate: parsed.data.dueDate ? toInstant(parsed.data.dueDate) : null,
-        // Loại bỏ các mệnh đề lịch sử hệ thống cũ (đã nằm trong DebtLog) để note không phình to
-        note: stripDebtSystemNotes(parsed.data.note) || null,
-        status: newStatus,
+        note: logNote,
+        debtId: id,
       });
-
-    await tx.orm.public.DebtLog.create({
-      type: "NOTE",
-      amount: String(newAmount),
-      note: logNote,
-      debtId: id,
     });
-  });
+  } catch (err) {
+    return { error: actionErrorMessage(err) };
+  }
 
   revalidatePath("/debts");
   revalidatePath("/dashboard");
@@ -155,7 +167,7 @@ export async function recordPayment(id: string, formData: FormData) {
   try {
     await db.transaction(async (tx: any) => {
       // 1. Cập nhật trạng thái nợ — cap số tiền trả tối đa bằng số còn lại
-      const res = await updateWithRetry(tx.orm.public.Debt, { id, userId }, "paidAmount", (current: any) => {
+      const res = await updateWithRetry(tx.orm.public.Debt, { id, userId }, ["amount", "paidAmount"], (current: any) => {
         const remain = Math.max(0, subMoney(current.amount, current.paidAmount ?? 0));
         if (current.status === "PAID" || remain <= 0) throw new ActionError(FULLY_PAID);
         cappedPayment = Math.min(parsed.data.paidAmount, remain);
@@ -278,7 +290,8 @@ export async function mergeDebt(
   recordedAt?: string
 ) {
   const userId = await getUserId();
-  if (additionalAmount <= 0) return { error: "Số tiền gộp phải lớn hơn 0" };
+  // Server Action nhận tham số thô từ client → chặn cả NaN / Infinity / chuỗi
+  if (typeof additionalAmount !== "number" || !Number.isFinite(additionalAmount) || additionalAmount <= 0) return { error: "Số tiền gộp phải lớn hơn 0" };
 
   const mergedAtDate = recordedAt ? new Date(recordedAt) : new Date();
   const mergedAt = toInstant(isNaN(mergedAtDate.getTime()) ? new Date() : mergedAtDate);
@@ -325,7 +338,7 @@ export async function mergeDebt(
       }
 
       // Cộng dồn an toàn khi có request đồng thời
-      const res = await updateWithRetry(tx.orm.public.Debt, { id: debtId, userId }, "amount", (current: any) => {
+      const res = await updateWithRetry(tx.orm.public.Debt, { id: debtId, userId }, ["amount", "paidAmount"], (current: any) => {
         newAmount = addMoney(current.amount, additionalAmount);
         const paid = Number(current.paidAmount ?? 0);
         const status: "PAID" | "PARTIAL" | "PENDING" =
@@ -377,11 +390,12 @@ export async function getDebtSyncCandidates() {
     debtCategoryIds.length === 0
       ? Promise.resolve([])
       : db.orm.public.Transaction
+          .select(...TX_LIST_COLUMNS)
           .where((t) => t.userId.eq(userId))
           .where((t: any) => t.categoryId.in(debtCategoryIds))
           .include("category", (cat) => cat)
           .orderBy((t) => t.recordedAt.desc())
-          .limit(5000)
+          .limit(DEBT_SYNC_MAX_ROWS)
           .all(),
     db.orm.public.Debt
       .where((d) => d.userId.eq(userId))
@@ -567,7 +581,7 @@ export async function getDebtSyncCandidates() {
   }
 
   // BUG-5: Thông báo nếu kết quả bị giới hạn
-  const isLimited = transactions.length >= 2000;
+  const isLimited = transactions.length >= DEBT_SYNC_MAX_ROWS;
 
   // Đảo ngược lại để UI hiển thị các giao dịch mới nhất ở trên đầu
   candidates.reverse();
@@ -606,6 +620,7 @@ export async function syncTransactionsToDebts(txIds: string[]) {
   const userId = await getUserId();
 
   const rawTxs = await db.orm.public.Transaction
+    .select(...TX_LIST_COLUMNS)
     .where((t) => t.userId.eq(userId))
     .where((t) => t.id.in(txIds))
     .include("category", (cat) => cat)
@@ -617,14 +632,15 @@ export async function syncTransactionsToDebts(txIds: string[]) {
     return { error: "Không tìm thấy giao dịch hợp lệ" };
   }
 
-  const syncedTxIds = await getSyncedTxIds(db, userId);
-
   let createdCount = 0;
   let mergedCount = 0;
   let duplicateCount = 0;
   let totalAmount = 0;
 
   await db.transaction(async (tx: any) => {
+    // Xếp hàng theo người dùng rồi mới đọc danh sách đã đồng bộ → 2 lần bấm không ghi trùng
+    await lockUser(tx, userId);
+    const syncedTxIds = await getSyncedTxIds(tx, userId);
     // Xử lý theo thứ tự thời gian tăng dần để khoản trả nợ sau khớp với khoản vay trước
     for (const t of transactions) {
       if (syncedTxIds.has(t.id)) {
@@ -680,10 +696,10 @@ export async function unlinkTxFromDebts(txId: string) {
   const ownedTx = await db.orm.public.Transaction.where({ id: txId, userId }).first();
   if (!ownedTx) return { error: "Không tìm thấy giao dịch" };
 
-  const linkedLogs = await db.orm.public.DebtLog.where({ txId }).all();
-  const unlinkedCount = linkedLogs.length;
-
+  let unlinkedCount = 0;
   await db.transaction(async (tx: any) => {
+    await lockUser(tx, userId);
+    unlinkedCount = (await tx.orm.public.DebtLog.where({ txId }).all()).length;
     // Hoàn tác số tiền đã cộng / đã trả trên khoản nợ và xóa DebtLog liên kết
     await reverseDebtLogsForTx(tx, txId, userId);
 
@@ -727,6 +743,7 @@ export async function getDebtLogs(debtId: string) {
     try {
       // Performance: filter bằng id.in(txIds) thay vì full-table scan toàn bộ Transaction của user
       const rawTxs = await db.orm.public.Transaction
+        .select(...TX_LIST_COLUMNS)
         .where((t) => t.userId.eq(userId))
         .where((t) => t.id.in(txIds))
         .include("category", (cat) => cat)
@@ -820,6 +837,7 @@ export async function syncTransactionsToDebtsAdvanced(items: SyncItemConfig[]) {
   const userId = await getUserId();
 
   const rawTxs = await db.orm.public.Transaction
+    .select(...TX_LIST_COLUMNS)
     .where((t) => t.userId.eq(userId))
     .where((t) => t.id.in(validItems.map((i) => i.txId)))
     .include("category", (cat) => cat)
@@ -841,7 +859,8 @@ export async function syncTransactionsToDebtsAdvanced(items: SyncItemConfig[]) {
 
   try {
     await db.transaction(async (tx: any) => {
-      // Đọc danh sách đã đồng bộ NGAY TRONG transaction (giảm rủi ro 2 lần đồng bộ cùng lúc ghi trùng)
+      // Xếp hàng theo người dùng rồi mới đọc danh sách đã đồng bộ → 2 lần bấm không ghi trùng
+      await lockUser(tx, userId);
       const syncedTxIds = await getSyncedTxIds(tx, userId);
       for (const item of validItems) {
         const t = txMap.get(item.txId);
@@ -875,8 +894,8 @@ export async function syncTransactionsToDebtsAdvanced(items: SyncItemConfig[]) {
         totalAmount += amount;
       }
     });
-  } catch (err: any) {
-    return { error: err?.message || "Không thể đồng bộ giao dịch vào sổ nợ" };
+  } catch (err) {
+    return { error: safeErrorMessage(err, "Không thể đồng bộ giao dịch vào sổ nợ") };
   }
 
   revalidatePath("/debts");
@@ -891,89 +910,104 @@ export async function syncTransactionsToDebtsAdvanced(items: SyncItemConfig[]) {
   };
 }
 
+/**
+ * Lõi tách nợ — chạy trong transaction, trên khoản nợ gốc ĐÃ KHÓA (lockOwnedRow).
+ * Tổng (gốc + khoản tách) luôn bằng số nợ ban đầu.
+ */
+async function splitLockedDebt(
+  tx: any,
+  debt: any,
+  userId: string,
+  splitAmount: number,
+  opts: { newPerson?: string; childNote: string; initNote: string; parentNote: (person: string) => string; dueDate?: Date; txId?: string | null }
+) {
+  // Guard: không cho phép tách khoản nợ đã tất toán
+  if (debt.status === "PAID") throw new ActionError("Không thể tách khoản nợ đã được thanh toán đầy đủ.");
+
+  const parentAmount = Number(debt.amount);
+  const parentPaid = Number(debt.paidAmount || 0);
+  const parentRemain = Math.max(0, subMoney(parentAmount, parentPaid));
+
+  if (splitAmount >= parentAmount) {
+    throw new ActionError(
+      `Số tiền tách (${formatCurrency(splitAmount)}) phải nhỏ hơn tổng nợ hiện tại (${formatCurrency(parentAmount)})`
+    );
+  }
+  // Bất biến: số tiền tách không được vượt quá số nợ chưa trả để tránh sai lệch toán học
+  if (splitAmount > parentRemain) {
+    throw new ActionError(
+      `Số tiền tách (${formatCurrency(splitAmount)}) vượt quá số nợ còn lại chưa trả (${formatCurrency(parentRemain)}). Vui lòng trả bớt nợ trước.`
+    );
+  }
+
+  const newParentAmount = subMoney(parentAmount, splitAmount);
+  const targetPerson = (opts.newPerson || "").trim() || debt.person;
+
+  const child = await tx.orm.public.Debt.create({
+    person: targetPerson,
+    amount: String(splitAmount),
+    paidAmount: "0",
+    direction: debt.direction,
+    status: "PENDING",
+    priority: debt.priority,
+    dueDate: opts.dueDate ? toInstant(opts.dueDate) : null,
+    note: opts.childNote,
+    userId,
+  });
+  await tx.orm.public.DebtLog.create({
+    type: "INIT",
+    amount: String(splitAmount),
+    note: opts.initNote,
+    txId: opts.txId ?? null,
+    debtId: child.id,
+  });
+  await tx.orm.public.DebtLog.create({
+    type: "NOTE",
+    amount: String(splitAmount),
+    note: opts.parentNote(targetPerson),
+    debtId: debt.id,
+  });
+  await tx.orm.public.Debt.where({ id: debt.id, userId }).update({
+    amount: String(newParentAmount),
+    status: computeDebtStatus(newParentAmount, parentPaid),
+  });
+
+  return { childDebtId: child.id as string, newParentAmount };
+}
+
 export async function splitDebtByLog(debtId: string, logId: string, newPerson?: string) {
   const userId = await getUserId();
 
-  const debt = await db.orm.public.Debt.where({ id: debtId, userId }).first();
-  if (!debt) return { error: "Không tìm thấy khoản nợ gốc" };
+  let result: { childDebtId: string; newParentAmount: number };
+  try {
+    result = await db.transaction(async (tx: any) => {
+      const debt = await lockOwnedRow<any>(tx.orm.public.Debt, debtId, userId);
+      if (!debt) throw new ActionError("Không tìm thấy khoản nợ gốc");
 
-  // Guard: không cho phép tách khoản nợ đã tất toán
-  if (debt.status === "PAID") {
-    return { error: "Không thể tách khoản nợ đã được thanh toán đầy đủ." };
+      // Đọc log SAU khi khóa khoản nợ: lần bấm thứ 2 sẽ thấy log đã được tách đi
+      const log = await tx.orm.public.DebtLog.where({ id: logId, debtId }).first();
+      if (!log) throw new ActionError("Không tìm thấy lịch sử gộp nợ");
+      if (log.type !== "TOPUP") throw new ActionError("Chỉ có thể tách khoản đã được gộp thêm (TOPUP)");
+
+      const splitAmount = Number(log.amount);
+      const res = await splitLockedDebt(tx, debt, userId, splitAmount, {
+        newPerson,
+        childNote: `Tách từ khoản nợ của ${debt.person}${log.note ? ` (${log.note})` : ""}`,
+        initNote: `Khởi tạo do tách từ khoản nợ của ${debt.person}${log.note ? `: ${log.note}` : ""}`,
+        parentNote: (person) => `Đã tách khoản gộp ${formatCurrency(splitAmount)} sang khoản nợ riêng của ${person}`,
+        txId: log.txId || null,
+      });
+      // Log TOPUP đã chuyển thành log INIT của khoản nợ mới
+      await tx.orm.public.DebtLog.where({ id: logId, debtId }).delete();
+      return res;
+    });
+  } catch (err) {
+    return { error: safeErrorMessage(err, "Không thể tách khoản nợ") };
   }
-
-  const log = await db.orm.public.DebtLog.where({ id: logId, debtId }).first();
-  if (!log) return { error: "Không tìm thấy lịch sử gộp nợ" };
-  if (log.type !== "TOPUP") return { error: "Chỉ có thể tách khoản đã được gộp thêm (TOPUP)" };
-
-  const splitAmount = Number(log.amount);
-  const oldParentAmount = Number(debt.amount);
-  const oldParentPaid = Number(debt.paidAmount || 0);
-  const oldParentRemain = Math.max(0, oldParentAmount - oldParentPaid);
-
-  // Bất biến: số tiền tách không được vượt quá số nợ chưa trả để tránh sai lệch toán học
-  if (splitAmount > oldParentRemain) {
-    return { error: `Số tiền tách (${formatCurrency(splitAmount)}) vượt quá số nợ còn lại chưa trả (${formatCurrency(oldParentRemain)}). Vui lòng trả bớt nợ trước.` };
-  }
-
-  if (oldParentAmount - splitAmount <= 0) {
-    return { error: "Không thể tách khoản nợ khiến nợ ban đầu về 0 hoặc âm" };
-  }
-
-  const newParentAmount = oldParentAmount - splitAmount;
-  const newParentPaid = Math.min(oldParentPaid, newParentAmount);
-  const newParentStatus: "PAID" | "PARTIAL" | "PENDING" =
-    newParentPaid >= newParentAmount ? "PAID" : newParentPaid > 0 ? "PARTIAL" : "PENDING";
-
-  const targetPerson = (newPerson || "").trim() || debt.person;
-
-  let childDebtId = "";
-  await db.transaction(async (tx: any) => {
-    // 1. Tạo khoản nợ mới từ khoản tách
-    const childNote = log.note ? `Tách từ khoản nợ của ${debt.person} (${log.note})` : `Tách từ khoản nợ của ${debt.person}`;
-    const childDebt = await tx.orm.public.Debt.create({
-      person: targetPerson,
-      amount: String(splitAmount),
-      paidAmount: "0",
-      direction: debt.direction,
-      status: "PENDING",
-      priority: debt.priority,
-      note: childNote,
-      userId,
-    });
-    childDebtId = childDebt.id;
-
-    // 2. Ghi log khởi tạo cho khoản nợ mới
-    await tx.orm.public.DebtLog.create({
-      type: "INIT",
-      amount: String(splitAmount),
-      note: `Khởi tạo do tách từ khoản nợ của ${debt.person}${log.note ? `: ${log.note}` : ""}`,
-      txId: log.txId || null,
-      debtId: childDebt.id,
-    });
-
-    // 3. Xóa log TOPUP khỏi khoản nợ gốc
-    await tx.orm.public.DebtLog.where({ id: logId }).delete();
-
-    // 4. Ghi log NOTE trên khoản nợ gốc
-    await tx.orm.public.DebtLog.create({
-      type: "NOTE",
-      amount: String(splitAmount),
-      note: `Đã tách khoản gộp ${formatCurrency(splitAmount)} sang khoản nợ riêng của ${targetPerson}`,
-      debtId: debt.id,
-    });
-
-    // 5. Cập nhật khoản nợ gốc
-    await tx.orm.public.Debt.where({ id: debtId, userId }).update({
-      amount: String(newParentAmount),
-      paidAmount: String(newParentPaid),
-      status: newParentStatus,
-    });
-  });
 
   revalidatePath("/debts");
   revalidatePath("/dashboard");
-  return { success: true, childDebtId, newParentAmount };
+  return { success: true, ...result };
 }
 
 export async function splitDebtByAmount(
@@ -994,79 +1028,28 @@ export async function splitDebtByAmount(
     const firstErr = Object.values(fieldErrors).flat()[0] || "Dữ liệu không hợp lệ";
     return { error: firstErr };
   }
-
+  const data = parsed.data;
   const userId = await getUserId();
-  if (splitAmount <= 0) return { error: "Số tiền tách phải lớn hơn 0" };
 
-  const debt = await db.orm.public.Debt.where({ id: debtId, userId }).first();
-  if (!debt) return { error: "Không tìm thấy khoản nợ gốc" };
-
-  // Guard: không cho phép tách khoản nợ đã tất toán
-  if (debt.status === "PAID") {
-    return { error: "Không thể tách khoản nợ đã được thanh toán đầy đủ." };
+  let result: { childDebtId: string; newParentAmount: number };
+  try {
+    result = await db.transaction(async (tx: any) => {
+      const debt = await lockOwnedRow<any>(tx.orm.public.Debt, debtId, userId);
+      if (!debt) throw new ActionError("Không tìm thấy khoản nợ gốc");
+      const customNote = data.note?.trim();
+      return splitLockedDebt(tx, debt, userId, data.splitAmount, {
+        newPerson: data.person,
+        childNote: customNote || `Tách số tiền từ khoản nợ của ${debt.person}`,
+        initNote: customNote || `Tạo do tách từ khoản nợ của ${debt.person}`,
+        parentNote: (person) => `Đã tách số tiền ${formatCurrency(data.splitAmount)} sang khoản nợ riêng của ${person}`,
+        dueDate: data.dueDate,
+      });
+    });
+  } catch (err) {
+    return { error: safeErrorMessage(err, "Không thể tách khoản nợ") };
   }
-
-  const oldParentAmount = Number(debt.amount);
-  const oldParentPaid = Number(debt.paidAmount || 0);
-  const oldParentRemain = Math.max(0, oldParentAmount - oldParentPaid);
-
-  if (splitAmount >= oldParentAmount) {
-    return { error: `Số tiền tách (${formatCurrency(splitAmount)}) phải nhỏ hơn tổng nợ hiện tại (${formatCurrency(oldParentAmount)})` };
-  }
-
-  // Bất biến: số tiền tách không được vượt quá số nợ còn lại chưa trả
-  if (splitAmount > oldParentRemain) {
-    return { error: `Số tiền tách (${formatCurrency(splitAmount)}) vượt quá số nợ còn lại chưa trả (${formatCurrency(oldParentRemain)}). Vui lòng trả bớt nợ trước.` };
-  }
-
-  const newParentAmount = oldParentAmount - splitAmount;
-  const newParentPaid = Math.min(oldParentPaid, newParentAmount);
-  const newParentStatus: "PAID" | "PARTIAL" | "PENDING" =
-    newParentPaid >= newParentAmount ? "PAID" : newParentPaid > 0 ? "PARTIAL" : "PENDING";
-
-  const targetPerson = (newPerson || "").trim() || debt.person;
-
-  let childDebtId = "";
-  await db.transaction(async (tx: any) => {
-    // 1. Tạo khoản nợ mới
-    const childDebt = await tx.orm.public.Debt.create({
-      person: targetPerson,
-      amount: String(splitAmount),
-      paidAmount: "0",
-      direction: debt.direction,
-      status: "PENDING",
-      priority: debt.priority,
-      dueDate: dueDate ? toInstant(dueDate) : null,
-      note: note?.trim() || `Tách số tiền từ khoản nợ của ${debt.person}`,
-      userId,
-    });
-    childDebtId = childDebt.id;
-
-    // 2. Ghi log khởi tạo cho khoản nợ con
-    await tx.orm.public.DebtLog.create({
-      type: "INIT",
-      amount: String(splitAmount),
-      note: note?.trim() || `Tạo do tách từ khoản nợ của ${debt.person}`,
-      debtId: childDebt.id,
-    });
-
-    // 3. Ghi log NOTE trên khoản nợ gốc
-    await tx.orm.public.DebtLog.create({
-      type: "NOTE",
-      amount: String(splitAmount),
-      note: `Đã tách số tiền ${formatCurrency(splitAmount)} sang khoản nợ riêng của ${targetPerson}`,
-      debtId: debt.id,
-    });
-
-    // 4. Cập nhật khoản nợ gốc
-    await tx.orm.public.Debt.where({ id: debtId, userId }).update({
-      amount: String(newParentAmount),
-      paidAmount: String(newParentPaid),
-      status: newParentStatus,
-    });
-  });
 
   revalidatePath("/debts");
   revalidatePath("/dashboard");
-  return { success: true, childDebtId, newParentAmount };
+  return { success: true, ...result };
 }

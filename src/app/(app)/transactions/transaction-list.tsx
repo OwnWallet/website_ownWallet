@@ -28,8 +28,8 @@ import {
  getVNDateParts,
  toDate,
 } from "@/lib/utils";
-import { isTransfer } from "@/lib/finance";
-import { deleteTransaction, deleteTransactions } from "@/actions/transactions";
+import { isRealFlow, isTransfer } from "@/lib/finance";
+import { deleteTransaction, deleteTransactions, getTransactionEvidence } from "@/actions/transactions";
 import { BulkActionBar } from "@/components/ui/bulk-action-bar";
 import {
   Search,
@@ -87,7 +87,7 @@ interface TransactionItem {
  category: Category;
  walletId?: string | null;
  wallet?: Wallet | null;
- evidenceUrl?: string | null;
+ hasEvidence?: boolean;
 }
 
 interface Props {
@@ -125,6 +125,23 @@ export function TransactionList({
     title: string;
     subtitle: string;
   } | null>(null);
+
+  const openEvidence = async (tx: TransactionItem) => {
+    try {
+      const url = await getTransactionEvidence(tx.id);
+      if (!url) {
+        toast.error("Giao dịch này không còn ảnh đính kèm");
+        return;
+      }
+      setSelectedEvidence({
+        url,
+        title: tx.note || tx.description || "Bằng chứng giao dịch",
+        subtitle: `${tx.type === "INCOME" ? "+" : "-"}${formatCurrency(Number(tx.amount))} • ${formatDate(tx.recordedAt)}`,
+      });
+    } catch {
+      toast.error("Không tải được ảnh. Vui lòng thử lại.");
+    }
+  };
 
   const toggleSelectOne = (id: string) => {
     setSelectedIds((prev) => {
@@ -266,9 +283,13 @@ export function TransactionList({
   const isAllWallets = !selectedWallet || selectedWallet === "ALL";
   const isSearchingTransfer = search.toLowerCase().includes("chuyển") || search.toLowerCase().includes("transfer");
 
+  const onlyRealFlow = selectedCategory === "ALL" && search.trim() === "";
+
   filtered.forEach((tx) => {
     const isInternalTransfer = isAllWallets && !isSearchingTransfer && isTransfer(tx);
     if (isInternalTransfer) return;
+    // Mặc định chỉ cộng thu/chi thật (khớp Dashboard / Báo cáo). Khi tự lọc danh mục hoặc tìm kiếm thì cộng đúng những gì đang hiện.
+    if (onlyRealFlow && !isRealFlow(tx, tx.category?.type, { includeTransfers: !isAllWallets })) return;
 
     const amt = toCents(String(tx.amount));
     const { year: y, month: m, day } = getVNDateParts(tx.recordedAt);
@@ -315,7 +336,7 @@ export function TransactionList({
           return;
         }
       }
-      if (isAllWallets && isTransfer(tx)) return;
+      if (!isRealFlow(tx, tx.category?.type, { includeTransfers: !isAllWallets })) return;
       const { year: txY, month: txM } = getVNDateParts(tx.recordedAt);
       const isInPrevPeriod = hasSpecificMonth
         ? txY === prevYearNum && txM === prevMonthNum
@@ -376,6 +397,7 @@ export function TransactionList({
    initialTransactions,
    scopeBalances,
    selectedWallet,
+   selectedCategory,
    search,
    selectedMonth,
    selectedYear,
@@ -920,18 +942,12 @@ export function TransactionList({
                         </span>
 
                         {/* Evidence Badge */}
-                        {tx.evidenceUrl && (
+                        {tx.hasEvidence && (
                           <>
                             <span>•</span>
                             <button
                               type="button"
-                              onClick={() =>
-                                setSelectedEvidence({
-                                  url: tx.evidenceUrl!,
-                                  title: tx.note || tx.description || "Bằng chứng giao dịch",
-                                  subtitle: `${tx.type === "INCOME" ? "+" : "-"}${formatCurrency(Number(tx.amount))} • ${formatDate(tx.recordedAt)}`,
-                                })
-                              }
+                              onClick={() => openEvidence(tx)}
                               className="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-full text-[11px] bg-primary/10 text-primary hover:bg-primary/20 border border-primary/25 transition-colors cursor-pointer"
                               title="Bấm để xem ảnh bằng chứng / hóa đơn"
                             >
@@ -1099,16 +1115,10 @@ export function TransactionList({
                 size="sm"
               />
             )}
-            {tx.evidenceUrl && (
+            {tx.hasEvidence && (
               <button
                 type="button"
-                onClick={() =>
-                  setSelectedEvidence({
-                    url: tx.evidenceUrl!,
-                    title: tx.note || tx.description || "Bằng chứng giao dịch",
-                    subtitle: `${tx.type === "INCOME" ? "+" : "-"}${formatCurrency(Number(tx.amount))} • ${formatDate(tx.recordedAt)}`,
-                  })
-                }
+                onClick={() => openEvidence(tx)}
                 className="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-full text-[11px] bg-primary/10 text-primary hover:bg-primary/20 border border-primary/25 transition-colors cursor-pointer shrink-0"
                 title="Xem ảnh hóa đơn / bằng chứng"
               >

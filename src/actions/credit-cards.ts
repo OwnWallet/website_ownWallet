@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { formatCurrency, serializeData, toDate, toInstant } from "@/lib/utils";
 import { fromCents, toCents } from "@/lib/money";
 import { TRANSFER_CATEGORY_NAME } from "@/lib/finance";
+import { ActionError, lockOwnedRow, safeErrorMessage } from "@/lib/optimistic-update";
 import { getInstallmentProgress, getWalletKind } from "@/lib/credit-card";
 
 async function getUserId(): Promise<string> {
@@ -80,6 +81,7 @@ export async function getInstallmentCandidates(walletId: string) {
   const userId = await getUserId();
   const [txs, existing] = await Promise.all([
     db.orm.public.Transaction
+      .select("id", "amount", "note", "recordedAt")
       .where({ userId, walletId, type: "EXPENSE" })
       .orderBy((t) => t.recordedAt.desc())
       .limit(50)
@@ -108,84 +110,105 @@ export async function createInstallment(formData: FormData) {
   }
   const data = parsed.data;
 
-  const wallet = await db.orm.public.Wallet.where({ id: data.walletId, userId }).first();
-  if (!wallet || getWalletKind(wallet) !== "CREDIT") {
-    return { error: "Không tìm thấy thẻ tín dụng hợp lệ" };
-  }
-
-  if (data.transactionId) {
-    const [sourceTx, existing] = await Promise.all([
-      db.orm.public.Transaction.where({ id: data.transactionId, userId }).first(),
-      db.orm.public.CardInstallment.where({ userId, transactionId: data.transactionId }).first(),
-    ]);
-    if (!sourceTx || sourceTx.walletId !== wallet.id || sourceTx.type !== "EXPENSE") {
-      return { error: "Giao dịch gốc không hợp lệ hoặc không thuộc thẻ này" };
-    }
-    if (existing) {
-      return { error: "Giao dịch này đã được chuyển đổi trả góp" };
-    }
-    // Gốc trả góp lớn hơn giao dịch gốc sẽ làm phần "chưa đến kỳ" vượt dư nợ thật → số tiền sao kê bị tính thiếu.
-    if (toCents(data.principal) > toCents(sourceTx.amount)) {
-      return { error: `Số tiền trả góp không được lớn hơn giao dịch gốc (${formatCurrency(Number(sourceTx.amount))})` };
-    }
-  } else {
-    // Không gắn giao dịch: gốc trả góp phải nằm trong dư nợ hiện tại của thẻ.
-    const txs = (await db.orm.public.Transaction
-      .select("amount", "type")
-      .where({ userId, walletId: wallet.id })
-      .all()) as { amount: string | number; type: string }[];
-    let balance = toCents(wallet.balance);
-    for (const t of txs) {
-      if (t.type === "INCOME") balance += toCents(t.amount);
-      else if (t.type === "EXPENSE") balance -= toCents(t.amount);
-    }
-    const debt = Math.max(0, -balance);
-    if (toCents(data.principal) > debt) {
-      return {
-        error: `Số tiền trả góp không được lớn hơn dư nợ hiện tại của thẻ (${formatCurrency(fromCents(debt))}). Hãy ghi nhận giao dịch chi tiêu trước.`,
-      };
-    }
-  }
-
   const startInstant = toInstant(data.startDate);
 
-  await db.transaction(async (tx: any) => {
-    // Phí chuyển đổi là chi phí thực tế phát sinh trên thẻ (tăng dư nợ ngay khi chuyển đổi).
-    let feeTransactionId: string | null = null;
-    if (data.feeAmount > 0) {
-      const expenseCats = (await tx.orm.public.Category
-        .where({ userId, type: "EXPENSE" })
-        .orderBy((c: any) => c.createdAt.asc())
-        .all()) as any[];
-      const feeCat =
-        expenseCats.find((c) => c.name === "Chi tiêu khác") ??
-        expenseCats.find((c) => c.name !== TRANSFER_CATEGORY_NAME);
-      if (!feeCat) throw new Error("Chưa có danh mục chi tiêu để ghi nhận phí trả góp");
-      const feeTx = await tx.orm.public.Transaction.create({
-        amount: String(data.feeAmount),
-        type: "EXPENSE",
-        categoryId: feeCat.id,
-        note: `Phí chuyển đổi trả góp: ${data.name}`,
+  try {
+    await db.transaction(async (tx: any) => {
+      // Khóa thẻ: các lần tạo trả góp trên cùng thẻ phải xếp hàng, kiểm tra dư nợ trên dữ liệu mới nhất
+      const wallet = await lockOwnedRow<any>(tx.orm.public.Wallet, data.walletId, userId);
+      if (!wallet || getWalletKind(wallet) !== "CREDIT") {
+        throw new ActionError("Không tìm thấy thẻ tín dụng hợp lệ");
+      }
+
+      if (data.transactionId) {
+        const sourceTx = await lockOwnedRow<any>(tx.orm.public.Transaction, data.transactionId, userId);
+        if (!sourceTx || sourceTx.walletId !== wallet.id || sourceTx.type !== "EXPENSE") {
+          throw new ActionError("Giao dịch gốc không hợp lệ hoặc không thuộc thẻ này");
+        }
+        const existing = await tx.orm.public.CardInstallment.where({ userId, transactionId: data.transactionId }).first();
+        if (existing) throw new ActionError("Giao dịch này đã được chuyển đổi trả góp");
+        // Gốc trả góp lớn hơn giao dịch gốc sẽ làm phần "chưa đến kỳ" vượt dư nợ thật → số tiền sao kê bị tính thiếu.
+        if (toCents(data.principal) > toCents(sourceTx.amount)) {
+          throw new ActionError(
+            `Số tiền trả góp không được lớn hơn giao dịch gốc (${formatCurrency(Number(sourceTx.amount))})`
+          );
+        }
+      } else {
+        // Không gắn giao dịch: gốc trả góp phải nằm trong dư nợ hiện tại của thẻ,
+        // sau khi trừ phần còn lại của các khoản trả góp đang chạy (phần đó đã được chuyển đổi rồi).
+        const [txs, installments] = await Promise.all([
+          tx.orm.public.Transaction.select("amount", "type").where({ userId, walletId: wallet.id }).all(),
+          tx.orm.public.CardInstallment.where({ userId, walletId: wallet.id }).all(),
+        ]);
+        let balance = toCents(wallet.balance);
+        for (const t of txs as { amount: string | number; type: string }[]) {
+          balance += t.type === "INCOME" ? toCents(t.amount) : -toCents(t.amount);
+        }
+        const now = new Date();
+        const converted = (installments as any[]).reduce(
+          (sum, i) =>
+            sum +
+            toCents(
+              getInstallmentProgress(
+                {
+                  principal: Number(i.principal),
+                  months: Number(i.months),
+                  feeAmount: Number(i.feeAmount),
+                  startDate: toDate(i.startDate),
+                },
+                wallet.statementDay,
+                now
+              ).remainingAmount
+            ),
+          0
+        );
+        const available = Math.max(0, -balance - converted);
+        if (toCents(data.principal) > available) {
+          throw new ActionError(
+            `Số tiền trả góp không được lớn hơn dư nợ chưa chuyển trả góp của thẻ (${formatCurrency(fromCents(available))}). Hãy ghi nhận giao dịch chi tiêu trước.`
+          );
+        }
+      }
+
+      // Phí chuyển đổi là chi phí thực tế phát sinh trên thẻ (tăng dư nợ ngay khi chuyển đổi).
+      let feeTransactionId: string | null = null;
+      if (data.feeAmount > 0) {
+        const expenseCats = (await tx.orm.public.Category
+          .where({ userId, type: "EXPENSE" })
+          .orderBy((c: any) => c.createdAt.asc())
+          .all()) as any[];
+        const feeCat =
+          expenseCats.find((c) => c.name === "Chi tiêu khác") ??
+          expenseCats.find((c) => c.name !== TRANSFER_CATEGORY_NAME);
+        if (!feeCat) throw new ActionError("Chưa có danh mục chi tiêu để ghi nhận phí trả góp");
+        const feeTx = await tx.orm.public.Transaction.create({
+          amount: String(data.feeAmount),
+          type: "EXPENSE",
+          categoryId: feeCat.id,
+          note: `Phí chuyển đổi trả góp: ${data.name}`,
+          walletId: wallet.id,
+          userId,
+          recordedAt: startInstant,
+        });
+        feeTransactionId = feeTx.id;
+      }
+
+      await tx.orm.public.CardInstallment.create({
+        name: data.name,
+        principal: String(data.principal),
+        months: data.months,
+        feeAmount: String(data.feeAmount),
+        startDate: startInstant,
+        transactionId: data.transactionId ?? null,
+        feeTransactionId,
+        note: data.note ?? null,
         walletId: wallet.id,
         userId,
-        recordedAt: startInstant,
       });
-      feeTransactionId = feeTx.id;
-    }
-
-    await tx.orm.public.CardInstallment.create({
-      name: data.name,
-      principal: String(data.principal),
-      months: data.months,
-      feeAmount: String(data.feeAmount),
-      startDate: startInstant,
-      transactionId: data.transactionId ?? null,
-      feeTransactionId,
-      note: data.note ?? null,
-      walletId: wallet.id,
-      userId,
     });
-  });
+  } catch (err) {
+    return { error: safeErrorMessage(err, "Không thể tạo khoản trả góp") };
+  }
 
   revalidatePath("/", "layout");
   return { success: true as const };

@@ -48,6 +48,10 @@
       "model": "Subscription",
       "namespace": "public"
     },
+    "SystemSetting": {
+      "model": "SystemSetting",
+      "namespace": "public"
+    },
     "Transaction": {
       "model": "Transaction",
       "namespace": "public"
@@ -1541,6 +1545,13 @@
                   "kind": "scalar"
                 }
               },
+              "feeAmount": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -1569,10 +1580,31 @@
                   "kind": "scalar"
                 }
               },
+              "realizedPnl": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar"
+                }
+              },
               "recordedAt": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "taxAmount": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar"
+                }
+              },
+              "txId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               }
@@ -1602,6 +1634,9 @@
                 "createdAt": {
                   "column": "createdAt"
                 },
+                "feeAmount": {
+                  "column": "feeAmount"
+                },
                 "id": {
                   "column": "id"
                 },
@@ -1614,8 +1649,17 @@
                 "quantity": {
                   "column": "quantity"
                 },
+                "realizedPnl": {
+                  "column": "realizedPnl"
+                },
                 "recordedAt": {
                   "column": "recordedAt"
+                },
+                "taxAmount": {
+                  "column": "taxAmount"
+                },
+                "txId": {
+                  "column": "txId"
                 }
               },
               "namespaceId": "public",
@@ -2110,6 +2154,50 @@
               "table": "Subscription"
             }
           },
+          "SystemSetting": {
+            "fields": {
+              "key": {
+                "nullable": false,
+                "type": {
+                  "codecId": "sql/varchar@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "length": 255
+                  }
+                }
+              },
+              "updatedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "value": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "key": {
+                  "column": "key"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                },
+                "value": {
+                  "column": "value"
+                }
+              },
+              "namespaceId": "public",
+              "table": "SystemSetting"
+            }
+          },
           "Transaction": {
             "fields": {
               "amount": {
@@ -2128,6 +2216,13 @@
               },
               "createdAt": {
                 "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "deletedAt": {
+                "nullable": true,
                 "type": {
                   "codecId": "pg/timestamptz-temporal@1",
                   "kind": "scalar"
@@ -2165,6 +2260,13 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "transferGroupId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
@@ -2276,6 +2378,9 @@
                 "createdAt": {
                   "column": "createdAt"
                 },
+                "deletedAt": {
+                  "column": "deletedAt"
+                },
                 "evidenceUrl": {
                   "column": "evidenceUrl"
                 },
@@ -2290,6 +2395,9 @@
                 },
                 "recordedAt": {
                   "column": "recordedAt"
+                },
+                "transferGroupId": {
+                  "column": "transferGroupId"
                 },
                 "type": {
                   "column": "type"
@@ -3017,6 +3125,22 @@
                 }
               ],
               "indexes": [
+                {
+                  "columns": [
+                    "feeTransactionId"
+                  ],
+                  "name": "CardInstallment_feeTransactionId_idx_4ee16c95",
+                  "prefix": "CardInstallment_feeTransactionId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "transactionId"
+                  ],
+                  "name": "CardInstallment_transactionId_idx_d3180832",
+                  "prefix": "CardInstallment_transactionId_idx",
+                  "unique": false
+                },
                 {
                   "columns": [
                     "userId"
@@ -3861,6 +3985,11 @@
                   "nativeType": "timestamptz",
                   "nullable": false
                 },
+                "feeAmount": {
+                  "codecId": "pg/numeric@1",
+                  "nativeType": "numeric",
+                  "nullable": true
+                },
                 "id": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -3881,10 +4010,25 @@
                   "nativeType": "numeric",
                   "nullable": false
                 },
+                "realizedPnl": {
+                  "codecId": "pg/numeric@1",
+                  "nativeType": "numeric",
+                  "nullable": true
+                },
                 "recordedAt": {
                   "codecId": "pg/timestamptz-temporal@1",
                   "nativeType": "timestamptz",
                   "nullable": false
+                },
+                "taxAmount": {
+                  "codecId": "pg/numeric@1",
+                  "nativeType": "numeric",
+                  "nullable": true
+                },
+                "txId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
                 }
               },
               "foreignKeys": [
@@ -3913,6 +4057,14 @@
                   ],
                   "name": "InvestLog_investmentId_idx_a040f76a",
                   "prefix": "InvestLog_investmentId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "txId"
+                  ],
+                  "name": "InvestLog_txId_idx_1334f695",
+                  "prefix": "InvestLog_txId_idx",
                   "unique": false
                 }
               ],
@@ -4322,6 +4474,41 @@
               },
               "uniques": []
             },
+            "SystemSetting": {
+              "columns": {
+                "key": {
+                  "codecId": "sql/varchar@1",
+                  "nativeType": "character varying",
+                  "nullable": false,
+                  "typeParams": {
+                    "length": 255
+                  }
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamptz",
+                  "nullable": true
+                },
+                "value": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                }
+              },
+              "control": "tolerated",
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "key"
+                ]
+              },
+              "uniques": []
+            },
             "Transaction": {
               "checks": [
                 {
@@ -4350,6 +4537,11 @@
                   "nativeType": "timestamptz",
                   "nullable": false
                 },
+                "deletedAt": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "nativeType": "timestamptz",
+                  "nullable": true
+                },
                 "evidenceUrl": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -4374,6 +4566,11 @@
                   "codecId": "pg/timestamptz-temporal@1",
                   "nativeType": "timestamptz",
                   "nullable": false
+                },
+                "transferGroupId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
                 },
                 "type": {
                   "codecId": "pg/text@1",
@@ -4484,6 +4681,14 @@
                   ],
                   "name": "Transaction_goalId_idx_8733343e",
                   "prefix": "Transaction_goalId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "transferGroupId"
+                  ],
+                  "name": "Transaction_transferGroupId_idx_f39a2376",
+                  "prefix": "Transaction_transferGroupId_idx",
                   "unique": false
                 },
                 {
@@ -4889,7 +5094,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "f0c465de0b1b9adf2902ef1259b9b3cdacffe7301873a626cd284940f129671f"
+    "storageHash": "3bdacbe4daed9c5484ad496f5951b9a70895048f0cdf6cdd256d6be46ef1993e"
   },
   "execution": {
     "executionHash": "563b5b651461b7b4866dd9bd74286606dfd4e3481617083f54713b54e125676b",

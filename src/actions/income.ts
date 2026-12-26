@@ -3,7 +3,7 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { toInstant, toDate, serializeData, formatCurrency, formatMetric, getVNDateParts } from "@/lib/utils";
-import { sumIncomeExpense } from "@/lib/finance";
+import { isRealFlow, sumIncomeExpense } from "@/lib/finance";
 import { getWallets } from "@/actions/wallets";
 import { getAutoRolloverBudgets } from "@/lib/budget-rollover";
 import { getCreditDebt, getWalletKind } from "@/lib/credit-card";
@@ -90,7 +90,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   const ninetyDaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
   const ninetyDaysInstant = toInstant(ninetyDaysAgo);
 
-  const [wallets, debts, investments, goals, recentTransactions, budgets] = await Promise.all([
+  const [wallets, debts, investments, goals, recentTransactions, budgets, categories, firstTransaction] = await Promise.all([
     // Tất cả ví kèm số dư lũy kế thực tế (T9 + T10 + ...)
     getWallets(),
 
@@ -105,13 +105,18 @@ export async function getCashFlowData(): Promise<CashFlowData> {
 
     // Giao dịch 90 ngày gần đây (chỉ cần amount và type để tính burn rate)
     db.orm.public.Transaction
-      .select("amount", "type", "note")
+      .select("amount", "type", "note", "categoryId")
       .where((t) => t.userId.eq(userId))
       .where((t) => t.recordedAt.gte(ninetyDaysInstant))
       .all(),
 
     // Ngân sách tháng hiện tại (kèm cộng dồn tự động từ tháng trước)
     getAutoRolloverBudgets(userId, getVNDateParts(now).month, getVNDateParts(now).year),
+
+    db.orm.public.Category.select("id", "type").where({ userId }).all(),
+
+    // Giao dịch đầu tiên: biết người dùng đã có bao nhiêu ngày dữ liệu
+    db.orm.public.Transaction.select("recordedAt").where({ userId }).orderBy((t) => t.recordedAt.asc()).first(),
   ]);
 
   // 1. Phân loại ví tiền & Tính tổng tiền mặt
@@ -223,14 +228,19 @@ export async function getCashFlowData(): Promise<CashFlowData> {
   );
 
   // 5. Tính Burn Rate & Thu nhập TB hàng tháng từ 90 ngày gần nhất
-  // Internal transfers are excluded: they move money between wallets, not in/out.
+  // Chỉ thu/chi thật: bỏ chuyển khoản nội bộ, nạp mục tiêu, mua bán đầu tư, gốc vay – cho vay
+  const categoryTypes = new Map((categories as any[]).map((c) => [c.id, c.type as string]));
   const { income: total90dIncome, expense: total90dExpense } = sumIncomeExpense(
-    recentTransactions as any[]
+    (recentTransactions as any[]).filter((t) => isRealFlow(t, categoryTypes.get(t.categoryId)))
   );
 
   // Chia 3 tháng (nếu chưa đủ 90 ngày thì tối thiểu tính 1 tháng)
-  const averageMonthlyIncome = total90dIncome / 3;
-  let monthlyBurnRate = total90dExpense / 3;
+  const daysOfData = firstTransaction
+    ? (now.getTime() - toDate((firstTransaction as any).recordedAt).getTime()) / (24 * 60 * 60 * 1000)
+    : 0;
+  const monthsOfData = Math.min(3, Math.max(1, daysOfData / 30));
+  const averageMonthlyIncome = total90dIncome / monthsOfData;
+  let monthlyBurnRate = total90dExpense / monthsOfData;
 
   const totalMonthlyBudget = budgets.totalEffectiveLimit;
 
@@ -301,7 +311,7 @@ export async function getCashFlowData(): Promise<CashFlowData> {
 
   // 9. Cấu trúc thanh khoản
   const totalWealth =
-    sumMoney([totalLiquidCash, totalSavingsAndEmergency, totalReceivables, totalInvestments]);
+    sumMoney([totalLiquidCash, totalSavingsAndEmergency, totalGoalsSaved, totalReceivables, totalInvestments]);
 
   // 10. Gợi ý hành động thực tế
   const insights: CashFlowData["insights"] = [];
@@ -363,7 +373,8 @@ export async function getCashFlowData(): Promise<CashFlowData> {
     fcfMargin,
     liquidityTiers: {
       tier1Instant: totalLiquidCash,
-      tier2Savings: totalSavingsAndEmergency,
+      // Tiền nạp mục tiêu đã trừ khỏi ví nhưng vẫn là tài sản của người dùng
+      tier2Savings: addMoney(totalSavingsAndEmergency, totalGoalsSaved),
       tier3Receivables: totalReceivables,
       tier4Investments: totalInvestments,
       totalWealth,

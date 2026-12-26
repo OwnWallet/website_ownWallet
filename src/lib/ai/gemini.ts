@@ -8,44 +8,20 @@ export { DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODELS };
 /** Thời gian chờ tối đa cho MỘT lần gọi model (route có maxDuration = 60s) */
 export const AI_CALL_TIMEOUT_MS = Number(process.env.AI_CALL_TIMEOUT_MS ?? 25_000);
 
-// Singleton Gemini client
-let _client: GoogleGenerativeAI | null = null;
+// Client theo API key hiện hành — đổi key trong Cài đặt thì tự tạo client mới
+let _client: { apiKey: string; client: GoogleGenerativeAI } | null = null;
 
-export function getGeminiClient(): GoogleGenerativeAI {
-  if (!_client) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      throw new Error("GEMINI_API_KEY chưa được cấu hình. Vui lòng vào Cài đặt để thêm API Key.");
-    }
-    _client = new GoogleGenerativeAI(apiKey);
+export async function getGeminiClient(): Promise<GoogleGenerativeAI> {
+  const apiKey = (await getSystemSetting("GEMINI_API_KEY")).trim();
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY chưa được cấu hình. Vui lòng vào Cài đặt để thêm API Key.");
   }
-  return _client;
-}
-
-export function resetGeminiClient(newApiKey?: string) {
-  if (newApiKey) {
-    process.env.GEMINI_API_KEY = newApiKey;
-  }
-  _client = null;
-}
-
-async function ensureApiKeyLoaded() {
-  // Tự động lấy API Key từ DB nếu biến môi trường chưa có (hữu ích cho Serverless/Vercel)
-  if (!process.env.GEMINI_API_KEY) {
-    const key = await getSystemSetting("GEMINI_API_KEY");
-    if (key) {
-      process.env.GEMINI_API_KEY = key;
-      resetGeminiClient(key);
-    }
-  }
+  if (_client?.apiKey !== apiKey) _client = { apiKey, client: new GoogleGenerativeAI(apiKey) };
+  return _client.client;
 }
 
 export async function getConfiguredModelName(): Promise<string> {
-  return (
-    process.env.GEMINI_MODEL?.trim() ||
-    (await getSystemSetting("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)).trim() ||
-    DEFAULT_GEMINI_MODEL
-  );
+  return (await getSystemSetting("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)).trim() || DEFAULT_GEMINI_MODEL;
 }
 
 /**
@@ -68,9 +44,9 @@ export function buildGenerationConfig(
 }
 
 export async function getGeminiModel(customModel?: string, opts: { json?: boolean; withThinking?: boolean } = {}) {
-  await ensureApiKeyLoaded();
+  const client = await getGeminiClient();
   const modelName = customModel ?? (await getConfiguredModelName());
-  return getGeminiClient().getGenerativeModel({
+  return client.getGenerativeModel({
     model: modelName,
     generationConfig: buildGenerationConfig(modelName, opts),
   });
@@ -126,7 +102,7 @@ export async function generateWithFallback(
   contentParts: any[],
   opts: { preferredModel?: string; json?: boolean; deadlineMs?: number } = {}
 ): Promise<AiCallResult> {
-  await ensureApiKeyLoaded();
+  const client = await getGeminiClient();
   const preferred = opts.preferredModel || (await getConfiguredModelName());
   const chain = [...new Set([preferred, ...FALLBACK_GEMINI_MODELS])];
   const deadline = Date.now() + (opts.deadlineMs ?? 50_000);
@@ -141,7 +117,7 @@ export async function generateWithFallback(
     for (const withThinking of [true, false]) {
       const t0 = Date.now();
       try {
-        const model = getGeminiClient().getGenerativeModel(
+        const model = client.getGenerativeModel(
           { model: modelName, generationConfig: buildGenerationConfig(modelName, { json: opts.json, withThinking }) },
           { timeout: Math.min(AI_CALL_TIMEOUT_MS, remaining) }
         );

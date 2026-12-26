@@ -18,6 +18,26 @@ export function isTransfer(tx: { note?: string | null }): boolean {
   return String(tx.note ?? "").startsWith(TRANSFER_PREFIX);
 }
 
+/** Danh mục chỉ dịch chuyển tài sản / công nợ (nạp mục tiêu, mua bán đầu tư, gốc vay – cho vay), không phải thu chi thật */
+const NON_CASHFLOW_CATEGORY_TYPES = new Set(["SAVINGS", "INVEST", "DEBT"]);
+
+/**
+ * Thu/chi THỰC: loại chuyển khoản nội bộ và các khoản tiết kiệm, đầu tư, nợ — bỏ 50 triệu vào quỹ hay mua cổ phiếu
+ * không phải là "chi tiêu", đi vay không phải là "thu nhập". Dùng chung cho Dashboard, Báo cáo, Burn rate.
+ *
+ * @param includeTransfers true khi xem riêng 1 ví: chuyển khoản thật sự làm tiền vào/ra ví đó
+ */
+export function isRealFlow(
+  tx: { note?: string | null; type?: string | null },
+  categoryType: string | null | undefined,
+  { includeTransfers = false }: { includeTransfers?: boolean } = {}
+): boolean {
+  if (tx.type !== "INCOME" && tx.type !== "EXPENSE") return false;
+  // Danh mục "Chuyển khoản nội bộ" xét theo tiền tố ghi chú, không theo loại danh mục
+  if (isTransfer(tx)) return includeTransfers;
+  return !NON_CASHFLOW_CATEGORY_TYPES.has(categoryType ?? "");
+}
+
 type TransferSide = {
   id: string;
   note?: string | null;
@@ -27,7 +47,7 @@ type TransferSide = {
   recordedAt?: unknown;
 };
 
-function instantMs(value: unknown): number | null {
+export function instantMs(value: unknown): number | null {
   if (value == null) return null;
   if (value instanceof Date) return value.getTime();
   const v = value as { epochMilliseconds?: number; toString?: () => string };

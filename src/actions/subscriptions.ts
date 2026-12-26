@@ -364,8 +364,8 @@ export async function markSubscriptionPaid(formData: FormData) {
   try {
     await db.transaction(async (tx: any) => {
       const claimed = await tx.orm.public.Subscription
-        .where({ id: sub.id, userId, nextBillingDate: sub.nextBillingDate })
-        .update({
+        .where({ id: sub.id, userId, status: sub.status, nextBillingDate: sub.nextBillingDate })
+        .updateAndCount({
           nextBillingDate: toInstant(nextDate),
           lastPaidAt: toInstant(data.paidDate),
           ...(data.convertTrialToActive && sub.status === "TRIAL" ? { status: "ACTIVE" } : {}),
@@ -429,7 +429,7 @@ export async function skipSubscriptionPeriod(id: string) {
   const nextDate = advanceBillingDate(toDate(sub.nextBillingDate), sub.billingCycle as any, sub.billingDay);
   const claimed = await db.orm.public.Subscription
     .where({ id, userId, nextBillingDate: sub.nextBillingDate })
-    .update({ nextBillingDate: toInstant(nextDate) });
+    .updateAndCount({ nextBillingDate: toInstant(nextDate) });
   if (!claimed) return { error: "Kỳ này vừa được cập nhật. Vui lòng tải lại trang." };
 
   revalidateSubscriptionPaths();

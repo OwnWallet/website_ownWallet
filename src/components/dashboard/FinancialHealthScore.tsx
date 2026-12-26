@@ -8,10 +8,17 @@ interface FinancialHealthProps {
   income: number;
   expense: number;
   totalDebt: number; // total payable debt (OWE)
-  totalReceivable?: number; // total receivable debt (OWED)
   totalWalletBalance: number;
-  totalInvestmentValue: number;
-  creditCardDebt?: number; // phần dư nợ thẻ tín dụng đã nằm trong totalDebt
+  /** Tài sản ròng hiện tại trên mọi ví (không theo bộ lọc tháng / ví) */
+  netWorth: {
+    cash: number;
+    goals: number;
+    investments: number;
+    receivables: number;
+    cardDebt: number;
+    payables: number;
+    total: number;
+  };
   budgets: { spent: number; limitAmount: number }[];
   monthlyExpenseAvg?: number; // last 3-month avg expense for runway calc
 }
@@ -99,10 +106,8 @@ export function FinancialHealthScore({
   income,
   expense,
   totalDebt,
-  totalReceivable = 0,
   totalWalletBalance,
-  totalInvestmentValue,
-  creditCardDebt = 0,
+  netWorth,
   budgets,
   monthlyExpenseAvg,
 }: FinancialHealthProps) {
@@ -144,7 +149,7 @@ export function FinancialHealthScore({
     };
   }, [income, expense, totalDebt, totalWalletBalance, budgets, monthlyExpenseAvg]);
 
-  const netWorth = totalWalletBalance + totalInvestmentValue + totalReceivable - totalDebt;
+  const debtNow = netWorth.payables + netWorth.cardDebt;
 
   return (
     <div className="@container space-y-5">
@@ -157,15 +162,16 @@ export function FinancialHealthScore({
 
         <div className="flex-1 min-w-0 grid grid-cols-1 gap-3 w-full">
           {/* Net worth card */}
-          <div className={`min-w-0 rounded-xl p-3.5 border ${netWorth >= 0 ? "bg-emerald-50/60 border-emerald-200/60" : "bg-rose-50/60 border-rose-200/60"}`}>
-            <p className="text-xs text-muted-foreground font-bold uppercase tracking-wider">Tài sản ròng</p>
-            <p className={`text-xl sm:text-2xl font-black mt-0.5 tabular-nums ${netWorth >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
-              {netWorth >= 0 ? "+" : ""}{formatCurrencyCompact(netWorth)}
+          <div className={`min-w-0 rounded-xl p-3.5 border ${netWorth.total >= 0 ? "bg-emerald-50/60 border-emerald-200/60" : "bg-rose-50/60 border-rose-200/60"}`}>
+            <p className="text-xs text-muted-foreground font-bold uppercase tracking-wider">Tài sản ròng · hiện tại, mọi ví</p>
+            <p className={`text-xl sm:text-2xl font-black mt-0.5 tabular-nums ${netWorth.total >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+              {netWorth.total >= 0 ? "+" : ""}{formatCurrencyCompact(netWorth.total)}
             </p>
             <p className="text-xs text-slate-600 mt-1 font-medium break-words">
-              Ví: {formatCurrencyCompact(totalWalletBalance)} + ĐT: {formatCurrencyCompact(totalInvestmentValue)}
-              {totalReceivable > 0 ? ` + Phải thu: ${formatCurrencyCompact(totalReceivable)}` : ""} − Nợ: {formatCurrencyCompact(totalDebt)}
-              {creditCardDebt > 0 ? ` (gồm thẻ TD: ${formatCurrencyCompact(creditCardDebt)})` : ""}
+              Ví: {formatCurrencyCompact(netWorth.cash)}
+              {netWorth.goals > 0 ? ` + Mục tiêu: ${formatCurrencyCompact(netWorth.goals)}` : ""} + ĐT: {formatCurrencyCompact(netWorth.investments)}
+              {netWorth.receivables > 0 ? ` + Phải thu: ${formatCurrencyCompact(netWorth.receivables)}` : ""} − Nợ: {formatCurrencyCompact(debtNow)}
+              {netWorth.cardDebt > 0 ? ` (gồm thẻ TD: ${formatCurrencyCompact(netWorth.cardDebt)})` : ""}
             </p>
           </div>
 

@@ -2,13 +2,13 @@ import { pageTitle } from "@/lib/navigation";
 import { auth } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
-import { applyWalletScope, walletStatsDb, computeWalletScopeBalances } from "@/lib/tx-aggregates";
+import { TX_LIST_COLUMNS, applyWalletScope, walletStatsDb, computeWalletScopeBalances } from "@/lib/tx-aggregates";
 import { toCents, fromCents } from "@/lib/money";
 import { redirect } from "next/navigation";
 import { ReportClient } from "./report-client";
 import { getWallets } from "@/actions/wallets";
 import { toInstant, toDate, getFilterDateRange, getVNDateParts } from "@/lib/utils";
-import { isTransfer } from "@/lib/finance";
+import { isRealFlow } from "@/lib/finance";
 import { aggregateTagSpending } from "@/lib/constants";
 
 interface ReportsPageProps {
@@ -59,6 +59,7 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
     const windowStart = new Date(Math.min(trendStart.getTime(), startPrevious.getTime(), startCurrent.getTime()));
     const txQuery = applyWalletScope(
       db.orm.public.Transaction
+        .select(...TX_LIST_COLUMNS)
         .where((t) => t.userId.eq(userId))
         .where((t) => t.recordedAt.gte(toInstant(windowStart)))
         .where((t) => t.recordedAt.lte(endCurrentInstant)),
@@ -106,11 +107,12 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
     const endPrevMs = endPrevious.getTime();
 
     const isAllWallets = !walletId || walletId === "ALL";
+    const catMap = new Map(categories.map((c: any) => [c.id, c]));
+    // Thu/chi thật (cùng quy tắc với Dashboard): bỏ nợ, đầu tư, tiết kiệm; chuyển khoản chỉ tính khi xem riêng một ví
+    const isReal = (tx: any) => isRealFlow(tx, catMap.get(tx.categoryId)?.type, { includeTransfers: !isAllWallets });
 
     txs.forEach((tx: any) => {
-      if (isAllWallets && isTransfer(tx)) return;
-      // Only INCOME/EXPENSE are cash flows; anything else must not be counted as expense.
-      if (tx.type !== "INCOME" && tx.type !== "EXPENSE") return;
+      if (!isReal(tx)) return;
 
       const recDate = toDate(tx.recordedAt);
       const recMs = recDate.getTime();
@@ -162,7 +164,6 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
     const openingCumulativeBalance = openingScope.scopeBalance;
     const closingCumulativeBalance = closingScope.scopeBalance;
 
-    const catMap = new Map(categories.map((c: any) => [c.id, c]));
     const categorySpending = Array.from(categorySpentMap.entries())
       .map(([catId, total]) => {
         const cat = catMap.get(catId);
@@ -184,8 +185,7 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
     // Tổng hợp chi tiêu theo Tag chi tiết trong kỳ
     const currentPeriodExpenses = txs
       .filter((tx: any) => {
-        if (isAllWallets && isTransfer(tx)) return false;
-        if (tx.type !== "EXPENSE") return false;
+        if (tx.type !== "EXPENSE" || !isReal(tx)) return false;
         const recMs = toDate(tx.recordedAt).getTime();
         return recMs >= startCurrentMs && recMs <= endCurrentMs;
       })

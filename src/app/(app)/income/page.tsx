@@ -199,7 +199,7 @@ export default async function CashFlowPage() {
                   <span className="w-2 h-2 shrink-0 rounded-full bg-purple-500"></span>
                   <p className="text-xs font-bold text-foreground">Cấp 2 · Tiền gửi & Quỹ dự phòng</p>
                 </div>
-                <p className="text-[11px] text-muted-foreground">Tiết kiệm có kỳ hạn, quỹ khẩn cấp sinh tồn</p>
+                <p className="text-[11px] text-muted-foreground">Ví tiết kiệm, quỹ khẩn cấp và tiền đã nạp vào mục tiêu</p>
               </div>
               <p className="text-sm font-bold text-purple-700 dark:text-purple-300 shrink-0 whitespace-nowrap">
                 {formatCurrency(data.liquidityTiers.tier2Savings)}

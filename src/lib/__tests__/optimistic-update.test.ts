@@ -16,15 +16,15 @@ function fakeModel(initial: Row, interleave?: () => void) {
         async first() {
           return matches() ? { ...state.row } : null;
         },
-        async update(data) {
+        async updateAndCount(data) {
           if (interleave && !interleaved) {
             interleaved = true;
             interleave();
           }
-          if (!matches()) return null;
+          if (!matches()) return 0;
           state.row = { ...state.row, ...(data as Partial<Row>) };
           state.updates++;
-          return { ...state.row };
+          return 1;
         },
       };
     },
@@ -52,6 +52,19 @@ test("updateWithRetry", async (t) => {
     assert.equal(state.updates, 1);
   });
 
+  await t.test("guards every listed field", async () => {
+    const filters: Record<string, unknown>[] = [];
+    const row = { id: "d", amount: "100", paidAmount: "30" };
+    const model: OrmModelLike<typeof row> = {
+      where: (f) => {
+        filters.push(f);
+        return { first: async () => row, updateAndCount: async () => 1 };
+      },
+    };
+    await updateWithRetry(model, { id: "d" }, ["amount", "paidAmount"], () => ({ paidAmount: "40" }));
+    assert.deepEqual(filters[1], { id: "d", amount: "100", paidAmount: "30" });
+  });
+
   await t.test("returns null when the row does not exist", async () => {
     const { model } = fakeModel({ id: "g", savedAmount: "1" });
     assert.equal(await updateWithRetry(model, { id: "x" }, "savedAmount", () => ({})), null);
@@ -73,7 +86,7 @@ test("updateWithRetry", async (t) => {
     const model: OrmModelLike<Row> = {
       where: () => ({
         first: async () => ({ id: "g", savedAmount: String(n++) }),
-        update: async () => null,
+        updateAndCount: async () => 0,
       }),
     };
     await assert.rejects(updateWithRetry(model, { id: "g" }, "savedAmount", () => ({ savedAmount: "1" }), 3), ConcurrentUpdateError);

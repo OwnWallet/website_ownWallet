@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { parseDocument } from "@/lib/ai/parseDocument";
+import { isZipSizeSafe } from "@/lib/ai/zip-guard";
 import { reconcileTransactionsWithDb } from "@/lib/ai/reconcile";
 import { db } from "@/lib/db";
 import { applyCategoryRules } from "@/lib/category-rules";
@@ -83,6 +84,9 @@ export async function POST(request: NextRequest) {
   // ── Đọc file thành Buffer ──
   const arrayBuffer = await file.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
+  if (!isZipSizeSafe(buffer)) {
+    return NextResponse.json({ error: "File Excel bị hỏng hoặc có dung lượng giải nén quá lớn." }, { status: 413 });
+  }
 
   // ── Lấy danh sách category của user để inject vào prompt ──
   const [categories, rules, historyModel] = await Promise.all([

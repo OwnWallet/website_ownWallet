@@ -227,7 +227,11 @@ export function DebtEditModal({
                 try {
                   const res: any = await updateDebt(debt.id, fd);
                   if (res?.error) {
-                    toast.error("Không thể cập nhật khoản nợ. Vui lòng thử lại.");
+                    toast.error(
+                      typeof res.error === "string"
+                        ? res.error
+                        : String(Object.values(res.error).flat()[0] ?? "Không thể cập nhật khoản nợ. Vui lòng thử lại.")
+                    );
                   } else {
                     toast.success(`Đã cập nhật khoản nợ với ${trimmedPerson} thành công!`);
                     setIsOpen(false);
@@ -535,7 +539,11 @@ export function DebtEditModal({
                 try {
                   const res: any = await updateDebt(debt.id, pendingFormData);
                   if (res?.error) {
-                    toast.error("Không thể cập nhật khoản nợ. Vui lòng thử lại.");
+                    toast.error(
+                      typeof res.error === "string"
+                        ? res.error
+                        : String(Object.values(res.error).flat()[0] ?? "Không thể cập nhật khoản nợ. Vui lòng thử lại.")
+                    );
                   } else {
                     toast.success(`Đã cập nhật khoản nợ với ${pendingFormData.get("person")} thành công!`);
                     setIsOpen(false);

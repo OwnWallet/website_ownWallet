@@ -44,7 +44,8 @@ export function EvidenceModal({
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <button
+            {/* Trình duyệt chặn mở data: URL ở tab mới — chỉ hiện nút với ảnh có đường dẫn thật */}
+            {!imageUrl.startsWith("data:") && <button
               type="button"
               onClick={() => window.open(imageUrl, "_blank", "noopener,noreferrer")}
               className="p-2 text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted transition-colors cursor-pointer"
@@ -52,7 +53,7 @@ export function EvidenceModal({
               aria-label="Mở ảnh phóng to ở tab mới"
             >
               <ExternalLink size={16} />
-            </button>
+            </button>}
             <a
               href={imageUrl}
               download="transaction-evidence"

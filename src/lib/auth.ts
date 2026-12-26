@@ -6,6 +6,8 @@ import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { LoginSchema } from "@/schemas/auth";
 import { DEFAULT_CATEGORIES } from "@/lib/constants";
+import { isSessionVersionCurrent, loadSessionVersion } from "@/lib/session-version";
+import { findUsersByEmail } from "@/lib/user-lookup";
 import { rateLimit, resetRateLimit, getClientIp } from "@/lib/rate-limit";
 
 /** Lỗi đăng nhập do vượt giới hạn số lần thử — action login đọc `code` để báo cho người dùng. */
@@ -17,6 +19,9 @@ export class LoginRateLimitedError extends CredentialsSignin {
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_PER_EMAIL = 10;
 const LOGIN_MAX_PER_IP = 30;
+
+/** Sau khi đăng nhập Google, trong khoảng này được đặt mật khẩu mới mà không cần mật khẩu hiện tại */
+const GOOGLE_REAUTH_WINDOW_MS = 15 * 60 * 1000;
 
 // Hash giả để so sánh khi email không tồn tại — giữ thời gian phản hồi tương đương,
 // tránh lộ email nào đã đăng ký qua chênh lệch thời gian (timing attack).
@@ -61,7 +66,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (!parsed.success) return null;
 
         const { email, password } = parsed.data;
-        const emailKey = `login:email:${email.trim().toLowerCase()}`;
+        const emailKey = `login:email:${email}`;
         const ip = getClientIp(request?.headers);
 
         // Giới hạn tần suất (chống dò mật khẩu / credential stuffing)
@@ -76,22 +81,19 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           return null;
         }
 
-        const user = await db.orm.public.User
-          .select("id", "email", "name", "password")
-          .where({ email })
-          .first();
-
-        if (!user) {
+        const candidates = await findUsersByEmail(email);
+        if (candidates.length === 0) {
           await bcrypt.compare(password, await getDummyHash());
           return null;
         }
 
-        const isValid = await bcrypt.compare(password, user.password);
-        if (!isValid) return null;
-
-        resetRateLimit(emailKey);
-
-        return { id: user.id, email: user.email, name: user.name };
+        for (const user of candidates) {
+          if (await bcrypt.compare(password, user.password)) {
+            resetRateLimit(emailKey);
+            return { id: user.id, email: user.email, name: user.name };
+          }
+        }
+        return null;
       },
     }),
   ],
@@ -118,7 +120,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           console.warn(`[AUTH] Google email not verified: ${email}`);
           return false;
         }
-        let dbUser = await db.orm.public.User.where({ email }).first();
+        let dbUser: { id: string } | undefined = (await findUsersByEmail(email))[0];
 
         // Nếu người dùng chưa tồn tại trong DB, tự động tạo tài khoản mới + seed danh mục mặc định
         if (!dbUser) {
@@ -139,32 +141,33 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         }
 
         if (dbUser) {
-          user.id = (dbUser as any).id;
+          user.id = dbUser.id;
         }
       }
 
       return true;
     },
-    async jwt({ token, user }) {
+    async jwt({ token, user, account }) {
+      // Vừa đăng nhập
       if (user?.id) {
+        const version = await loadSessionVersion(user.id);
+        if (!version) return null;
         token.id = user.id;
+        token.pwv = version;
+        if (account?.provider === "google") token.googleAuthAt = Date.now();
+        else delete token.googleAuthAt;
+        return token;
       }
-      // Đảm bảo token.id luôn là CUID từ database
-      if (!token.id && token.email) {
-        const dbUser = await db.orm.public.User
-          .select("id")
-          .where({ email: token.email.toLowerCase() })
-          .first();
-        if (dbUser) {
-          token.id = dbUser.id;
-        }
-      }
-      return token;
+      // Các lần sau: từ chối phiên đã bị thu hồi (đổi mật khẩu, xóa tài khoản) và token cũ chưa có dấu vân tay
+      if (typeof token.id !== "string" || typeof token.pwv !== "string") return null;
+      return (await isSessionVersionCurrent(token.id, token.pwv)) ? token : null;
     },
     async session({ session, token }) {
       if (token?.id) {
         session.user.id = token.id as string;
       }
+      (session as { recentGoogleAuth?: boolean }).recentGoogleAuth =
+        typeof token?.googleAuthAt === "number" && Date.now() - token.googleAuthAt < GOOGLE_REAUTH_WINDOW_MS;
       return session;
     },
   },

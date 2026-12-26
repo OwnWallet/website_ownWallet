@@ -19,7 +19,7 @@ export default async function GoalsPage() {
     const [goals, wallets] = await Promise.all([
       db.orm.public.Goal
         .where((g) => g.userId.eq(userId))
-        .include("contributions", (tx) => tx)
+        .include("contributions", (tx) => tx.select("id", "amount", "note", "recordedAt"))
         .orderBy((g) => g.createdAt.desc())
         .all(),
       getWallets(),

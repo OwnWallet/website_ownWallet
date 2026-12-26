@@ -22,6 +22,9 @@ export const DebtUpdateSchema = z.object({
   priority: z.enum(["HIGH", "NORMAL", "LOW"] as const).default("NORMAL"),
   dueDate: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
   note: z.string().max(2000).optional(),
+}).refine((d) => d.paidAmount === undefined || d.paidAmount <= d.amount, {
+  message: "Số tiền đã trả không được lớn hơn số tiền nợ",
+  path: ["paidAmount"],
 });
 
 export const DebtPaymentSchema = z.object({

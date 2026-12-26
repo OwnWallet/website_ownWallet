@@ -8,6 +8,14 @@ import { getWalletKind } from "@/lib/credit-card";
 
 export type WalletScope = string | null | undefined; // "ALL" | "UNASSIGNED" | walletId
 
+/**
+ * Các cột cần cho danh sách / báo cáo. KHÔNG gồm evidenceUrl: ảnh chứng từ lưu base64 trong DB (tới vài MB mỗi dòng),
+ * chỉ tải khi mở xem (getTransactionEvidence).
+ */
+export const TX_LIST_COLUMNS = [
+  "id", "amount", "note", "recordedAt", "createdAt", "type", "categoryId", "goalId", "walletId",
+] as const;
+
 /** Áp dụng lọc theo ví giống các trang (ALL = không lọc, UNASSIGNED = chưa gán ví) */
 export function applyWalletScope<Q extends { where: (arg: any) => Q }>(query: Q, walletId: WalletScope): Q {
   if (!walletId || walletId === "ALL") return query;

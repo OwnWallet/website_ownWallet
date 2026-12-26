@@ -4,6 +4,7 @@ import { DEFAULT_GEMINI_MODEL, SUGGESTED_GEMINI_MODELS } from "@/lib/ai/models";
 import { CategoryRulesSection } from "./CategoryRulesSection";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -27,6 +28,7 @@ import {
 } from "@/actions/settings";
 import {
   ChangePasswordSchema,
+  SetPasswordSchema,
   UpdateProfileSchema,
   CreateCategorySchema,
   type ChangePasswordInput,
@@ -77,9 +79,12 @@ interface Props {
     model: string;
     canManage: boolean;
   };
+  /** Vừa đăng nhập Google (≤ 15 phút) → đặt mật khẩu không cần mật khẩu hiện tại */
+  canSetPassword?: boolean;
 }
 
-export function SettingsClient({ user, categories, initialAiConfig }: Props) {
+export function SettingsClient({ user, categories, initialAiConfig, canSetPassword = false }: Props) {
+  const router = useRouter();
   // AI Config Form
   const [aiConfig, setAiConfig] = useState(
     initialAiConfig || { isConfigured: false, maskedKey: "", model: DEFAULT_GEMINI_MODEL, canManage: false }
@@ -95,7 +100,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
 
   async function handleSaveAiKey(e: React.FormEvent) {
     e.preventDefault();
-    if (!apiKeyInput.trim()) {
+    if (!apiKeyInput.trim() && !aiConfig.isConfigured) {
       setAiSaveError("Vui lòng nhập API Key.");
       return;
     }
@@ -115,9 +120,11 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
       setAiSaveError(res.error);
     } else {
       setAiSaveSuccess(true);
-      const masked =
-        apiKeyInput.trim().length > 12
-          ? `${apiKeyInput.trim().slice(0, 6)}••••••••${apiKeyInput.trim().slice(-4)}`
+      const newKey = apiKeyInput.trim();
+      const masked = !newKey
+        ? aiConfig.maskedKey
+        : newKey.length > 12
+          ? `${newKey.slice(0, 6)}••••••••${newKey.slice(-4)}`
           : "••••••••";
       setAiConfig({
         isConfigured: true,
@@ -171,7 +178,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
     reset: resetPass,
     formState: { errors: passErrors, isSubmitting: isSubmittingPass },
   } = useForm<ChangePasswordInput>({
-    resolver: zodResolver(ChangePasswordSchema) as any,
+    resolver: zodResolver(canSetPassword ? SetPasswordSchema : ChangePasswordSchema) as any,
   });
 
   // Category Form
@@ -225,17 +232,16 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
     setPasswordError(null);
     setPasswordSuccess(false);
     const fd = new FormData();
-    fd.append("oldPassword", data.oldPassword);
+    fd.append("oldPassword", data.oldPassword ?? "");
     fd.append("newPassword", data.newPassword);
     fd.append("confirmPassword", data.confirmPassword);
 
     const res = await changePassword(fd);
     if (res?.error) {
-      if (typeof res.error === "object" && "oldPassword" in res.error) {
-        setPasswordError((res.error as any).oldPassword[0]);
-      } else {
-        setPasswordError("Đổi mật khẩu thất bại. Vui lòng kiểm tra lại.");
-      }
+      const message = typeof res.error === "string" ? res.error : Object.values(res.error).flat()[0];
+      setPasswordError(message || "Đổi mật khẩu thất bại. Vui lòng kiểm tra lại.");
+    } else if ("needsLogin" in res && res.needsLogin) {
+      router.push("/login");
     } else {
       setPasswordSuccess(true);
       resetPass();
@@ -373,7 +379,12 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
           <div className="flex flex-wrap justify-between items-center gap-2.5">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-foreground">Đổi mật khẩu tài khoản</p>
-              <p className="text-xs text-muted mt-0.5">Khuyến nghị dùng mật khẩu dài ít nhất 8 ký tự</p>
+              <p className="text-xs text-muted mt-0.5">
+                {canSetPassword
+                  ? "Bạn vừa đăng nhập bằng Google nên có thể đặt mật khẩu mới mà không cần mật khẩu hiện tại."
+                  : "Đăng nhập bằng Google và chưa có mật khẩu? Hãy đăng xuất, đăng nhập lại bằng Google rồi đặt mật khẩu trong vòng 15 phút."}
+              </p>
+              <p className="text-xs text-muted mt-0.5">Đổi mật khẩu sẽ đăng xuất mọi thiết bị khác.</p>
             </div>
             <button
               onClick={() => setPasswordOpen(!passwordOpen)}
@@ -389,7 +400,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
               className="pt-4 border-t border-border-strong space-y-3 animate-fade-in"
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
+                {!canSetPassword && <div>
                   <label htmlFor="settings-field-4" className="block text-xs text-muted mb-1">Mật khẩu hiện tại *</label>
                   <input
                     id="settings-field-4"
@@ -401,7 +412,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                   {passErrors.oldPassword && (
                     <p className="text-[11px] text-danger mt-1">{passErrors.oldPassword.message}</p>
                   )}
-                </div>
+                </div>}
 
                 <div>
                   <label htmlFor="settings-field-5" className="block text-xs text-muted mb-1">Mật khẩu mới *</label>
@@ -493,7 +504,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
               {/* API Key Input */}
               <div className="sm:col-span-2">
                 <label htmlFor="settings-field-7" className="block text-xs font-medium text-muted mb-1.5">
-                  Gemini API Key <span className="text-danger">*</span>
+                  Gemini API Key {!aiConfig.isConfigured && <span className="text-danger">*</span>}
                 </label>
                 <div className="relative">
                   <input
@@ -503,7 +514,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                     onChange={(e) => setApiKeyInput(e.target.value)}
                     placeholder={
                       aiConfig.isConfigured
-                        ? `Khóa hiện tại: ${aiConfig.maskedKey} (nhập để đổi mới)`
+                        ? `Khóa hiện tại: ${aiConfig.maskedKey} (bỏ trống để giữ nguyên)`
                         : "Dán mã API Key tại đây (VD: AIzaSy... hoặc AQ.Ab...)"
                     }
                     className="w-full bg-elevated border border-border-strong rounded-lg pl-3 pr-10 py-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 text-foreground font-mono"
@@ -577,7 +588,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
             )}
             {aiSaveSuccess && (
               <p className="text-xs text-income flex items-center gap-1">
-                <Check size={14} /> Đã cập nhật và lưu API Key thành công!
+                <Check size={14} /> Đã lưu cấu hình AI thành công!
               </p>
             )}
 
@@ -599,7 +610,7 @@ export function SettingsClient({ user, categories, initialAiConfig }: Props) {
                 className="btn-primary py-2 px-5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {isSavingAi && <Loader2 size={13} className="animate-spin" />}
-                <span>{isSavingAi ? "Đang lưu..." : "Lưu API Key"}</span>
+                <span>{isSavingAi ? "Đang lưu..." : "Lưu cấu hình AI"}</span>
               </button>
             </div>
           </form>

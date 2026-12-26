@@ -166,7 +166,7 @@ export async function generateAiFinancialReport(
   const input: AiFinancialReportInput = parsedInput.data;
 
   // Chưa cấu hình Gemini → dùng ngay bộ phân tích nội bộ (không gọi mạng, không chờ lỗi)
-  const apiKey = (await getSystemSetting("GEMINI_API_KEY", process.env.GEMINI_API_KEY || "")).trim();
+  const apiKey = (await getSystemSetting("GEMINI_API_KEY")).trim();
   if (!apiKey) {
     return { success: true, advice: buildFallbackAdvice(input) };
   }
@@ -255,6 +255,7 @@ export async function exportTransactionsCSV() {
   const userId = await getUserId();
 
   const transactions = await db.orm.public.Transaction
+    .select("id", "recordedAt", "type", "amount", "note", "categoryId")
     .where((t) => t.userId.eq(userId))
     .include("category", (cat) => cat)
     .orderBy((t) => t.recordedAt.desc())
